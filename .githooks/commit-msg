@@ -1,0 +1,43 @@
+#!/bin/sh
+# commit-msg hook — enforces the commit rules in AGENTS.md (section "Commits"):
+#   1. Conventional Commits header: type(scope)!: summary  (max 100 chars)
+#   2. No Co-Authored-By trailers and no AI attribution lines
+# The canonical copy lives in the superproject (Duta-Firza/erp). Submodules carry identical copies.
+
+msg_file="$1"
+
+# Mimic git's message cleanup: drop the verbose diff (scissors line onward) and comment lines.
+msg=$(sed '/^# -\{24\} >8 -\{24\}$/,$d' "$msg_file" | grep -v '^#')
+header=$(printf '%s\n' "$msg" | sed '/^[[:space:]]*$/d' | head -n 1)
+
+fail() {
+  echo "commit-msg: $1" >&2
+  echo "commit-msg: see AGENTS.md, section 'Commits'." >&2
+  exit 1
+}
+
+[ -n "$header" ] || fail "empty commit message."
+
+if printf '%s\n' "$msg" | grep -qiE '^[[:space:]]*co-authored-by:'; then
+  fail "Co-Authored-By trailers are not allowed."
+fi
+
+if printf '%s\n' "$msg" | grep -qiE 'generated (with|by) .*(claude|copilot|chatgpt|openai|gemini)|noreply@anthropic\.com|🤖'; then
+  fail "AI attribution lines are not allowed."
+fi
+
+# Messages created by git itself.
+case "$header" in
+  "Merge "*|"Revert \""*|"fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^[:space:]].*$'
+if ! printf '%s\n' "$header" | grep -qE "$pattern"; then
+  fail "header must follow Conventional Commits, e.g. 'feat(attendance): add clock-in endpoint'. Got: $header"
+fi
+
+if [ "$(printf '%s' "$header" | wc -m | tr -d ' ')" -gt 100 ]; then
+  fail "header is longer than 100 characters."
+fi
+
+exit 0
