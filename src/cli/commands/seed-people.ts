@@ -48,6 +48,8 @@ interface SeedEmployee {
   readonly manager?: string;
   readonly joinDate: string;
   readonly contractEndDate?: string;
+  /** A new account without a password, to try invitations (IAM-03). */
+  readonly withoutPassword?: true;
 }
 
 const LEVELS = [
@@ -141,8 +143,10 @@ export const SEED_STRUCTURE: Readonly<Record<string, SeedCompanyStructure>> = {
 };
 
 /**
- * Twelve employments across DF, DF18 and DFT. Rina Wijaya works for both DF and DF18 (one person,
- * one login, two employee records). Managers come first within each company.
+ * Fourteen employments across DF, DF18 and DFT. Rina Wijaya works for both DF and DF18 (one person,
+ * one login, two employee records). Managers come first within each company. The last two DFT
+ * employees have no password yet (IAM-03 invitations); every other one signs in with the seed
+ * password.
  */
 export const SEED_EMPLOYEES: readonly SeedEmployee[] = [
   {
@@ -303,6 +307,37 @@ export const SEED_EMPLOYEES: readonly SeedEmployee[] = [
     joinDate: '2025-11-03',
     contractEndDate: '2026-11-02',
   },
+  // IAM-03: two employees who never signed in, to try invitations (no password, not invited yet).
+  {
+    email: 'wahyu.saputra@example.test',
+    fullName: 'Wahyu Saputra',
+    company: 'DFT',
+    employeeNo: 'DFT-004',
+    employmentType: 'contract',
+    workArrangement: 'field',
+    department: 'OPS',
+    position: 'FIELD-STF',
+    location: 'SITE-MKS',
+    manager: 'yusuf.hidayat@example.test',
+    joinDate: '2026-11-16',
+    contractEndDate: '2027-11-15',
+    withoutPassword: true,
+  },
+  {
+    email: 'lina.marlina@example.test',
+    fullName: 'Lina Marlina',
+    company: 'DFT',
+    employeeNo: 'DFT-005',
+    employmentType: 'probation',
+    workArrangement: 'field',
+    department: 'OPS',
+    position: 'FIELD-STF',
+    location: 'SITE-MKS',
+    manager: 'yusuf.hidayat@example.test',
+    joinDate: '2026-12-01',
+    contractEndDate: '2027-02-28',
+    withoutPassword: true,
+  },
 ];
 
 /**
@@ -337,7 +372,7 @@ export async function seedPeople(
             fullName: seed.fullName,
             phone: seed.phone ?? null,
             locale: await app.get(CompanySettingsService).defaultLocale(companyId),
-            passwordHash,
+            passwordHash: seed.withoutPassword === true ? null : passwordHash,
           });
         }
         const existing = await app.get(EmployeeReader).activeIdOfUser(companyId, user.id);

@@ -1,5 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, countDistinct, eq, gt, ilike, inArray, isNull, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  or,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { currentUserId } from '../../common/context/request-context';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
@@ -13,11 +25,18 @@ import {
   type EmploymentType,
   employeePositions,
   employees,
+  type InvitationStatus,
+  invitations,
   positions,
   type UserStatus,
   users,
   workLocations,
 } from '../../db/schema';
+import { accountStatusSql } from '../../iam/invitations/account-status.sql';
+import {
+  type AccountStatus,
+  effectiveInvitationStatus,
+} from '../../iam/invitations/invitation-rules';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { PositionsService } from '../../org/positions/positions.service';
 import type { EmployeeRef, StructureUse } from '../../org/structure/employee-lookup';
@@ -37,11 +56,21 @@ export interface PositionRef {
   readonly archived: boolean;
 }
 
+/** The latest invitation of the person in this company (IAM-03), with its effective status. */
+export interface InvitationRef {
+  readonly id: string;
+  readonly status: InvitationStatus;
+  readonly sentAt: Date;
+  readonly expiresAt: Date | null;
+}
+
 export interface EmployeeSummaryView {
   readonly employee: EmployeeRow;
   readonly person: { id: string; email: string; fullName: string };
   readonly department: Ref | null;
   readonly primaryPosition: PositionRef | null;
+  readonly accountStatus: AccountStatus;
+  readonly invitation: InvitationRef | null;
 }
 
 export interface HeldPositionView {
@@ -65,6 +94,8 @@ export interface EmployeeDetailView {
   readonly manager: EmployeeRef | null;
   readonly workLocation: Ref | null;
   readonly positions: HeldPositionView[];
+  readonly accountStatus: AccountStatus;
+  readonly invitation: InvitationRef | null;
 }
 
 export interface EmployeeListQuery {
@@ -74,12 +105,20 @@ export interface EmployeeListQuery {
   readonly employmentType?: EmploymentType | undefined;
   /** Direct reports of this employee. */
   readonly managerEmployeeId?: string | undefined;
+  readonly accountStatus?: AccountStatus | undefined;
   readonly limit: number;
   readonly cursor?: string | undefined;
 }
 
 const managers = alias(employees, 'manager');
 const managerUsers = alias(users, 'manager_user');
+
+/** IAM-03 account status of the employee's person, a display read of `invitations` (ADR 0010). */
+const accountStatus = accountStatusSql({
+  companyId: employees.companyId,
+  userId: employees.userId,
+  passwordHash: users.passwordHash,
+});
 
 /**
  * Reads employees (PPL-01) in the company's tenant context, joining the request's tenant
@@ -113,6 +152,7 @@ export class EmployeeReader {
           employee: employees,
           email: users.email,
           fullName: users.fullName,
+          accountStatus,
           departmentCode: departments.code,
           departmentName: departments.name,
           departmentArchivedAt: departments.archivedAt,
@@ -139,6 +179,7 @@ export class EmployeeReader {
             query.managerEmployeeId === undefined
               ? undefined
               : eq(employees.managerEmployeeId, query.managerEmployeeId),
+            query.accountStatus === undefined ? undefined : eq(accountStatus, query.accountStatus),
             pattern === undefined
               ? undefined
               : or(
@@ -163,10 +204,17 @@ export class EmployeeReader {
         page.data.map((row) => row.employee.id),
         await this.today(companyId),
       );
+      const latest = await this.latestInvitations(
+        tx,
+        companyId,
+        page.data.map((row) => row.employee.userId),
+      );
       return {
         data: page.data.map((row) => ({
           employee: row.employee,
           person: { id: row.employee.userId, email: row.email, fullName: row.fullName },
+          accountStatus: row.accountStatus,
+          invitation: latest.get(row.employee.userId) ?? null,
           department:
             row.employee.departmentId === null ||
             row.departmentCode === null ||
@@ -200,6 +248,7 @@ export class EmployeeReader {
             lastLoginAt: users.lastLoginAt,
             activeEmploymentCount: users.activeEmploymentCount,
           },
+          accountStatus,
           departmentCode: departments.code,
           departmentName: departments.name,
           departmentArchivedAt: departments.archivedAt,
@@ -275,6 +324,10 @@ export class EmployeeReader {
                 archived: row.locationArchivedAt !== null,
               },
         positions: await this.heldPositions(tx, companyId, id, await this.today(companyId)),
+        accountStatus: row.accountStatus,
+        invitation:
+          (await this.latestInvitations(tx, companyId, [employee.userId])).get(employee.userId) ??
+          null,
       };
     });
   }
@@ -431,6 +484,40 @@ export class EmployeeReader {
         .where(and(eq(employees.companyId, companyId), inArray(employees.id, [...ids])));
       return new Map(rows.map((row) => [row.id, row]));
     });
+  }
+
+  /** The latest invitation per user in the company, with the effective status. */
+  private async latestInvitations(
+    tx: Transaction,
+    companyId: string,
+    userIds: readonly string[],
+  ): Promise<Map<string, InvitationRef>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+    const rows = await tx
+      .selectDistinctOn([invitations.userId], {
+        userId: invitations.userId,
+        id: invitations.id,
+        status: invitations.status,
+        expiresAt: invitations.expiresAt,
+        sentAt: invitations.sentAt,
+      })
+      .from(invitations)
+      .where(and(eq(invitations.companyId, companyId), inArray(invitations.userId, [...userIds])))
+      .orderBy(invitations.userId, desc(invitations.sentAt), desc(invitations.id));
+    const now = new Date();
+    return new Map(
+      rows.map((row) => [
+        row.userId,
+        {
+          id: row.id,
+          status: effectiveInvitationStatus(row, now),
+          sentAt: row.sentAt,
+          expiresAt: row.expiresAt,
+        },
+      ]),
+    );
   }
 
   private async heldPositions(

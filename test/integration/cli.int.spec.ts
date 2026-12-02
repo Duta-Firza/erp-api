@@ -332,7 +332,7 @@ describe('pnpm cli db:seed', () => {
     const inDf = await employeesIn(df?.id ?? '');
     const inDf18 = await employeesIn(df18?.id ?? '');
     const inDft = await employeesIn(dft?.id ?? '');
-    expect([inDf.length, inDf18.length, inDft.length]).toEqual([5, 4, 3]);
+    expect([inDf.length, inDf18.length, inDft.length]).toEqual([5, 4, 5]);
     const all = [...inDf, ...inDf18, ...inDft];
     expect(all.every((row) => row.status === 'active' && row.workLocationId !== null)).toBe(true);
     expect(all.filter((row) => row.managerEmployeeId !== null).length).toBeGreaterThanOrEqual(7);
@@ -341,6 +341,12 @@ describe('pnpm cli db:seed', () => {
     expect(inDf18.some((row) => row.userId === rina?.id)).toBe(true);
     expect(rina?.activeEmploymentCount).toBe(2);
     expect(await new PasswordHasher().verify(rina?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
+    // IAM-03: two DFT employees without a password, to try invitations.
+    for (const email of ['wahyu.saputra@example.test', 'lina.marlina@example.test']) {
+      const user = await userByEmail(email);
+      expect(user?.passwordHash).toBeNull();
+      expect(inDft.some((row) => row.userId === user?.id)).toBe(true);
+    }
     const heads = await asSystem(() =>
       testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
         tx.select({ code: departments.code, head: departments.headEmployeeId }).from(departments),

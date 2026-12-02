@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { OrgCoreModule } from '../org/org-core.module';
+import { EmailModule } from '../platform/email/email.module';
 import { PermissionGuard } from './access/permission.guard';
 import { PermissionCatalogStartupSync } from './access/permission-catalog-sync';
 import { AccountRateLimiter } from './accounts/account-rate-limiter';
@@ -11,6 +12,8 @@ import { AuthService } from './auth/auth.service';
 import { LoginRateLimiter } from './auth/login-rate-limiter';
 import { OriginGuard } from './auth/origin.guard';
 import { IamCoreModule } from './iam-core.module';
+import { ActivationController, InvitationsController } from './invitations/invitations.controller';
+import { InvitationsService } from './invitations/invitations.service';
 import { IAM_QUEUE } from './jobs/iam.queue';
 import { MeController } from './me/me.controller';
 import { CompanyRolesController } from './roles/company-roles.controller';
@@ -25,13 +28,20 @@ import { UsersController } from './users/users.controller';
 @Module({
   // OrgCoreModule: `/me` lists the user's companies through the companies service. The `iam`
   // queue takes password reset requests for the worker (IAM-02).
-  imports: [IamCoreModule, OrgCoreModule, BullModule.registerQueue({ name: IAM_QUEUE })],
+  imports: [
+    IamCoreModule,
+    OrgCoreModule,
+    EmailModule,
+    BullModule.registerQueue({ name: IAM_QUEUE }),
+  ],
   controllers: [
     AuthController,
     MeController,
     GroupRoleAssignmentsController,
     UsersController,
     CompanyRolesController,
+    InvitationsController,
+    ActivationController,
   ],
   providers: [
     LoginRateLimiter,
@@ -42,6 +52,7 @@ import { UsersController } from './users/users.controller';
     PermissionCatalogStartupSync,
     AccountRateLimiter,
     PasswordResetRequests,
+    InvitationsService,
   ],
   exports: [IamCoreModule, OriginGuard, AuthGuard, PermissionGuard],
 })

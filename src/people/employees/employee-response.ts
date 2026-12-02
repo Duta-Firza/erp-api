@@ -1,4 +1,4 @@
-import type { EmployeeSummaryView } from './employee-reader';
+import type { EmployeeSummaryView, InvitationRef } from './employee-reader';
 import type { EmployeeView } from './employees.service';
 
 export function toEmployeeSummary(view: EmployeeSummaryView) {
@@ -14,7 +14,20 @@ export function toEmployeeSummary(view: EmployeeSummaryView) {
     primaryPosition: view.primaryPosition,
     joinDate: employee.joinDate,
     endDate: employee.endDate,
+    accountStatus: view.accountStatus,
+    invitation: toInvitationRef(view.invitation),
   };
+}
+
+function toInvitationRef(invitation: InvitationRef | null) {
+  return invitation === null
+    ? null
+    : {
+        id: invitation.id,
+        status: invitation.status,
+        sentAt: invitation.sentAt.toISOString(),
+        expiresAt: invitation.expiresAt?.toISOString() ?? null,
+      };
 }
 
 export function toEmployee(view: EmployeeView) {
@@ -52,6 +65,8 @@ export function toEmployee(view: EmployeeView) {
       endDate: held.row.endDate,
       active: held.active,
     })),
+    accountStatus: view.accountStatus,
+    invitation: toInvitationRef(view.invitation),
     createdAt: employee.createdAt.toISOString(),
     createdBy: employee.createdBy,
     updatedAt: employee.updatedAt.toISOString(),

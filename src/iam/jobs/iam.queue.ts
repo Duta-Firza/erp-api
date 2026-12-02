@@ -9,6 +9,8 @@ export const IamJob = {
    * Done in the worker so the API answers `202` in the same time whether or not the account exists.
    */
   RequestPasswordReset: 'iam.password_reset.request',
+  /** Daily: marks pending invitations whose activation link expired as `expired` (IAM-03). */
+  ExpireInvitations: 'iam.invitations.expire',
 } as const;
 
 /** Job data of {@link IamJob.RequestPasswordReset}: the input and the request it came from. */
@@ -31,6 +33,14 @@ export type PasswordResetRequestOutcome = 'sent' | 'no_account' | 'user_disabled
 
 /** 03:00 every day, Jakarta time. */
 export const PURGE_SESSIONS_SCHEDULE = { pattern: '0 3 * * *', tz: 'Asia/Jakarta' } as const;
+
+/** 01:00 every day, Jakarta time. Expiry is an instant, so one run covers every timezone. */
+export const EXPIRE_INVITATIONS_SCHEDULE = { pattern: '0 1 * * *', tz: 'Asia/Jakarta' } as const;
+
+export interface ExpireInvitationsResult {
+  readonly companies: number;
+  readonly expired: number;
+}
 
 export interface PurgeSessionsResult {
   readonly deleted: number;

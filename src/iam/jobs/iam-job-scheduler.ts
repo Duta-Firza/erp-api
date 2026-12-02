@@ -6,7 +6,12 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { IAM_QUEUE, IamJob, PURGE_SESSIONS_SCHEDULE } from './iam.queue';
+import {
+  EXPIRE_INVITATIONS_SCHEDULE,
+  IAM_QUEUE,
+  IamJob,
+  PURGE_SESSIONS_SCHEDULE,
+} from './iam.queue';
 
 const RETRY_MS = 30_000;
 
@@ -35,9 +40,13 @@ export class IamJobScheduler implements OnApplicationBootstrap, OnApplicationShu
         name: IamJob.PurgeSessions,
         data: {},
       });
+      await this.queue.upsertJobScheduler(IamJob.ExpireInvitations, EXPIRE_INVITATIONS_SCHEDULE, {
+        name: IamJob.ExpireInvitations,
+        data: {},
+      });
     } catch (error) {
       this.logger.error(
-        `Could not schedule ${IamJob.PurgeSessions}, retrying in ${RETRY_MS / 1000} s: ${
+        `Could not schedule the IAM jobs, retrying in ${RETRY_MS / 1000} s: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

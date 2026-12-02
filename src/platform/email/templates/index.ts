@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 import { emailTestTemplate } from './email-test.template';
+import { invitationActivateTemplate } from './invitation-activate.template';
+import { invitationAddedTemplate } from './invitation-added.template';
 import { passwordResetTemplate } from './password-reset.template';
 
 /**
@@ -9,6 +11,8 @@ import { passwordResetTemplate } from './password-reset.template';
 export const EMAIL_TEMPLATES = {
   email_test: emailTestTemplate,
   password_reset: passwordResetTemplate,
+  invitation_activate: invitationActivateTemplate,
+  invitation_added: invitationAddedTemplate,
 } as const;
 
 export type EmailTemplateName = keyof typeof EMAIL_TEMPLATES;

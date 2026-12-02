@@ -68,9 +68,9 @@ export class PasswordResetRequests implements OnModuleInit {
           windowSeconds: PASSWORD_RESET_LIMITS.windowSeconds,
         },
       ]);
-      if (emailOver === true || ipOver === true) {
+      if (emailOver?.over === true || ipOver?.over === true) {
         this.logger.warn(
-          `Password reset request over the ${emailOver ? 'per-email' : 'per-IP'} limit ` +
+          `Password reset request over the ${emailOver?.over ? 'per-email' : 'per-IP'} limit ` +
             `(email hash ${emailHash}, IP ${ip}): nothing sent`,
         );
         return;

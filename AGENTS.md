@@ -34,8 +34,10 @@ with the implicit `employee` role, and the daily `people.employments.close` job.
 the worker's SMTP sender with retries, and `pnpm cli email:test`. Password reset and change (IAM-02):
 `user_tokens`, `/api/v1/auth/password-reset/request|confirm` (the lookup runs in the worker),
 `/api/v1/me/password`, and the `password_reset` email. PPL-01 follow-ups: `POST
-/api/v1/employees/email-lookup` and the `managerEmployeeId` list filter. Setup, environment and
-conventions are in [README.md](README.md).
+/api/v1/employees/email-lookup` and the `managerEmployeeId` list filter. Invitations (IAM-03):
+`invitations` (tenant and self policies), `/api/v1/invitations`, public `/api/v1/auth/activation`
+and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expire` job. Setup,
+environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -113,8 +115,9 @@ change is any change to a route, a zod request or response schema, a status code
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).
 - Logging: use Nest's `Logger` (`new Logger(MyService.name)`). It writes through pino and adds the
   request ID automatically.
-- **Email.** Send through `EmailService.send()` (import `EmailModule`) after the triggering
-  transaction commits, never with nodemailer directly. A new email is a typed template in
+- **Email.** Send through `EmailService.send()` (import `EmailModule`), never with nodemailer
+  directly. Enqueue after the triggering transaction commits, or, inside a request's tenant
+  transaction, as its last step, so a queue failure rolls the change back. A new email is a typed template in
   `src/platform/email/templates/` (zod data schema, `id` and `en` copy, links from `appUrl()`)
   registered in `EMAIL_TEMPLATES`, with rendering tests in both locales.
 - **Database contexts (ADR 0009).** Services inject `DbContext`, never `DATABASE` or `PG_POOL`. Run
@@ -137,6 +140,10 @@ change is any change to a route, a zod request or response schema, a status code
   process that needs employees as members (API, worker, CLI) must import `PeopleCoreModule`.
   Display reads may join other modules' tables read-only (as the audit viewer does); rules and
   writes go through the owning module's service.
+- **Account tokens.** Links in emails carry single-use tokens from `UserTokensService` in the URL
+  fragment (`appUrl(origin, path, { token })`), never in a query string. Public endpoints take tokens
+  in the body and answer `422 TOKEN_INVALID` for every bad token. `withSelf({ userId })` is only for
+  a user proven by such a token.
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,
   `tenant_or_group_insert`), in a hand-written migration. Each tenant table's tests call

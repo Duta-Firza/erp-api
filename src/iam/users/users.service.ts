@@ -139,6 +139,39 @@ export class UsersService {
   }
 
   /**
+   * Activates an account from an invitation (IAM-03): sets the password, `password_changed_at` and
+   * `last_login_at`, revokes the user's other unused activation and reset tokens, and audits
+   * `user · activate` under the inviting company. The caller then creates the session.
+   */
+  async activate(
+    userId: string,
+    passwordHash: string,
+    audit: { companyId: string; metadata: Readonly<Record<string, unknown>> },
+    now: Date = new Date(),
+  ): Promise<UserRow> {
+    return this.db.transaction(async (tx) => {
+      await this.setPassword(userId, passwordHash, now);
+      const [user] = await tx
+        .update(users)
+        .set({ lastLoginAt: now })
+        .where(eq(users.id, userId))
+        .returning();
+      if (user === undefined) {
+        throw new Error('activate() needs an existing user');
+      }
+      await this.audit.record({
+        entityType: 'user',
+        entityId: userId,
+        action: 'activate',
+        companyId: audit.companyId,
+        actorUserId: userId,
+        metadata: audit.metadata,
+      });
+      return user;
+    });
+  }
+
+  /**
    * Any password set (IAM-02 clarification): the hash and `password_changed_at`, sessions revoked
    * (all, or all but `keepSessionId`), and unused reset and activation tokens revoked, so an old
    * invitation link stops working once the account is active.
