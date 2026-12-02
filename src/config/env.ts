@@ -9,6 +9,26 @@ const postgresUrl = z.url({
   error: 'must be a postgres:// or postgresql:// URL',
 });
 const redisUrl = z.url({ protocol: /^rediss?$/, error: 'must be a redis:// or rediss:// URL' });
+const origin = z
+  .url({ protocol: /^https?$/, error: 'must be an http:// or https:// origin' })
+  .refine((value) => new URL(value).origin === value, {
+    error: 'must be an origin only (scheme, host and port), without a path or trailing slash',
+  });
+const positiveInt = (fallback: number, max: number) =>
+  z.coerce.number().int().min(1).max(max).default(fallback);
+/**
+ * Fastify's `trustProxy`: `true`, `false`, a number of hops, or a comma-separated list of proxy
+ * addresses or CIDR ranges (for example the Docker network of the Caddy container).
+ */
+const trustProxy = z
+  .string()
+  .default('false')
+  .transform((value): boolean | number | string => {
+    if (value === 'true' || value === 'false') {
+      return value === 'true';
+    }
+    return /^\d+$/.test(value) ? Number(value) : value;
+  });
 
 /**
  * Every environment variable the API, the worker and the scripts read. The API and the worker
@@ -23,9 +43,41 @@ export const envSchema = z.object({
   /** Owner connection for migrations only (erp_owner). The API and the worker never use it. */
   DATABASE_MIGRATION_URL: postgresUrl.optional(),
   REDIS_URL: redisUrl,
+  /** The web app's origin. State-changing requests from any other origin are refused (CSRF). */
+  APP_ORIGIN: origin,
+  /** `Secure` flag of the session cookie. Only local HTTP development may turn it off. */
+  COOKIE_SECURE: z.stringbool().default(true),
+  /** Fastify `trustProxy`, so the client IP comes from `X-Forwarded-For` behind Caddy. */
+  TRUST_PROXY: trustProxy,
+  /** A session ends after this many days without a request (sliding expiry). */
+  SESSION_IDLE_DAYS: positiveInt(30, 365),
+  /** A session ends this many days after login, whatever its activity. */
+  SESSION_MAX_DAYS: positiveInt(90, 3650),
+  /** Failed logins for one email, within the window, before the email is locked. */
+  LOGIN_MAX_FAILURES_PER_EMAIL: positiveInt(5, 1000),
+  /** Failed logins from one IP, within the window, before the IP is blocked for the window. */
+  LOGIN_MAX_FAILURES_PER_IP: positiveInt(20, 100_000),
+  /** Length of the failed-login counting window, in minutes. */
+  LOGIN_FAILURE_WINDOW_MINUTES: positiveInt(15, 1440),
+  /** How long a locked email stays locked, in minutes. */
+  LOGIN_LOCKOUT_MINUTES: positiveInt(15, 1440),
 });
 
 export const appEnvSchema = envSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['COOKIE_SECURE'],
+      message: 'must not be false in production: the session cookie must be Secure',
+    });
+  }
+  if (env.SESSION_IDLE_DAYS > env.SESSION_MAX_DAYS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SESSION_IDLE_DAYS'],
+      message: 'must not be greater than SESSION_MAX_DAYS',
+    });
+  }
   if (
     env.DATABASE_MIGRATION_URL !== undefined &&
     usernameOf(env.DATABASE_URL) === usernameOf(env.DATABASE_MIGRATION_URL)

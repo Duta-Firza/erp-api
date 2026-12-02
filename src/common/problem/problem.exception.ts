@@ -11,6 +11,8 @@ export interface ProblemOptions {
   readonly errors?: readonly ProblemFieldError[];
   /** Extension members added to the problem body. They must not contain internal details. */
   readonly extensions?: Readonly<Record<string, unknown>>;
+  /** Response headers sent with the problem, for example `Retry-After`. */
+  readonly headers?: Readonly<Record<string, string>>;
   readonly cause?: unknown;
 }
 

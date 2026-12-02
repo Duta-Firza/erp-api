@@ -3,8 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { problemSchema } from '../../src/common/problem/problem.schema';
 import { createTestApp } from '../support/create-test-app';
 import { ProbeModule } from '../support/probe.module';
+import { TEST_ENV } from '../support/test-env';
 
 let app: NestFastifyApplication;
+
+/** State-changing requests must come from the app's origin (IAM-01). */
+const fromApp = { origin: TEST_ENV.APP_ORIGIN };
 
 beforeAll(async () => {
   app = await createTestApp({ imports: [ProbeModule] });
@@ -48,6 +52,7 @@ describe('request validation', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/test-probe/validation',
+      headers: fromApp,
       payload: { name: 'Ayu', age: 30 },
     });
     expect(response.statusCode).toBe(200);
@@ -58,6 +63,7 @@ describe('request validation', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/v1/test-probe/validation',
+      headers: fromApp,
       payload: { name: '', age: 'thirty', address: { city: '' }, role: 'admin' },
     });
 
@@ -81,7 +87,11 @@ describe('request validation', () => {
   });
 
   it('rejects a missing body', async () => {
-    const response = await app.inject({ method: 'POST', url: '/api/v1/test-probe/validation' });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/test-probe/validation',
+      headers: fromApp,
+    });
     const body = expectProblem(response, 422);
     expect(body.errors?.length).toBeGreaterThan(0);
   });

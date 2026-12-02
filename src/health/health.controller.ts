@@ -1,12 +1,14 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { ApiExtraModels, ApiOperation, ApiResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { Public } from '../common/auth/public.decorator';
 import { ProblemException } from '../common/problem/problem.exception';
 import { PROBLEM_CONTENT_TYPE } from '../common/problem/problem.schema';
 import { HealthResponseDto, ReadinessProblemDto, ReadinessResponseDto } from './health.schemas';
 import { HealthService } from './health.service';
 
 /** Unversioned probes under `/api/health`, for Docker, Caddy and uptime monitors. */
+@Public()
 @ApiTags('health')
 @ApiExtraModels(ReadinessProblemDto)
 @Controller('health')

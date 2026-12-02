@@ -36,6 +36,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     if (reply.sent) {
       return;
     }
+    if (exception instanceof ProblemException && exception.problem.headers) {
+      void reply.headers(exception.problem.headers);
+    }
     void reply
       .status(problem.status)
       .header('content-type', PROBLEM_CONTENT_TYPE)

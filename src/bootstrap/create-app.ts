@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import fastifyCookie from '@fastify/cookie';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -14,13 +15,26 @@ export const GLOBAL_PREFIX = 'api';
 /**
  * Fastify assigns the request ID before anything else runs: the caller's `X-Request-Id` when it is
  * safe, otherwise a new UUIDv7. pino-http, the problem filter and the response header all reuse it.
+ *
+ * `trustProxy` (`TRUST_PROXY`) decides whether `request.ip` comes from `X-Forwarded-For`. Behind
+ * Caddy it must name the proxy, or every client shares Caddy's IP in rate limits and audit entries.
  */
-export function createFastifyAdapter(): FastifyAdapter {
+export function createFastifyAdapter(
+  options: { trustProxy?: AppEnv['TRUST_PROXY'] } = {},
+): FastifyAdapter {
   return new FastifyAdapter({
     logger: false,
     requestIdHeader: false,
+    trustProxy: toFastifyTrustProxy(options.trustProxy ?? false),
     genReqId: (request: IncomingMessage) => resolveRequestId(request.headers[REQUEST_ID_HEADER]),
   });
+}
+
+/** A hop count trusts that many proxies, counting from the server (Fastify's integer form). */
+function toFastifyTrustProxy(
+  value: AppEnv['TRUST_PROXY'],
+): boolean | string | ((address: string, hop: number) => boolean) {
+  return typeof value === 'number' ? (_address, hop) => hop < value : value;
 }
 
 /**
@@ -34,12 +48,12 @@ export function configureApp(app: NestFastifyApplication): void {
   // Controllers without a version (health) stay unversioned.
   app.enableVersioning({ type: VersioningType.URI });
 
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .addHook('onRequest', async (request, reply) => {
-      reply.header(REQUEST_ID_HEADER, request.id);
-    });
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.addHook('onRequest', async (request, reply) => {
+    reply.header(REQUEST_ID_HEADER, request.id);
+  });
+  // Parses the `erp_session` cookie (IAM-01). Registered before Nest adds its routes.
+  void fastify.register(fastifyCookie);
 
   setupApiDocs(app, buildOpenApiDocument(app));
 }
@@ -48,7 +62,7 @@ export function configureApp(app: NestFastifyApplication): void {
 export async function createApp(env: AppEnv): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(env),
-    createFastifyAdapter(),
+    createFastifyAdapter({ trustProxy: env.TRUST_PROXY }),
     { bufferLogs: true, abortOnError: false },
   );
   configureApp(app);

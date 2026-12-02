@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Module, Post, Query } from '@nestjs/common';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { z } from 'zod';
+import { Public } from '../../src/common/auth/public.decorator';
 import { currentRequestContext } from '../../src/common/context/request-context';
 import { ProblemException } from '../../src/common/problem/problem.exception';
 
@@ -22,6 +23,7 @@ class ProbeQueryDto extends createZodDto(
 
 class ProbeOutputDto extends createZodDto(z.object({ id: z.string(), name: z.string() })) {}
 
+@Public()
 @Controller({ path: 'test-probe', version: '1' })
 class ProbeController {
   @Post('validation')

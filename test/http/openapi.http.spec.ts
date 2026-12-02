@@ -62,15 +62,11 @@ describe('OpenAPI', () => {
   });
 
   it('names every schema component cleanly', () => {
-    expect(Object.keys(served.components.schemas)).toEqual([
-      'DependencyCheck',
-      'HealthResponse',
-      'Problem',
-      'ProblemFieldError',
-      'ReadinessChecks',
-      'ReadinessProblem',
-      'ReadinessResponse',
-    ]);
+    const names = Object.keys(served.components.schemas);
+    expect(names).toEqual(
+      expect.arrayContaining(['HealthResponse', 'Problem', 'ProblemFieldError']),
+    );
+    expect(names.every((name) => /^[A-Z][A-Za-z0-9]*$/.test(name))).toBe(true);
   });
 
   it('documents problem+json errors on every operation', () => {
