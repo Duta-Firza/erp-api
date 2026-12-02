@@ -130,6 +130,59 @@ describe('normalizeOpenApiDocument', () => {
     expect(Object.keys(document.components?.schemas ?? {})).toEqual(['Alpha', 'Zeta']);
   });
 
+  it('removes propertyNames from record schemas and keeps additionalProperties', () => {
+    const record = {
+      type: 'object',
+      nullable: true,
+      propertyNames: { type: 'string' },
+      additionalProperties: {},
+    };
+    const document = normalizeOpenApiDocument(
+      documentWith(
+        {
+          Entry: {
+            type: 'object',
+            properties: {
+              changes: record,
+              nested: {
+                type: 'array',
+                items: { ...record, additionalProperties: { type: 'string' } },
+              },
+              // A property that happens to be called propertyNames is data, not a keyword.
+              propertyNames: { type: 'string' },
+            },
+          },
+        },
+        {
+          '/entries': {
+            get: {
+              operationId: 'getEntries',
+              responses: {
+                '200': { content: { 'application/json': { schema: record } } },
+              },
+            },
+          },
+        },
+      ),
+    );
+    expect(document.components?.schemas?.Entry).toEqual({
+      type: 'object',
+      properties: {
+        changes: { type: 'object', nullable: true, additionalProperties: {} },
+        nested: {
+          type: 'array',
+          items: { type: 'object', nullable: true, additionalProperties: { type: 'string' } },
+        },
+        propertyNames: { type: 'string' },
+      },
+    });
+    expect(serializeOpenApiDocument(document).match(/propertyNames/g)).toHaveLength(1);
+    const ok = document.paths['/entries']?.get?.responses['200'];
+    expect(
+      ok !== undefined && 'content' in ok ? ok.content?.['application/json']?.schema : ok,
+    ).toEqual({ type: 'object', nullable: true, additionalProperties: {} });
+  });
+
   it('is idempotent', () => {
     const once = normalizeOpenApiDocument(
       documentWith({ A_Output: { type: 'object', additionalProperties: false } }),

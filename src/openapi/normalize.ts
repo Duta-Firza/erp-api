@@ -23,10 +23,15 @@ export const PROBLEM_SCHEMA_NAME = 'Problem';
  * 2. Every operation gets a `default` response with the RFC 9457 `Problem` schema, because any
  *    endpoint can fail with problem+json.
  * 3. Empty placeholders (`servers: []`, `info.contact: {}`, `parameters: []`) are dropped.
- * 4. Keys are sorted at every level (the top level uses the conventional OpenAPI order).
+ * 4. JSON Schema keywords that OpenAPI 3.0 schema objects do not allow are removed (see
+ *    {@link UNSUPPORTED_SCHEMA_KEYWORDS}); zod emits them because it targets newer JSON Schema.
+ * 5. Keys are sorted at every level (the top level uses the conventional OpenAPI order).
+ *
+ * A test validates the result against the OpenAPI 3.0 specification (test/http/openapi.http.spec.ts).
  */
 export function normalizeOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
   let json = toJson(document);
+  json = stripUnsupportedSchemaKeywords(json);
   json = renameOutputSchemas(json);
   addDefaultProblemResponses(json);
   dropEmptyPlaceholders(json);
@@ -37,6 +42,37 @@ export function normalizeOpenApiDocument(document: OpenAPIObject): OpenAPIObject
 /** Stable text form: two-space indentation and a trailing newline. */
 export function serializeOpenApiDocument(document: OpenAPIObject): string {
   return `${JSON.stringify(document, null, 2)}\n`;
+}
+
+/**
+ * Keywords zod's JSON Schema output may contain that an OpenAPI 3.0 schema object rejects.
+ * `z.record(z.string(), x)` emits `propertyNames: { type: 'string' }` next to
+ * `additionalProperties: x`; dropping it keeps the same meaning for string keys, which is all
+ * OpenAPI 3.0 can describe.
+ */
+export const UNSUPPORTED_SCHEMA_KEYWORDS: ReadonlySet<string> = new Set(['propertyNames']);
+
+/** Maps whose keys are names chosen by us (property or schema names), not schema keywords. */
+const NAME_MAPS = new Set(['properties', 'schemas']);
+
+function stripUnsupportedSchemaKeywords(document: JsonObject): JsonObject {
+  const strip = (value: Json, keysAreNames: boolean): Json => {
+    if (Array.isArray(value)) {
+      return value.map((item) => strip(item, false));
+    }
+    if (!isObject(value)) {
+      return value;
+    }
+    const result: JsonObject = {};
+    for (const [key, child] of Object.entries(value)) {
+      if (!keysAreNames && UNSUPPORTED_SCHEMA_KEYWORDS.has(key)) {
+        continue;
+      }
+      result[key] = strip(child, !keysAreNames && NAME_MAPS.has(key));
+    }
+    return result;
+  };
+  return strip(document, false) as JsonObject;
 }
 
 function renameOutputSchemas(document: JsonObject): JsonObject {

@@ -2166,9 +2166,6 @@
             "additionalProperties": {},
             "description": "Updates: { field: { from, to } } with only the changed fields. Creates: the created values. Sensitive values appear as \"[redacted]\".",
             "nullable": true,
-            "propertyNames": {
-              "type": "string"
-            },
             "type": "object"
           },
           "company": {
@@ -2222,9 +2219,6 @@
           "metadata": {
             "additionalProperties": {},
             "nullable": true,
-            "propertyNames": {
-              "type": "string"
-            },
             "type": "object"
           },
           "occurredAt": {
