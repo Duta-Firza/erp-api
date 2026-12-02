@@ -139,7 +139,7 @@ describe('POST /api/v1/group/companies', () => {
     expect(entries[0]).toMatchObject({
       entityType: 'company',
       action: 'create',
-      companyId: null,
+      companyId: company.id,
       actorUserId: adminId,
       changes: expect.objectContaining({ code, taxId: '012345678901000', status: 'active' }),
     });
@@ -343,6 +343,7 @@ describe('archive and unarchive', () => {
     const entries = await groupEntries(company.id);
     expect(entries.map((entry) => entry.action)).toEqual(['create', 'archive', 'unarchive']);
     expect(entries[1]?.changes).toMatchObject({ status: { from: 'active', to: 'archived' } });
+    expect(entries.every((entry) => entry.companyId === company.id)).toBe(true);
   });
 
   it('keeps child companies active and shows the archived parent', async () => {
@@ -358,6 +359,59 @@ describe('archive and unarchive', () => {
       status: 'active',
       parent: { id: parent.id, status: 'archived' },
     });
+  });
+});
+
+describe('company profile events in the audit logs (PLT-01 owner decision)', () => {
+  it("shows profile changes in the company's own log and in the group log", async () => {
+    const company = await createCompany();
+    const companyAdmin = await insertUserWithPassword(testDb.db, { fullName: 'Profile Watcher' });
+    await grantCompanyRole(testDb, company.id, companyAdmin.id, 'company_admin');
+    const watcherToken = await signIn(app, companyAdmin.email);
+    const other = await createCompany();
+
+    await asSession(app, adminToken, {
+      method: 'PATCH',
+      url: `${BASE}/${company.id}`,
+      payload: { displayName: 'Profile Renamed' },
+    });
+    await asSession(app, adminToken, {
+      method: 'PATCH',
+      url: `${BASE}/${other.id}`,
+      payload: { displayName: 'Other Renamed' },
+    });
+
+    const companyLog = await asSession(app, watcherToken, {
+      method: 'GET',
+      url: '/api/v1/audit-logs?entityType=company',
+      headers: { 'x-company-id': company.id },
+    });
+    expect(companyLog.statusCode).toBe(200);
+    const companyEntries = companyLog.json<{
+      data: { entityId: string; action: string; changes: unknown; company: { id: string } }[];
+    }>().data;
+    expect(companyEntries.map((row) => [row.entityId, row.action])).toEqual([
+      [company.id, 'update'],
+      [company.id, 'create'],
+    ]);
+    expect(companyEntries[0]).toMatchObject({
+      company: { id: company.id },
+      changes: { displayName: { from: company.code, to: 'Profile Renamed' } },
+    });
+
+    const groupLog = await asSession(app, adminToken, {
+      method: 'GET',
+      url: `/api/v1/group/audit-logs?entityType=company&companyId=${company.id}`,
+    });
+    expect(groupLog.statusCode).toBe(200);
+    expect(
+      groupLog
+        .json<{ data: { entityId: string; action: string }[] }>()
+        .data.map((row) => [row.entityId, row.action]),
+    ).toEqual([
+      [company.id, 'update'],
+      [company.id, 'create'],
+    ]);
   });
 });
 

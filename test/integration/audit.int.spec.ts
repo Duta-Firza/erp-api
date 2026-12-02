@@ -251,7 +251,7 @@ describe('audit_logs privileges and policies', () => {
     );
   });
 
-  it('refuses entries for another company, and for any company outside a tenant context', async () => {
+  it('refuses entries for another company from a tenant context, and outside tenant and group contexts', async () => {
     const { dbContext } = testDb;
     const forA = probe(companyA);
     expect(
@@ -260,11 +260,29 @@ describe('audit_logs privileges and policies', () => {
       ),
     ).toBe(INSUFFICIENT_PRIVILEGE);
     expect(await sqlStateOf(testDb.db.insert(auditLogs).values(forA))).toBe(INSUFFICIENT_PRIVILEGE);
+    expect(await sqlStateOf(dbContext.transaction((tx) => tx.insert(auditLogs).values(forA)))).toBe(
+      INSUFFICIENT_PRIVILEGE,
+    );
     expect(
       await sqlStateOf(
-        asSystem(() => dbContext.withGroupScope((tx) => tx.insert(auditLogs).values(forA))),
+        asUser(userId, () => dbContext.withSelf((tx) => tx.insert(auditLogs).values(forA))),
       ),
     ).toBe(INSUFFICIENT_PRIVILEGE);
+  });
+
+  it('accepts entries for any company from the group context (ADR 0009 amendment)', async () => {
+    const { dbContext } = testDb;
+    const id = randomUUID();
+    await asSystem(() =>
+      dbContext.withGroupScope((tx) =>
+        tx.insert(auditLogs).values({ ...probe(companyA), id, entityType: 'group_insert_probe' }),
+      ),
+    );
+    // Company A sees it in its tenant context; company B does not.
+    const select = (tx: Parameters<Parameters<typeof dbContext.transaction>[0]>[0]) =>
+      tx.select({ id: auditLogs.id }).from(auditLogs).where(eq(auditLogs.id, id));
+    expect(await asSystem(() => dbContext.withTenant(companyA, select))).toEqual([{ id }]);
+    expect(await asSystem(() => dbContext.withTenant(companyB, select))).toEqual([]);
   });
 
   it('isolates tenants (ORG-03 isolation suite)', async () => {

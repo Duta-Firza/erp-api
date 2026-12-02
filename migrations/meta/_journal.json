@@ -64,6 +64,13 @@
       "when": 1796194058253,
       "tag": "0008_iam_company_role_assignments_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796200517208,
+      "tag": "0009_platform_audit_group_insert",
+      "breakpoints": true
     }
   ]
 }
