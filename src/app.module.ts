@@ -15,6 +15,7 @@ import { IamModule } from './iam/iam.module';
 import { loggingModule } from './logging/logging.module';
 import { OrgModule } from './org/org.module';
 import { TenantGuard } from './org/tenant/tenant.guard';
+import { AuditViewerModule } from './platform/audit-viewer.module';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -33,6 +34,7 @@ export class AppModule {
         HealthModule,
         IamModule,
         OrgModule,
+        AuditViewerModule,
       ],
       providers: [
         LifecycleLogger,
