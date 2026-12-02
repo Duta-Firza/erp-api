@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -41,10 +42,18 @@ export const users = pgTable(
     activeEmploymentCount: integer().notNull().default(0),
     /** Whether the employee directory (PPL-03) shows the phone. Set by the person (PPL-05). */
     showPhoneInDirectory: boolean().notNull().default(false),
+    /**
+     * The company `/` opens on a device without a last-used company (PPL-02). It refers to a
+     * company but holds no tenant data, so `users` stays group-scoped. Cleared by `GET /me` once the
+     * user can no longer open it.
+     */
+    // Typed callback: `companies` refers back to `users`, so inference would be circular.
+    defaultCompanyId: uuid().references((): AnyPgColumn => companies.id),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
   },
   (t) => [
+    index('users_default_company_id_idx').on(t.defaultCompanyId),
     check('users_active_employment_count', sql`${t.activeEmploymentCount} >= 0`),
     check('users_email_trimmed', sql`${t.email} = btrim(${t.email}) and ${t.email} like '_%@_%'`),
     check('users_full_name_length', sql`char_length(${t.fullName}) between 2 and 120`),

@@ -74,6 +74,13 @@ export interface EmployeeSummaryView {
   readonly invitation: InvitationRef | null;
 }
 
+/** One employment of a person, as "My companies" shows it (PPL-02). */
+export interface EmploymentSummaryView {
+  readonly employee: EmployeeRow;
+  readonly department: Ref | null;
+  readonly primaryPosition: PositionRef | null;
+}
+
 export interface HeldPositionView {
   readonly row: EmployeePositionRow;
   readonly position: PositionRef;
@@ -415,6 +422,115 @@ export class EmployeeReader {
         .where(and(eq(employees.userId, userId), eq(employees.status, 'active'))),
     );
     return rows.map((row) => row.companyId);
+  }
+
+  /**
+   * Companies where the signed-in user has an employment, active or ended, read in the self
+   * context (PPL-02). Only which companies: the summaries are read in each company's tenant context.
+   */
+  async ownEmploymentCompanyIds(): Promise<string[]> {
+    const userId = currentUserId();
+    if (userId === null) {
+      return [];
+    }
+    const rows = await this.db.withSelf((tx) =>
+      tx
+        .selectDistinct({ companyId: employees.companyId })
+        .from(employees)
+        .where(eq(employees.userId, userId)),
+    );
+    return rows.map((row) => row.companyId);
+  }
+
+  /**
+   * A user's employments in one company, newest first, with the department and the primary
+   * position (the active one, else the latest), in the company's tenant context (PPL-02).
+   */
+  async employmentsOfUser(companyId: string, userId: string): Promise<EmploymentSummaryView[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .select({
+          employee: employees,
+          departmentCode: departments.code,
+          departmentName: departments.name,
+          departmentArchivedAt: departments.archivedAt,
+        })
+        .from(employees)
+        .leftJoin(
+          departments,
+          and(
+            eq(departments.companyId, employees.companyId),
+            eq(departments.id, employees.departmentId),
+          ),
+        )
+        .where(and(eq(employees.companyId, companyId), eq(employees.userId, userId)))
+        .orderBy(desc(employees.joinDate), desc(employees.id));
+      if (rows.length === 0) {
+        return [];
+      }
+      const today = await this.today(companyId);
+      const primaries = await tx
+        .select({
+          employeeId: employeePositions.employeeId,
+          startDate: employeePositions.startDate,
+          endDate: employeePositions.endDate,
+          id: positions.id,
+          code: positions.code,
+          title: positions.title,
+          archivedAt: positions.archivedAt,
+        })
+        .from(employeePositions)
+        .innerJoin(
+          positions,
+          and(
+            eq(positions.companyId, employeePositions.companyId),
+            eq(positions.id, employeePositions.positionId),
+          ),
+        )
+        .where(
+          and(
+            eq(employeePositions.companyId, companyId),
+            inArray(
+              employeePositions.employeeId,
+              rows.map((row) => row.employee.id),
+            ),
+            eq(employeePositions.isPrimary, true),
+          ),
+        );
+      return rows.map((row) => {
+        const [primary] = primaries
+          .filter((item) => item.employeeId === row.employee.id)
+          .sort(
+            (a, b) =>
+              Number(isPositionActive(b.endDate, today)) -
+                Number(isPositionActive(a.endDate, today)) ||
+              b.startDate.localeCompare(a.startDate),
+          );
+        return {
+          employee: row.employee,
+          department:
+            row.employee.departmentId === null ||
+            row.departmentCode === null ||
+            row.departmentName === null
+              ? null
+              : {
+                  id: row.employee.departmentId,
+                  code: row.departmentCode,
+                  name: row.departmentName,
+                  archived: row.departmentArchivedAt !== null,
+                },
+          primaryPosition:
+            primary === undefined
+              ? null
+              : {
+                  id: primary.id,
+                  code: primary.code,
+                  title: primary.title,
+                  archived: primary.archivedAt !== null,
+                },
+        };
+      });
+    });
   }
 
   /** Active employees using a structure record (ORG-05, ORG-06 in-use checks). */

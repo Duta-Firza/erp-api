@@ -323,6 +323,7 @@ describe('GET /api/v1/me', () => {
       },
       groupRoles: [],
       groupPermissions: [],
+      defaultCompanyId: null,
       companies: [],
     });
   });

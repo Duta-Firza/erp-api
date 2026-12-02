@@ -4,12 +4,11 @@ import { ProblemException } from '../../common/problem/problem.exception';
 import { fieldProblem } from '../../common/problem/problems';
 import type { FilePurpose } from '../../db/schema';
 import { AccessService } from '../../iam/access/access.service';
-import { EmploymentDirectory } from '../../iam/access/employment-directory';
 import { MembershipService } from '../../iam/access/membership.service';
 import type { PermissionCode } from '../../iam/access/permission-catalog';
 import { resolvePermissions } from '../../iam/access/permission-resolution';
-import { CompanyRoleAssignmentsService } from '../../iam/roles/company-role-assignments.service';
 import { CompaniesService } from '../../org/companies/companies.service';
+import { OpenableCompanies } from '../../org/tenant/openable-companies';
 import { FILE_PURPOSE_RULES } from '../storage/file-purposes';
 
 /** Who may upload which purpose, and in which companies a user may read files (PLT-02). */
@@ -18,9 +17,8 @@ export class FileAccess {
   constructor(
     private readonly access: AccessService,
     private readonly membership: MembershipService,
-    private readonly companyRoles: CompanyRoleAssignmentsService,
-    private readonly employments: EmploymentDirectory,
     private readonly companies: CompaniesService,
+    private readonly openable: OpenableCompanies,
   ) {}
 
   /**
@@ -63,16 +61,7 @@ export class FileAccess {
     if (userId === null) {
       return [];
     }
-    const { group } = resolvePermissions(await this.access.groupRoles(userId));
-    if (group.has('org.company.access_any')) {
-      return (await this.companies.all({ activeOnly: false })).map((company) => company.id);
-    }
-    const ids = new Set([
-      ...(await this.companyRoles.ownAssignments()).map((row) => row.companyId),
-      ...(await this.employments.ownActiveEmploymentCompanyIds()),
-    ]);
-    const active = await this.companies.findMany([...ids]);
-    return active.filter((company) => company.status === 'active').map((company) => company.id);
+    return (await this.openable.ofUser(userId)).companies.map((item) => item.company.id);
   }
 
   private async requireGroup(userId: string, permission: PermissionCode): Promise<void> {

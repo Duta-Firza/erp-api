@@ -43,7 +43,9 @@ and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expir
 presigned `logoUrl`, the inline email logo, `pnpm cli storage:setup` and the daily `files.cleanup`
 job. My profile (PPL-05): `PATCH /api/v1/me` (name, phone, language, photo,
 `users.show_phone_in_directory`) and presigned `avatarUrl` on `/me` and employees; person-data
-validation lives in `src/iam/users/person-data.ts`. Setup, environment and conventions are in
+validation lives in `src/iam/users/person-data.ts`. My companies (PPL-02): `GET /api/v1/me/companies`,
+`PUT /api/v1/me/default-company` (`users.default_company_id`) and `defaultCompanyId` on `/me`; the
+companies a user can open come from `OpenableCompanies` (`src/org/tenant/`). Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

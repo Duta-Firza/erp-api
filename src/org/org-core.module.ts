@@ -7,6 +7,7 @@ import { GroupSettingsService } from './group-settings/group-settings.service';
 import { JobLevelsService } from './positions/job-levels.service';
 import { PositionsService } from './positions/positions.service';
 import { EmployeeLookup } from './structure/employee-lookup';
+import { OpenableCompanies } from './tenant/openable-companies';
 import { WorkLocationsService } from './work-locations/work-locations.service';
 
 /** Organization services without HTTP: shared by the API (`OrgModule`) and the CLI. */
@@ -21,6 +22,7 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
     DepartmentsService,
     JobLevelsService,
     PositionsService,
+    OpenableCompanies,
   ],
   exports: [
     GroupSettingsService,
@@ -31,6 +33,7 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
     DepartmentsService,
     JobLevelsService,
     PositionsService,
+    OpenableCompanies,
   ],
 })
 export class OrgCoreModule {}

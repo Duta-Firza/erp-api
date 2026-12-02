@@ -1,32 +1,24 @@
-import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Put } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
-import { CompaniesService } from '../../org/companies/companies.service';
+import { fieldProblem } from '../../common/problem/problems';
+import { OpenableCompanies, usableDefaultCompany } from '../../org/tenant/openable-companies';
 import { FilesService } from '../../platform/storage/files.service';
-import { AccessService } from '../access/access.service';
-import { EmploymentDirectory } from '../access/employment-directory';
-import { resolvePermissions } from '../access/permission-resolution';
 import { PasswordChangeThrottle } from '../accounts/password-change-throttle';
 import { PasswordsService } from '../accounts/passwords.service';
 import { unauthenticated } from '../auth/auth.guard';
 import { ChangePasswordDto } from '../auth/auth.schemas';
-import { CompanyRoleAssignmentsService } from '../roles/company-role-assignments.service';
-import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
-import { MeResponseDto, MeUserDto, UpdateMeDto } from './me.schemas';
+import { MeResponseDto, MeUserDto, SetDefaultCompanyDto, UpdateMeDto } from './me.schemas';
 
 @ApiTags('me')
 @Controller({ path: 'me', version: '1' })
 export class MeController {
   constructor(
     private readonly users: UsersService,
-    private readonly access: AccessService,
-    private readonly companyRoles: CompanyRoleAssignmentsService,
-    private readonly companies: CompaniesService,
-    private readonly roles: RolesService,
-    private readonly employments: EmploymentDirectory,
+    private readonly openable: OpenableCompanies,
     private readonly passwords: PasswordsService,
     private readonly changeThrottle: PasswordChangeThrottle,
     private readonly files: FilesService,
@@ -47,55 +39,64 @@ export class MeController {
     if (user === undefined) {
       throw unauthenticated();
     }
-    const groupRoles = await this.access.groupRoles(user.id);
-    const { group } = resolvePermissions(groupRoles);
-
-    // The user's own company roles and active employments, read across companies in the self
-    // context (ADR 0009). An active employment adds the implicit employee role (PPL-01).
-    const own = await this.companyRoles.ownAssignments();
-    const employedIn = new Set(await this.employments.ownActiveEmploymentCompanyIds());
-    const employeeRoleId = employedIn.size > 0 ? await this.roles.idOf('employee') : null;
-    const permissionsByRole = await this.access.permissionsByRole([
-      ...own.map((row) => row.roleId),
-      ...(employeeRoleId === null ? [] : [employeeRoleId]),
-    ]);
-    const accessAny = group.has('org.company.access_any');
-    const memberOf = [...new Set([...own.map((row) => row.companyId), ...employedIn])];
-    const companies = accessAny
-      ? await this.companies.all({ activeOnly: false })
-      : (await this.companies.findMany(memberOf)).filter((company) => company.status === 'active');
-
+    const own = await this.openable.ofUser(user.id);
+    const usable = usableDefaultCompany(
+      user.defaultCompanyId,
+      own.companies.map((item) => item.company.id),
+    );
+    if (usable.clear) {
+      await this.users.setDefaultCompany(user.id, null, { reason: 'default_company_unavailable' });
+    }
     return {
       user: await this.users.profile(user),
-      groupRoles: groupRoles.map((role) => role.code).sort(),
-      groupPermissions: [...group].sort(),
+      groupRoles: own.groupRoles.map((role) => role.code).sort(),
+      groupPermissions: [...own.groupPermissions].sort(),
+      defaultCompanyId: usable.defaultCompanyId,
       companies: await Promise.all(
-        companies.map(async (company) => {
-          const companyRoles = own
-            .filter((row) => row.companyId === company.id)
-            .map((row) => ({
-              code: row.code,
-              permissions: permissionsByRole.get(row.roleId) ?? [],
-            }));
-          if (employeeRoleId !== null && employedIn.has(company.id)) {
-            companyRoles.push({
-              code: 'employee',
-              permissions: permissionsByRole.get(employeeRoleId) ?? [],
-            });
-          }
-          return {
-            id: company.id,
-            code: company.code,
-            displayName: company.displayName,
-            brandColor: company.brandColor,
-            logoUrl: await this.files.imageUrl(company.logoFileId, 'company_logo', company.id),
-            status: company.status,
-            roles: [...new Set(companyRoles.map((role) => role.code))].sort(),
-            permissions: [...resolvePermissions(groupRoles, companyRoles).company].sort(),
-          };
-        }),
+        own.companies.map(async ({ company, roles, permissions }) => ({
+          id: company.id,
+          code: company.code,
+          displayName: company.displayName,
+          brandColor: company.brandColor,
+          logoUrl: await this.files.imageUrl(company.logoFileId, 'company_logo', company.id),
+          status: company.status,
+          roles,
+          permissions,
+        })),
       ),
     };
+  }
+
+  @Put('default-company')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Set my default company',
+    description:
+      'The company `/` opens on a device without a last-used company (PPL-02). Only a company ' +
+      'of `GET /me` `companies`; null clears it.',
+  })
+  @ApiNoContentResponse({ description: 'Saved.' })
+  @ApiProblems({
+    401: 'UNAUTHENTICATED: no valid session.',
+    403: 'ORIGIN_NOT_ALLOWED: wrong Origin.',
+    422: 'COMPANY_NOT_AVAILABLE (companyId): you cannot open this company. VALIDATION_FAILED.',
+  })
+  async setMyDefaultCompany(@Body() body: SetDefaultCompanyDto): Promise<void> {
+    const userId = currentUserId();
+    if (userId === null) {
+      throw unauthenticated();
+    }
+    if (body.companyId !== null) {
+      const own = await this.openable.ofUser(userId);
+      if (!own.companies.some((item) => item.company.id === body.companyId)) {
+        throw fieldProblem(
+          'COMPANY_NOT_AVAILABLE',
+          'companyId',
+          'You cannot open this company, so it cannot be your default.',
+        );
+      }
+    }
+    await this.users.setDefaultCompany(userId, body.companyId);
   }
 
   @Patch()
