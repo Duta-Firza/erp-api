@@ -10,6 +10,7 @@ import { SystemProcessor } from './jobs/system/system.processor';
 import { SYSTEM_QUEUE } from './jobs/system/system.queue';
 import { loggingModule } from './logging/logging.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
+import { EmailWorkerModule } from './platform/email/email-worker.module';
 import { PlatformModule } from './platform/platform.module';
 
 /** Root module of the worker process: BullMQ processors, no HTTP server. */
@@ -25,6 +26,7 @@ export class WorkerModule {
         PlatformModule,
         queueRootModule(),
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
+        EmailWorkerModule,
         IamWorkerModule,
         PeopleWorkerModule,
       ],

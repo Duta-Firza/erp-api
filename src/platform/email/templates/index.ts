@@ -1,0 +1,26 @@
+import type { z } from 'zod';
+import { emailTestTemplate } from './email-test.template';
+
+/**
+ * Every transactional email, by the name used in jobs. Each feature adds its own templates here
+ * (password reset in IAM-02, invitations in IAM-03).
+ */
+export const EMAIL_TEMPLATES = {
+  email_test: emailTestTemplate,
+} as const;
+
+export type EmailTemplateName = keyof typeof EMAIL_TEMPLATES;
+
+/** The data a caller passes for a template. */
+export type EmailTemplateData<TName extends EmailTemplateName> = z.input<
+  (typeof EMAIL_TEMPLATES)[TName]['schema']
+>;
+
+export const EMAIL_TEMPLATE_NAMES = Object.keys(EMAIL_TEMPLATES) as [
+  EmailTemplateName,
+  ...EmailTemplateName[],
+];
+
+export function isEmailTemplateName(value: string): value is EmailTemplateName {
+  return Object.hasOwn(EMAIL_TEMPLATES, value);
+}

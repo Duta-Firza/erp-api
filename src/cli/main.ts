@@ -5,6 +5,7 @@ import { loadEnvOrExit } from '../config/load-env';
 import { CliModule } from './cli.module';
 import { CliError, type CliIo } from './cli-io';
 import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
+import { runEmailTest } from './commands/email-test.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
 import { askNewPassword, promptHidden, readPasswordFromStream } from './password-input';
@@ -20,6 +21,8 @@ Commands:
       Sets a new password and revokes the user's sessions.
   db:seed
       Creates development demo data. Refuses to run when NODE_ENV=production.
+  email:test --to <email>
+      Queues a test email and waits until the worker has sent it (checks the SMTP settings).
 
 Passwords are asked twice on the terminal, or read from standard input with --password-stdin.
 They are never accepted as arguments.
@@ -71,6 +74,13 @@ function parse(argv: string[]) {
       case 'db:seed':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
+      case 'email:test': {
+        const { values } = parseArgs({ args, strict: true, options: { to: { type: 'string' } } });
+        if (values.to === undefined) {
+          throw new CliError('email:test needs --to.', 2);
+        }
+        return { command, values: { to: values.to } } as const;
+      }
       default:
         throw new CliError(
           command === undefined ? 'Missing command.' : `Unknown command "${command}".`,
@@ -98,10 +108,13 @@ async function main(): Promise<void> {
   }
 
   const env = loadEnvOrExit(appEnvSchema);
-  const app = await NestFactory.createApplicationContext(CliModule.forRoot(env), {
-    logger: ['error', 'warn'],
-    abortOnError: false,
-  });
+  const app = await NestFactory.createApplicationContext(
+    CliModule.forRoot(env, { queues: parsed.command === 'email:test' }),
+    {
+      logger: ['error', 'warn'],
+      abortOnError: false,
+    },
+  );
   try {
     switch (parsed.command) {
       case 'bootstrap': {
@@ -128,6 +141,9 @@ async function main(): Promise<void> {
         break;
       case 'db:seed':
         await runSeed(app, env, { out });
+        break;
+      case 'email:test':
+        await runEmailTest(app, env, { to: parsed.values.to }, { out });
         break;
     }
   } catch (error) {

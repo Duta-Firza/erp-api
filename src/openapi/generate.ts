@@ -8,8 +8,9 @@ import { buildOpenApiDocument } from './openapi';
 export const OPENAPI_FILE = resolve(__dirname, '../../openapi.json');
 
 /**
- * Settings for building the document offline. The URLs are never contacted: the database pool and
- * the Redis client connect lazily, and nothing here sends a query.
+ * Settings for building the document offline. The database pool and the Redis client connect
+ * lazily and nothing here sends a query; the email queue's connection attempt to the closed port is
+ * dropped when the app closes.
  */
 const OFFLINE_ENV: AppEnv = {
   NODE_ENV: 'test',
@@ -26,6 +27,10 @@ const OFFLINE_ENV: AppEnv = {
   LOGIN_MAX_FAILURES_PER_IP: 20,
   LOGIN_FAILURE_WINDOW_MINUTES: 15,
   LOGIN_LOCKOUT_MINUTES: 15,
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: 1,
+  SMTP_SECURE: false,
+  MAIL_FROM: 'no-reply@example.test',
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */

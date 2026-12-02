@@ -14,6 +14,14 @@ const origin = z
   .refine((value) => new URL(value).origin === value, {
     error: 'must be an origin only (scheme, host and port), without a path or trailing slash',
   });
+const port = (fallback: number) => z.coerce.number().int().min(1).max(65_535).default(fallback);
+/** `Name <address>` or a bare address, as nodemailer accepts it in `from`. */
+const mailFrom = z
+  .string()
+  .trim()
+  .regex(/^(?:[^<>@]*<[^\s<>@]+@[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+)$/, {
+    error: 'must be an address or "Name <address>"',
+  });
 const positiveInt = (fallback: number, max: number) =>
   z.coerce.number().int().min(1).max(max).default(fallback);
 /**
@@ -36,7 +44,7 @@ const trustProxy = z
  */
 export const envSchema = z.object({
   NODE_ENV: nodeEnv,
-  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  PORT: port(3000),
   LOG_LEVEL: logLevel,
   /** Runtime connection. Must use the runtime role (erp_app). */
   DATABASE_URL: postgresUrl,
@@ -61,36 +69,70 @@ export const envSchema = z.object({
   LOGIN_FAILURE_WINDOW_MINUTES: positiveInt(15, 1440),
   /** How long a locked email stays locked, in minutes. */
   LOGIN_LOCKOUT_MINUTES: positiveInt(15, 1440),
+  /** SMTP server of the email worker (PLT-03). Outside production it defaults to `localhost`. */
+  SMTP_HOST: z.string().trim().min(1).optional(),
+  SMTP_PORT: port(1025),
+  /** `true`: TLS from the start (port 465). `false`: plain, upgraded with STARTTLS when offered. */
+  SMTP_SECURE: z.stringbool().default(false),
+  /** SMTP credentials. Set both or neither. */
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+  /** Sender of every email, `Name <address>`. Has a development default outside production. */
+  MAIL_FROM: mailFrom.optional(),
 });
 
-export const appEnvSchema = envSchema.superRefine((env, ctx) => {
-  if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['COOKIE_SECURE'],
-      message: 'must not be false in production: the session cookie must be Secure',
-    });
-  }
-  if (env.SESSION_IDLE_DAYS > env.SESSION_MAX_DAYS) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['SESSION_IDLE_DAYS'],
-      message: 'must not be greater than SESSION_MAX_DAYS',
-    });
-  }
-  if (
-    env.DATABASE_MIGRATION_URL !== undefined &&
-    usernameOf(env.DATABASE_URL) === usernameOf(env.DATABASE_MIGRATION_URL)
-  ) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['DATABASE_URL'],
-      message:
-        'must use the runtime role, not the migration role from DATABASE_MIGRATION_URL. ' +
-        'The app must never connect as the database owner.',
-    });
-  }
-});
+/** Outside production, emails go to the local Mailpit with this sender unless configured. */
+export const DEVELOPMENT_SMTP_HOST = 'localhost';
+export const DEVELOPMENT_MAIL_FROM = 'Duta Firza ERP <no-reply@example.test>';
+
+export const appEnvSchema = envSchema
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'must not be false in production: the session cookie must be Secure',
+      });
+    }
+    if (env.SESSION_IDLE_DAYS > env.SESSION_MAX_DAYS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SESSION_IDLE_DAYS'],
+        message: 'must not be greater than SESSION_MAX_DAYS',
+      });
+    }
+    if (
+      env.DATABASE_MIGRATION_URL !== undefined &&
+      usernameOf(env.DATABASE_URL) === usernameOf(env.DATABASE_MIGRATION_URL)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message:
+          'must use the runtime role, not the migration role from DATABASE_MIGRATION_URL. ' +
+          'The app must never connect as the database owner.',
+      });
+    }
+    if (env.NODE_ENV === 'production') {
+      for (const key of ['SMTP_HOST', 'MAIL_FROM'] as const) {
+        if (env[key] === undefined) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is required in production' });
+        }
+      }
+    }
+    if ((env.SMTP_USER === undefined) !== (env.SMTP_PASSWORD === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.SMTP_USER === undefined ? 'SMTP_USER' : 'SMTP_PASSWORD'],
+        message: 'SMTP_USER and SMTP_PASSWORD must be set together',
+      });
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    SMTP_HOST: env.SMTP_HOST ?? DEVELOPMENT_SMTP_HOST,
+    MAIL_FROM: env.MAIL_FROM ?? DEVELOPMENT_MAIL_FROM,
+  }));
 
 export const migrationEnvSchema = envSchema
   .pick({ NODE_ENV: true, LOG_LEVEL: true, DATABASE_MIGRATION_URL: true })
