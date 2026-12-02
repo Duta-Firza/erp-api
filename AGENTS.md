@@ -22,7 +22,8 @@ password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`)
 (ORG-02): the group company endpoints, Company Admin assignment, `GET /api/v1/group/users`, and the
 `company_role_assignments` tenant table. Tenant context (ORG-03): `@TenantScoped()`, the global
 `TenantGuard`, handlers in a `withTenant` transaction, `/me` companies, `GET /api/v1/company`, and the
-company role endpoints. Setup, environment and conventions are in [README.md](README.md).
+company role endpoints. Audit viewer (PLT-01): `GET /api/v1/audit-logs` (tenant) and
+`GET /api/v1/group/audit-logs`. Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -60,7 +61,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/common/http/` | Request ID handling (`X-Request-Id`, UUIDv7). |
 | `src/common/context/` | Request context (actor, request ID, IP, user agent, tenant) in AsyncLocalStorage. |
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
-| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder. |
+| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers. |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules only) and one file per command. |

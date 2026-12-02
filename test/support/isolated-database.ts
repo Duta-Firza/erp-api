@@ -8,6 +8,8 @@ export interface IsolatedDatabase {
   readonly appUrl: string;
   /** Owner role erp_owner. */
   readonly ownerUrl: string;
+  /** Superuser (bypasses RLS): only for inspection such as EXPLAIN and ANALYZE. */
+  readonly superuserUrl: string;
   readonly drop: () => Promise<void>;
 }
 
@@ -33,6 +35,7 @@ export async function createIsolatedDatabase(): Promise<IsolatedDatabase> {
   return {
     appUrl: withDatabase(inject('databaseUrl')),
     ownerUrl: withDatabase(inject('migrationDatabaseUrl')),
+    superuserUrl: withDatabase(superuserUrl),
     drop: () =>
       withClient(superuserUrl, async (admin) => {
         await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);

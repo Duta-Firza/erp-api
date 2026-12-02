@@ -122,6 +122,8 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET /api/v1/group/users` | Search users by name or email (`iam.user.read`). |
 | `GET /api/v1/company` | Tenant: the active company's profile (`org.company.read`). |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
+| `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
+| `GET /api/v1/group/audit-logs`, `GET .../{id}` | The group audit log (group role with `platform.audit_log.read`); the same filters plus `companyId` (an ID or `none`). |
 | `GET`, `POST /api/v1/role-assignments`, `DELETE .../{id}` | Tenant: people with company roles; assign to members only (`422 USER_NOT_MEMBER`); `409 LAST_COMPANY_ADMIN` unless a Group Super Admin removes it. |
 | `GET`, `POST /api/v1/group/role-assignments`, `DELETE .../{id}` | Group role holders (`iam.group_role_assignment.manage`). `409 LAST_SUPER_ADMIN`, `409 ROLE_ALREADY_ASSIGNED`, `422 USER_NOT_FOUND`. |
 | `/api/docs` | Swagger UI. |
@@ -258,7 +260,10 @@ a fixed convention, checked by `test/integration/rls-guard.int.spec.ts`:
 transaction, with the actor, request ID, IP and user agent from the request context. Jobs record
 `actor_type = 'system'` and the CLI `cli`. `diffChanges()` and `createdValues()` build `changes` and
 replace passwords, hashes, tokens and secrets with `"[redacted]"`. `audit_logs` is append-only: the
-migration revokes `UPDATE` and `DELETE` from `erp_app`.
+migration revokes `UPDATE` and `DELETE` from `erp_app`. The viewers (`AuditLogService`) read the company log in the
+tenant context and the group log in the group context, newest first with a cursor on
+`(occurred_at, id)`. The range defaults to the last 30 days and may span at most 1 year
+(`422 AUDIT_RANGE_INVALID` / `AUDIT_RANGE_TOO_LONG`), so queries stay on the indexes.
 
 ## Tests
 
