@@ -47,7 +47,8 @@ validation lives in `src/iam/users/person-data.ts`. My companies (PPL-02): `GET 
 `PUT /api/v1/me/default-company` (`users.default_company_id`) and `defaultCompanyId` on `/me`; the
 companies a user can open come from `OpenableCompanies` (`src/org/tenant/`). Sessions and devices
 (IAM-04): `/api/v1/me/sessions` with the in-house user-agent parser, the group user detail, session
-revocation and the disable/enable switch (`iam.user.manage`), and the `disabled` account status. Setup, environment and conventions are in
+revocation and the disable/enable switch (`iam.user.manage`), and the `disabled` account status. Directory (PPL-03): `/api/v1/directory`, `/api/v1/me/team` and
+`people.directory.read`; the field-visibility rule is `src/people/directory/visibility.ts`. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

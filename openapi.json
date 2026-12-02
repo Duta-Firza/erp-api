@@ -1181,6 +1181,179 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/directory": {
+      "get": {
+        "description": "Active employees of the company, by name. Public fields only. Role-only members are not listed.",
+        "operationId": "listDirectory",
+        "parameters": [
+          {
+            "description": "Matches the name, the primary position title or the department name.",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workLocationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.directory.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Browse the directory",
+        "tags": [
+          "directory"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/directory/{employeeId}": {
+      "get": {
+        "description": "Public fields for every member; `employment` only for the person, their managers (up to 10 levels) and holders of people.employee.read; `phone` only when the person shows it. Ended employees are visible to holders of people.employee.read only.",
+        "operationId": "getDirectoryProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "employeeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryProfile"
+                }
+              }
+            },
+            "description": "The profile."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.directory.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee here, or an ended one without people.employee.read."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "View a profile",
+        "tags": [
+          "directory"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/employees": {
       "get": {
         "description": "Ordered by name, with the department and the active primary position. `managerEmployeeId` lists the direct reports of one employee.",
@@ -4944,6 +5117,75 @@
         ]
       }
     },
+    "/api/v1/me/team": {
+      "get": {
+        "description": "The caller’s active reports in the active company: direct ones, or with include=all also the indirect ones (up to 10 levels). Empty without an employment or reports.",
+        "operationId": "getMyTeam",
+        "parameters": [
+          {
+            "description": "direct: direct reports only; all: also indirect ones (up to 10 levels).",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "default": "direct",
+              "enum": [
+                "direct",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamList"
+                }
+              }
+            },
+            "description": "The reports."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.directory.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My team",
+        "tags": [
+          "me"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/positions": {
       "get": {
         "description": "Ordered by title. Archived positions only with includeArchived=true.",
@@ -7455,6 +7697,23 @@
         ],
         "type": "object"
       },
+      "DepartmentPathItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "DepartmentRef": {
         "description": "A department, as shown next to a record.",
         "properties": {
@@ -7513,6 +7772,226 @@
           "unknown"
         ],
         "type": "string"
+      },
+      "DirectoryCard": {
+        "description": "A colleague in the directory: public fields only.",
+        "properties": {
+          "avatarUrl": {
+            "description": "Presigned profile photo URL, valid for 5 minutes. Null: show initials.",
+            "nullable": true,
+            "type": "string"
+          },
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRef"
+              }
+            ],
+            "nullable": true
+          },
+          "employeeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "primaryPosition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositionRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "employeeId",
+          "fullName",
+          "avatarUrl",
+          "primaryPosition",
+          "department"
+        ],
+        "type": "object"
+      },
+      "DirectoryEmployment": {
+        "description": "Employment fields: only for the person, a manager above them (up to 10 levels) or a holder of people.employee.read.",
+        "properties": {
+          "contractEndDate": {
+            "example": "2026-12-01",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "employeeNo": {
+            "type": "string"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "joinDate": {
+            "example": "2026-12-01",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "workArrangement": {
+            "$ref": "#/components/schemas/WorkArrangement"
+          }
+        },
+        "required": [
+          "employeeNo",
+          "employmentType",
+          "workArrangement",
+          "joinDate",
+          "contractEndDate"
+        ],
+        "type": "object"
+      },
+      "DirectoryList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryCard"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "DirectoryPosition": {
+        "properties": {
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "position": {
+            "$ref": "#/components/schemas/PositionRef"
+          }
+        },
+        "required": [
+          "position",
+          "isPrimary"
+        ],
+        "type": "object"
+      },
+      "DirectoryProfile": {
+        "description": "A colleague’s profile (PPL-03).",
+        "properties": {
+          "avatarUrl": {
+            "description": "Presigned profile photo URL, valid for 5 minutes. Null: show initials.",
+            "nullable": true,
+            "type": "string"
+          },
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRef"
+              }
+            ],
+            "nullable": true
+          },
+          "departmentPath": {
+            "description": "Root first, ending with the department. Empty without one.",
+            "items": {
+              "$ref": "#/components/schemas/DepartmentPathItem"
+            },
+            "type": "array"
+          },
+          "directReports": {
+            "description": "Active, by name.",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryCard"
+            },
+            "type": "array"
+          },
+          "email": {
+            "description": "The work email (the login email).",
+            "type": "string"
+          },
+          "employeeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "employment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryEmployment"
+              }
+            ],
+            "description": "Null when the viewer may not see the employment fields.",
+            "nullable": true
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "manager": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryCard"
+              }
+            ],
+            "nullable": true
+          },
+          "phone": {
+            "description": "E.164. Present only when the person shows it in the directory.",
+            "type": "string"
+          },
+          "positions": {
+            "description": "Active positions: the primary first, then concurrent ones.",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryPosition"
+            },
+            "type": "array"
+          },
+          "primaryPosition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositionRef"
+              }
+            ],
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmploymentStatus",
+            "description": "ended only for holders of people.employee.read (others get 404)."
+          },
+          "workLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkLocationRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "employeeId",
+          "fullName",
+          "avatarUrl",
+          "primaryPosition",
+          "department",
+          "status",
+          "email",
+          "positions",
+          "departmentPath",
+          "workLocation",
+          "manager",
+          "directReports",
+          "employment"
+        ],
+        "type": "object"
       },
       "Employee": {
         "description": "An employment record with its positions.",
@@ -9207,6 +9686,7 @@
           "org.position.read",
           "org.work_location.manage",
           "org.work_location.read",
+          "people.directory.read",
           "people.employee.manage",
           "people.employee.read",
           "platform.audit_log.read"
@@ -9668,6 +10148,80 @@
         "required": [
           "userId",
           "reason"
+        ],
+        "type": "object"
+      },
+      "TeamList": {
+        "properties": {
+          "data": {
+            "description": "Active reports, by name.",
+            "items": {
+              "$ref": "#/components/schemas/TeamMember"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "TeamMember": {
+        "description": "One of the caller’s reports.",
+        "properties": {
+          "avatarUrl": {
+            "description": "Presigned profile photo URL, valid for 5 minutes. Null: show initials.",
+            "nullable": true,
+            "type": "string"
+          },
+          "contractEndDate": {
+            "example": "2026-12-01",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRef"
+              }
+            ],
+            "nullable": true
+          },
+          "employeeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "isDirect": {
+            "description": "A direct report (false: an indirect one).",
+            "type": "boolean"
+          },
+          "primaryPosition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositionRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "employeeId",
+          "fullName",
+          "avatarUrl",
+          "primaryPosition",
+          "department",
+          "isDirect",
+          "employmentType",
+          "contractEndDate"
         ],
         "type": "object"
       },

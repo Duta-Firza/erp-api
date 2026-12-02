@@ -85,6 +85,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Send, resend, revoke and list account invitations',
   },
+  'people.directory.read': {
+    scope: 'company',
+    description: 'Browse the employee directory and view public profiles',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -122,6 +126,7 @@ export const SYSTEM_ROLES = {
       'people.employee.read',
       'people.employee.manage',
       'iam.invitation.manage',
+      'people.directory.read',
     ],
   },
   hr_admin: {
@@ -138,15 +143,16 @@ export const SYSTEM_ROLES = {
       'people.employee.read',
       'people.employee.manage',
       'iam.invitation.manage',
+      'people.directory.read',
     ],
   },
   /**
    * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
-   * locations and read the company settings.
+   * locations and read the company settings. PPL-03: the directory.
    */
   employee: {
     scope: 'company',
-    permissions: ['org.company_settings.read', 'org.work_location.read'],
+    permissions: ['org.company_settings.read', 'org.work_location.read', 'people.directory.read'],
     implicit: true,
   },
 } as const satisfies Record<string, RoleDefinition>;
