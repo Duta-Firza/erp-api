@@ -221,3 +221,79 @@ export const departments = pgTable(
 );
 
 export type DepartmentRow = typeof departments.$inferSelect;
+
+/**
+ * Seniority levels (ORG-06). A tenant table: forced RLS with the tenant policy. `rank` 1 to 99, higher
+ * meaning more senior; the name is unique per company (any letter case). Archived, never deleted.
+ */
+export const jobLevels = pgTable(
+  'job_levels',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    name: text().notNull(),
+    rank: smallint().notNull(),
+    archivedAt: timestamptz(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('job_levels_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('job_levels_company_name_key').on(t.companyId, sql`lower(${t.name})`),
+    index('job_levels_company_rank_idx').on(t.companyId, t.rank),
+    check('job_levels_name_length', sql`char_length(${t.name}) between 2 and 100`),
+    check('job_levels_rank', sql`${t.rank} between 1 and 99`),
+  ],
+);
+
+export type JobLevelRow = typeof jobLevels.$inferSelect;
+
+/**
+ * Job titles (ORG-06). A tenant table: forced RLS with the tenant policy. The department and job
+ * level are optional and belong to the same company (composite foreign keys). Archived, never
+ * deleted.
+ */
+export const positions = pgTable(
+  'positions',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    title: text().notNull(),
+    /** Upper case, unique per company (archived ones included). */
+    code: text().notNull(),
+    departmentId: uuid(),
+    jobLevelId: uuid(),
+    archivedAt: timestamptz(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('positions_company_id_id_key').on(t.companyId, t.id),
+    unique('positions_company_code_key').on(t.companyId, t.code),
+    foreignKey({
+      name: 'positions_department_fk',
+      columns: [t.companyId, t.departmentId],
+      foreignColumns: [departments.companyId, departments.id],
+    }),
+    foreignKey({
+      name: 'positions_job_level_fk',
+      columns: [t.companyId, t.jobLevelId],
+      foreignColumns: [jobLevels.companyId, jobLevels.id],
+    }),
+    index('positions_company_title_idx').on(t.companyId, t.title, t.id),
+    index('positions_company_department_idx').on(t.companyId, t.departmentId),
+    index('positions_company_job_level_idx').on(t.companyId, t.jobLevelId),
+    check('positions_title_length', sql`char_length(${t.title}) between 2 and 100`),
+    check('positions_code_format', sql`${t.code} ~ '^[A-Z0-9-]{2,20}$'`),
+  ],
+);
+
+export type PositionRow = typeof positions.$inferSelect;
