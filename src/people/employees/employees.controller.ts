@@ -10,6 +10,8 @@ import {
   CreatedEmployeeDto,
   CreateEmployeeDto,
   EmployeeDto,
+  EmployeeEmailLookupDto,
+  EmployeeEmailLookupRequestDto,
   EmployeeIdParamDto,
   EmployeeListDto,
   EmployeePositionParamDto,
@@ -46,13 +48,31 @@ export class EmployeesController {
   @RequirePermission('people.employee.read')
   @ApiOperation({
     summary: 'List employees',
-    description: 'Ordered by name, with the department and the active primary position.',
+    description:
+      'Ordered by name, with the department and the active primary position. ' +
+      '`managerEmployeeId` lists the direct reports of one employee.',
   })
   @ZodResponse({ status: 200, type: EmployeeListDto, description: 'One page.' })
   @ApiProblems({ 403: READ })
   async listEmployees(@Query() query: ListEmployeesQueryDto) {
     const page = await this.reader.list(activeCompanyId(), query);
     return { data: page.data.map(toEmployeeSummary), nextCursor: page.nextCursor };
+  }
+
+  @Post('email-lookup')
+  @HttpCode(200)
+  @RequirePermission('people.employee.manage')
+  @ApiOperation({
+    summary: 'Check an email before adding an employee',
+    description:
+      'Whether the email has no account, an account that would be linked, or an active ' +
+      'employment here already; with the account name for the last two. Never reveals other ' +
+      'companies. The email goes in the body, so it stays out of access logs.',
+  })
+  @ZodResponse({ status: 200, type: EmployeeEmailLookupDto, description: 'The lookup result.' })
+  @ApiProblems({ 403: MANAGE, 422: 'VALIDATION_FAILED: not an email address.' })
+  async lookupEmployeeEmail(@Body() body: EmployeeEmailLookupRequestDto) {
+    return this.employees.lookupEmail(activeCompanyId(), body.email);
   }
 
   @Post()

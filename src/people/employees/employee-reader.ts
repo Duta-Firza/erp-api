@@ -72,6 +72,8 @@ export interface EmployeeListQuery {
   readonly status?: EmploymentStatus | undefined;
   readonly departmentId?: string | undefined;
   readonly employmentType?: EmploymentType | undefined;
+  /** Direct reports of this employee. */
+  readonly managerEmployeeId?: string | undefined;
   readonly limit: number;
   readonly cursor?: string | undefined;
 }
@@ -134,6 +136,9 @@ export class EmployeeReader {
             query.employmentType === undefined
               ? undefined
               : eq(employees.employmentType, query.employmentType),
+            query.managerEmployeeId === undefined
+              ? undefined
+              : eq(employees.managerEmployeeId, query.managerEmployeeId),
             pattern === undefined
               ? undefined
               : or(

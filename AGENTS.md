@@ -33,8 +33,9 @@ with the implicit `employee` role, and the daily `people.employments.close` job.
 (PLT-03): `EmailService` on the BullMQ `email` queue, typed `id`/`en` templates in a shared layout,
 the worker's SMTP sender with retries, and `pnpm cli email:test`. Password reset and change (IAM-02):
 `user_tokens`, `/api/v1/auth/password-reset/request|confirm` (the lookup runs in the worker),
-`/api/v1/me/password`, and the `password_reset` email. Setup, environment and conventions are in
-[README.md](README.md).
+`/api/v1/me/password`, and the `password_reset` email. PPL-01 follow-ups: `POST
+/api/v1/employees/email-lookup` and the `managerEmployeeId` list filter. Setup, environment and
+conventions are in [README.md](README.md).
 
 ### Commands
 

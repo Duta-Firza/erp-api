@@ -255,9 +255,33 @@ export const listEmployeesQuerySchema = z
     status: employmentStatusSchema.optional(),
     departmentId: z.uuid().optional(),
     employmentType: employmentTypeSchema.optional(),
+    managerEmployeeId: z.uuid().optional().meta({
+      description: 'Only the direct reports of this employee.',
+    }),
     ...paginationQueryShape,
   })
   .meta({ id: 'ListEmployeesQuery' });
+
+export const employeeEmailLookupRequestSchema = z
+  .strictObject({
+    email: z.email().max(320).meta({ example: 'andi.pratama@example.test' }),
+  })
+  .meta({ id: 'EmployeeEmailLookupRequest' });
+
+export const employeeEmailLookupSchema = z
+  .object({
+    status: z.enum(['new', 'existing_account', 'already_active']).meta({
+      id: 'EmployeeEmailStatus',
+      description:
+        'new: no account (one is created on save). existing_account: an account will be linked ' +
+        '("Akun sudah ada"). already_active: an active employment exists in this company ' +
+        '(saving answers EMPLOYEE_ALREADY_ACTIVE).',
+    }),
+    fullName: z.string().optional().meta({
+      description: 'The account name, for existing_account and already_active only.',
+    }),
+  })
+  .meta({ id: 'EmployeeEmailLookup', description: 'Nothing else about the person is returned.' });
 
 export const employeeIdParamSchema = z.strictObject({ id: z.uuid() });
 export const employeePositionParamSchema = z.strictObject({
@@ -274,5 +298,7 @@ export class AddEmployeePositionDto extends createZodDto(addEmployeePositionSche
 export class EndEmployeePositionDto extends createZodDto(endEmployeePositionSchema) {}
 export class EndEmploymentDto extends createZodDto(endEmploymentSchema) {}
 export class ListEmployeesQueryDto extends createZodDto(listEmployeesQuerySchema) {}
+export class EmployeeEmailLookupRequestDto extends createZodDto(employeeEmailLookupRequestSchema) {}
+export class EmployeeEmailLookupDto extends createZodDto(employeeEmailLookupSchema) {}
 export class EmployeeIdParamDto extends createZodDto(employeeIdParamSchema) {}
 export class EmployeePositionParamDto extends createZodDto(employeePositionParamSchema) {}

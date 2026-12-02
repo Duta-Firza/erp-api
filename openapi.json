@@ -1059,7 +1059,7 @@
     },
     "/api/v1/employees": {
       "get": {
-        "description": "Ordered by name, with the department and the active primary position.",
+        "description": "Ordered by name, with the department and the active primary position. `managerEmployeeId` lists the direct reports of one employee.",
         "operationId": "listEmployees",
         "parameters": [
           {
@@ -1096,6 +1096,17 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/EmploymentType"
+            }
+          },
+          {
+            "description": "Only the direct reports of this employee.",
+            "in": "query",
+            "name": "managerEmployeeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
             }
           },
           {
@@ -1226,6 +1237,69 @@
           }
         },
         "summary": "Add an employee",
+        "tags": [
+          "employees"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employees/email-lookup": {
+      "post": {
+        "description": "Whether the email has no account, an account that would be linked, or an active employment here already; with the account name for the last two. Never reveals other companies. The email goes in the body, so it stays out of access logs.",
+        "operationId": "lookupEmployeeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeEmailLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeEmailLookup"
+                }
+              }
+            },
+            "description": "The lookup result."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: not an email address."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Check an email before adding an employee",
         "tags": [
           "employees"
         ],
@@ -6051,6 +6125,47 @@
           "updatedBy"
         ],
         "type": "object"
+      },
+      "EmployeeEmailLookup": {
+        "description": "Nothing else about the person is returned.",
+        "properties": {
+          "fullName": {
+            "description": "The account name, for existing_account and already_active only.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmployeeEmailStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "EmployeeEmailLookupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "example": "andi.pratama@example.test",
+            "format": "email",
+            "maxLength": 320,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "EmployeeEmailStatus": {
+        "description": "new: no account (one is created on save). existing_account: an account will be linked (\"Akun sudah ada\"). already_active: an active employment exists in this company (saving answers EMPLOYEE_ALREADY_ACTIVE).",
+        "enum": [
+          "new",
+          "existing_account",
+          "already_active"
+        ],
+        "type": "string"
       },
       "EmployeeList": {
         "properties": {
