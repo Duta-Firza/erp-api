@@ -3,6 +3,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { type Queue, QueueEvents } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { IAM_QUEUE, IamJob, PURGE_SESSIONS_SCHEDULE } from '../../src/iam/jobs/iam.queue';
 import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
 import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
 import { redisOptionsFromUrl } from '../../src/redis/redis-options';
@@ -38,6 +39,16 @@ describe('worker', () => {
     const job = await queue.add(SystemJob.Ping, {});
     const result = await job.waitUntilFinished(events, 15_000);
     expect(result).toEqual({ pong: true, processedAt: expect.any(String) });
+  });
+
+  it('schedules the daily session purge', async () => {
+    const iamQueue = worker.get<Queue>(getQueueToken(IAM_QUEUE));
+    const scheduler = await iamQueue.getJobScheduler(IamJob.PurgeSessions);
+    expect(scheduler).toMatchObject({
+      name: IamJob.PurgeSessions,
+      pattern: PURGE_SESSIONS_SCHEDULE.pattern,
+      tz: PURGE_SESSIONS_SCHEDULE.tz,
+    });
   });
 
   it('fails an unknown job without retrying it', async () => {

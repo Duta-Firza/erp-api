@@ -49,7 +49,16 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `LOG_LEVEL` | `info` | all | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. |
 | `DATABASE_URL` | — | API, worker | Runtime connection as `erp_app`. Startup fails if it uses the same role as `DATABASE_MIGRATION_URL`. |
 | `DATABASE_MIGRATION_URL` | — | `db:migrate` | Owner connection as `erp_owner`. Only the migration script uses it. |
-| `REDIS_URL` | — | API, worker | `redis://` or `rediss://` URL for BullMQ and the cache. |
+| `REDIS_URL` | — | API, worker | `redis://` or `rediss://` URL for BullMQ, the cache and login rate limits. |
+| `APP_ORIGIN` | — | API | Origin of the web app (`http://localhost:5173` in development). State-changing requests from another `Origin` get `403 ORIGIN_NOT_ALLOWED`. |
+| `COOKIE_SECURE` | `true` | API | `Secure` flag of the `erp_session` cookie. `false` only for local HTTP development; refused when `NODE_ENV=production`. |
+| `TRUST_PROXY` | `false` | API | Fastify `trustProxy`: `true`, `false`, a hop count, or comma-separated proxy addresses or CIDRs. Behind Caddy, set it so the client IP comes from `X-Forwarded-For`. |
+| `SESSION_IDLE_DAYS` | `30` | API | Idle timeout of a session (sliding expiry). |
+| `SESSION_MAX_DAYS` | `90` | API | Maximum lifetime of a session, from login. |
+| `LOGIN_MAX_FAILURES_PER_EMAIL` | `5` | API | Failed logins for one email within the window before the email is locked. |
+| `LOGIN_MAX_FAILURES_PER_IP` | `20` | API | Failed logins from one IP within the window before the IP is blocked for the rest of it. |
+| `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | API | Length of the failure-counting window. |
+| `LOGIN_LOCKOUT_MINUTES` | `15` | API | How long a locked email stays locked. |
 
 ## Commands
 
@@ -78,10 +87,25 @@ In a container, without dev dependencies, run migrations with `node dist/db/migr
 |---|---|
 | `GET /api/health` | Liveness. Always `200 {"status":"ok"}` while the process runs. Checks nothing. |
 | `GET /api/health/ready` | Readiness. `select 1` as `erp_app` and Redis `PING`. `200` with per-check results, or `503` problem+json with the same `checks`. |
+| `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
+| `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
+| `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
 | `/api/docs` | Swagger UI. |
 | `/api/docs/openapi.json` | The OpenAPI document. |
 
 Business endpoints live under `/api/v1/...`: declare `@Controller({ path: 'employees', version: '1' })`.
+
+### Authentication
+
+Every endpoint requires a session unless it is marked `@Public()` (health, branding and login). The
+global guards run in order: `OriginGuard` (state-changing requests must send `Origin: APP_ORIGIN`, or
+`Sec-Fetch-Site: same-origin` without an `Origin`), then `AuthGuard` (the `erp_session` cookie must
+match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
+expiry at most once per five minutes, up to `SESSION_MAX_DAYS`. Passwords are argon2id with the OWASP
+parameters (`@node-rs/argon2`) and are rehashed on login when the parameters change. The worker
+deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time).
+When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
+`DELETE`.
 
 ## API contract (OpenAPI)
 
@@ -220,7 +244,9 @@ src/
   common/problem/       problem+json schema, ProblemException, mapper, global filter
   common/lifecycle/     shutdown logging
   logging/              pino and nestjs-pino options
+  common/auth/          @Public()
   db/                   DatabaseModule (pg pool as erp_app, Drizzle, DbContext), migrator, schema/
+  iam/                  IamModule: login, sessions, guards, /me; IamWorkerModule: session purge job
   platform/             PlatformModule: audit log service and change-diff builder
   redis/                RedisModule (ioredis), URL parsing
   health/               /api/health and /api/health/ready

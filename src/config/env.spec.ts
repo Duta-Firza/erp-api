@@ -4,6 +4,21 @@ import { appEnvSchema, ConfigValidationError, migrationEnvSchema, parseEnv } fro
 const validEnv = {
   DATABASE_URL: 'postgres://erp_app:secret-app@localhost:5432/erp',
   REDIS_URL: 'redis://localhost:6379',
+  APP_ORIGIN: 'http://localhost:5173',
+};
+
+const defaults = {
+  NODE_ENV: 'development',
+  PORT: 3000,
+  LOG_LEVEL: 'info',
+  COOKIE_SECURE: true,
+  TRUST_PROXY: false,
+  SESSION_IDLE_DAYS: 30,
+  SESSION_MAX_DAYS: 90,
+  LOGIN_MAX_FAILURES_PER_EMAIL: 5,
+  LOGIN_MAX_FAILURES_PER_IP: 20,
+  LOGIN_FAILURE_WINDOW_MINUTES: 15,
+  LOGIN_LOCKOUT_MINUTES: 15,
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -20,12 +35,7 @@ function problemsOf(run: () => unknown): readonly string[] {
 
 describe('parseEnv(appEnvSchema)', () => {
   it('applies defaults for optional variables', () => {
-    expect(parseEnv(appEnvSchema, validEnv)).toEqual({
-      NODE_ENV: 'development',
-      PORT: 3000,
-      LOG_LEVEL: 'info',
-      ...validEnv,
-    });
+    expect(parseEnv(appEnvSchema, validEnv)).toEqual({ ...defaults, ...validEnv });
   });
 
   it('coerces PORT and keeps explicit values', () => {
@@ -53,6 +63,7 @@ describe('parseEnv(appEnvSchema)', () => {
     expect(problemsOf(() => parseEnv(appEnvSchema, {}))).toEqual([
       'DATABASE_URL: is required',
       'REDIS_URL: is required',
+      'APP_ORIGIN: is required',
     ]);
   });
 
@@ -75,7 +86,11 @@ describe('parseEnv(appEnvSchema)', () => {
 
   it('never includes values (secrets) in the error message', () => {
     const run = () =>
-      parseEnv(appEnvSchema, { DATABASE_URL: 'not a url with secret-password', REDIS_URL: 'x' });
+      parseEnv(appEnvSchema, {
+        ...validEnv,
+        DATABASE_URL: 'not a url with secret-password',
+        REDIS_URL: 'x',
+      });
     expect(run).toThrow(ConfigValidationError);
     expect(run).toThrow(/^Invalid environment configuration:\n {2}- DATABASE_URL: /);
     expect(run).not.toThrow(/secret-password/);
@@ -98,6 +113,51 @@ describe('parseEnv(appEnvSchema)', () => {
       DATABASE_MIGRATION_URL: 'postgres://erp_owner:pw@localhost:5432/erp',
     });
     expect(env.DATABASE_MIGRATION_URL).toBe('postgres://erp_owner:pw@localhost:5432/erp');
+  });
+});
+
+describe('session and login settings', () => {
+  it('refuses COOKIE_SECURE=false in production only', () => {
+    expect(parseEnv(appEnvSchema, { ...validEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(
+      false,
+    );
+    expect(
+      problemsOf(() =>
+        parseEnv(appEnvSchema, { ...validEnv, NODE_ENV: 'production', COOKIE_SECURE: 'false' }),
+      ),
+    ).toEqual([
+      'COOKIE_SECURE: must not be false in production: the session cookie must be Secure',
+    ]);
+  });
+
+  it('requires APP_ORIGIN to be a bare origin', () => {
+    for (const value of ['http://localhost:5173/', 'https://erp.example.com/app', 'ftp://x']) {
+      expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, APP_ORIGIN: value }))).toEqual([
+        expect.stringMatching(/^APP_ORIGIN: /),
+      ]);
+    }
+    expect(
+      parseEnv(appEnvSchema, { ...validEnv, APP_ORIGIN: 'https://erp.example.com' }),
+    ).toMatchObject({ APP_ORIGIN: 'https://erp.example.com' });
+  });
+
+  it('refuses an idle timeout longer than the maximum lifetime', () => {
+    expect(
+      problemsOf(() =>
+        parseEnv(appEnvSchema, { ...validEnv, SESSION_IDLE_DAYS: '100', SESSION_MAX_DAYS: '90' }),
+      ),
+    ).toEqual(['SESSION_IDLE_DAYS: must not be greater than SESSION_MAX_DAYS']);
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['1', 1],
+    ['10.0.0.0/8, 172.16.0.0/12', '10.0.0.0/8, 172.16.0.0/12'],
+  ])('parses TRUST_PROXY=%s', (value, expected) => {
+    expect(parseEnv(appEnvSchema, { ...validEnv, TRUST_PROXY: value }).TRUST_PROXY).toEqual(
+      expected,
+    );
   });
 });
 

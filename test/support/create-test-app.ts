@@ -27,9 +27,12 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<NestF
     builder = options.override(builder);
   }
   const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(createFastifyAdapter(), {
-    bufferLogs: true,
-  });
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(
+    createFastifyAdapter({ trustProxy: env.TRUST_PROXY }),
+    {
+      bufferLogs: true,
+    },
+  );
   configureApp(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();

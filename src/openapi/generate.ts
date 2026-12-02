@@ -17,6 +17,15 @@ const OFFLINE_ENV: AppEnv = {
   LOG_LEVEL: 'silent',
   DATABASE_URL: 'postgres://erp_app:offline@127.0.0.1:1/erp',
   REDIS_URL: 'redis://127.0.0.1:1',
+  APP_ORIGIN: 'http://localhost:5173',
+  COOKIE_SECURE: true,
+  TRUST_PROXY: false,
+  SESSION_IDLE_DAYS: 30,
+  SESSION_MAX_DAYS: 90,
+  LOGIN_MAX_FAILURES_PER_EMAIL: 5,
+  LOGIN_MAX_FAILURES_PER_IP: 20,
+  LOGIN_FAILURE_WINDOW_MINUTES: 15,
+  LOGIN_LOCKOUT_MINUTES: 15,
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */
