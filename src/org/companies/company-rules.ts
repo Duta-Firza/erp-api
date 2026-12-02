@@ -11,6 +11,11 @@ export const RESERVED_COMPANY_CODES: ReadonlySet<string> = new Set([
   'PUBLIC',
   'STATIC',
   'ASSETS',
+  // Top-level web routes (erp-web): /account/..., /activate and /dev/components. The router prefers
+  // static segments over /$company, so a company with one of these codes would be unreachable.
+  'ACCOUNT',
+  'ACTIVATE',
+  'DEV',
 ]);
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;

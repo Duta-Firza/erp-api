@@ -25,6 +25,9 @@ describe('companyCodeProblem', () => {
     'PUBLIC',
     'STATIC',
     'ASSETS',
+    'ACCOUNT',
+    'ACTIVATE',
+    'DEV',
   ])('refuses the reserved code %s', (code) => {
     expect(companyCodeProblem(code)).toBe('COMPANY_CODE_RESERVED');
   });
