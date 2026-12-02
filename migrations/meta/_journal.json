@@ -183,6 +183,13 @@
       "when": 1796237671503,
       "tag": "0025_iam_purge_user_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796253643760,
+      "tag": "0026_iam_users_show_phone_in_directory",
+      "breakpoints": true
     }
   ]
 }

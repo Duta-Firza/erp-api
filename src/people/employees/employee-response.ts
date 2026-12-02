@@ -43,6 +43,7 @@ export function toEmployee(view: EmployeeView) {
       email: person.email,
       fullName: person.fullName,
       phone: person.phone,
+      avatarUrl: person.avatarUrl,
       accountStatus: person.accountStatus,
     },
     personDataEditable: view.personDataEditable,

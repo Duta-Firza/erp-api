@@ -28,6 +28,7 @@ export const users = pgTable(
     passwordHash: text(),
     fullName: text().notNull(),
     phone: text(),
+    /** The profile photo, a shared `avatar` file (PLT-02, PPL-05). */
     avatarFileId: uuid(),
     locale: text().$type<Locale>().notNull().default('id'),
     status: text().$type<UserStatus>().notNull().default('active'),
@@ -38,6 +39,8 @@ export const users = pgTable(
      * company's HR apply the person-data edit rule without reading other companies' rows.
      */
     activeEmploymentCount: integer().notNull().default(0),
+    /** Whether the employee directory (PPL-03) shows the phone. Set by the person (PPL-05). */
+    showPhoneInDirectory: boolean().notNull().default(false),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
   },

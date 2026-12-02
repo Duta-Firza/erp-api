@@ -8,7 +8,14 @@ export const userSummarySchema = z
     email: z.string(),
     fullName: z.string(),
     locale: localeSchema,
-    avatarUrl: z.string().nullable().meta({ description: 'Null until file storage exists.' }),
+    avatarUrl: z
+      .string()
+      .nullable()
+      .meta({
+        description:
+          'Presigned profile photo URL, valid for 5 minutes (refetch on an image error). Null ' +
+          'without a photo: show initials.',
+      }),
   })
   .meta({ id: 'UserSummary', description: 'The signed-in user.' });
 

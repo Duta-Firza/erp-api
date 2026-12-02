@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, ilike, or } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, ne, or } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
+import { fieldProblem } from '../../common/problem/problems';
 import { DbContext } from '../../db/db-context';
 import { escapeLike } from '../../db/errors';
 import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { FilesService } from '../../platform/storage/files.service';
 import { UserTokensService } from '../accounts/user-tokens.service';
 import { SessionsService } from '../sessions/sessions.service';
 
@@ -25,14 +27,31 @@ export interface PersonDataPatch {
   readonly phone?: string | null | undefined;
 }
 
-/** The user summary returned by login and `/me`. */
+/** The user summary returned by login and activation. */
 export interface UserSummary {
   readonly id: string;
   readonly email: string;
   readonly fullName: string;
   readonly locale: Locale;
-  /** Set once file storage (PLT-02) exists. */
+  /** The presigned photo URL (5 minutes), or `null` without a photo (PPL-05). */
   readonly avatarUrl: string | null;
+}
+
+/** The signed-in user's own profile: `user` of `GET /me` and the answer of `PATCH /me` (PPL-05). */
+export interface OwnProfile extends UserSummary {
+  readonly phone: string | null;
+  readonly showPhoneInDirectory: boolean;
+}
+
+/** The person's own changes (PPL-05 `PATCH /me`). Undefined fields are left as they are. */
+export interface ProfilePatch {
+  readonly fullName?: string | undefined;
+  /** E.164, or `null` to clear it. */
+  readonly phone?: string | null | undefined;
+  readonly locale?: Locale | undefined;
+  /** A completed `avatar` upload of the same user, not used yet; `null` removes the photo. */
+  readonly avatarFileId?: string | null | undefined;
+  readonly showPhoneInDirectory?: boolean | undefined;
 }
 
 /** Reads and writes `users` (group-scoped: no database context needed). */
@@ -43,6 +62,7 @@ export class UsersService {
     private readonly sessions: SessionsService,
     private readonly tokens: UserTokensService,
     private readonly audit: AuditService,
+    private readonly files: FilesService,
   ) {}
 
   /**
@@ -287,13 +307,108 @@ export class UsersService {
     return toPage(rows, query.limit, (row) => [row.fullName, row.id]);
   }
 
-  toSummary(user: UserRow): UserSummary {
+  /** The summary of login and activation, with the presigned photo URL. */
+  async summary(user: UserRow): Promise<UserSummary> {
     return {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       locale: user.locale,
-      avatarUrl: null,
+      avatarUrl: await this.avatarUrl(user.avatarFileId),
     };
+  }
+
+  /** The user's own profile (`GET /me` `user`, `PATCH /me`). */
+  async profile(user: UserRow): Promise<OwnProfile> {
+    return {
+      ...(await this.summary(user)),
+      phone: user.phone,
+      showPhoneInDirectory: user.showPhoneInDirectory,
+    };
+  }
+
+  /** The presigned URL of a profile photo (5 minutes), or `null` (PPL-05). */
+  avatarUrl(avatarFileId: string | null): Promise<string | null> {
+    return this.files.imageUrl(avatarFileId, 'avatar', null);
+  }
+
+  /**
+   * The person's own profile change (PPL-05): name, phone, language, photo and the directory phone
+   * setting, audited as `user · update` with the diff (group-level). Runs in the self context, so
+   * a replaced or removed photo can be soft-deleted by its owner (`shared_update`, ADR 0009). The
+   * new photo must be a completed `avatar` upload of the same user that no account uses yet, else
+   * `422 FILE_NOT_FOUND` (as for logos, PLT-02). No-op patches write nothing.
+   */
+  async updateProfile(userId: string, patch: ProfilePatch): Promise<UserRow> {
+    return this.db.withSelf(async (tx) => {
+      const [before] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      if (before === undefined) {
+        throw new Error('updateProfile() needs an existing user');
+      }
+      const fields = Object.fromEntries(
+        Object.entries({
+          fullName: patch.fullName,
+          phone: patch.phone,
+          locale: patch.locale,
+          avatarFileId: patch.avatarFileId,
+          showPhoneInDirectory: patch.showPhoneInDirectory,
+        }).filter(([, value]) => value !== undefined),
+      ) as Partial<
+        Pick<UserRow, 'fullName' | 'phone' | 'locale' | 'avatarFileId' | 'showPhoneInDirectory'>
+      >;
+      const changes = diffChanges(
+        {
+          fullName: before.fullName,
+          phone: before.phone,
+          locale: before.locale,
+          avatarFileId: before.avatarFileId,
+          showPhoneInDirectory: before.showPhoneInDirectory,
+        },
+        fields,
+      );
+      if (!hasChanges(changes)) {
+        return before;
+      }
+      if (fields.avatarFileId !== undefined && fields.avatarFileId !== before.avatarFileId) {
+        if (fields.avatarFileId !== null) {
+          await this.requireUnusedAvatar(userId, fields.avatarFileId);
+        }
+        if (before.avatarFileId !== null) {
+          await this.files.softDelete(
+            before.avatarFileId,
+            fields.avatarFileId === null ? 'avatar_removed' : 'avatar_replaced',
+          );
+        }
+      }
+      const [after] = await tx
+        .update(users)
+        .set({ ...fields, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+      if (after === undefined) {
+        throw new Error('update of users returned nothing');
+      }
+      await this.audit.record({
+        entityType: 'user',
+        entityId: userId,
+        action: 'update',
+        companyId: null,
+        changes,
+      });
+      return after;
+    });
+  }
+
+  /** A completed `avatar` upload of this user that no account uses, or `422 FILE_NOT_FOUND`. */
+  private async requireUnusedAvatar(userId: string, fileId: string): Promise<void> {
+    const file = await this.files.findUsable(fileId, 'avatar');
+    const [usedBy] = await this.db.executor
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.avatarFileId, fileId), ne(users.id, userId)))
+      .limit(1);
+    if (file === undefined || file.ownerUserId !== userId || usedBy !== undefined) {
+      throw fieldProblem('FILE_NOT_FOUND', 'avatarFileId', 'No such photo upload of yours.');
+    }
   }
 }

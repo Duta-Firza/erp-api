@@ -18,6 +18,7 @@ const SESSION_ONLY = [
   'getMe',
   'getMyEmployment',
   'logout',
+  'updateMe',
 ];
 /** Routes that need no session (IAM-01). */
 const PUBLIC = [

@@ -141,12 +141,12 @@ export class FilesService {
   }
 
   /**
-   * The presigned URL of a logo for API responses (`logoUrl`), built from its key alone (no read),
-   * or `null` without a logo or without storage.
+   * The presigned URL of an image for API responses (`logoUrl`, `avatarUrl`), built from its key
+   * alone (no read), or `null` without an image or without storage.
    */
   async imageUrl(
     fileId: string | null,
-    purpose: 'group_logo' | 'company_logo',
+    purpose: 'group_logo' | 'company_logo' | 'avatar',
     companyId: string | null,
   ): Promise<string | null> {
     if (fileId === null || !this.storage.configured) {

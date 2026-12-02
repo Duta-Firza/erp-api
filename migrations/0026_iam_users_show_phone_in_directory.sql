@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "show_phone_in_directory" boolean DEFAULT false NOT NULL;

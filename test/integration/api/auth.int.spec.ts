@@ -318,6 +318,8 @@ describe('GET /api/v1/me', () => {
         fullName: 'Budi Santoso',
         locale: 'en',
         avatarUrl: null,
+        phone: null,
+        showPhoneInDirectory: false,
       },
       groupRoles: [],
       groupPermissions: [],
