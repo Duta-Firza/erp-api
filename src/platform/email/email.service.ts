@@ -2,6 +2,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import type { Locale } from '../../db/schema';
+import { withTimeout } from '../../jobs/with-timeout';
 import {
   EMAIL_JOB_OPTIONS,
   EMAIL_QUEUE,
@@ -76,23 +77,9 @@ export class EmailService implements OnModuleInit {
         { ...EMAIL_JOB_OPTIONS, ...(options.attempts === undefined ? {} : options) },
       ),
       ENQUEUE_TIMEOUT_MS,
+      () => new EmailQueueUnavailableError('The email queue did not answer in time'),
     );
     this.healthy = true;
     return job.id ?? '';
-  }
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new EmailQueueUnavailableError('The email queue did not answer in time')),
-      ms,
-    );
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
   }
 }

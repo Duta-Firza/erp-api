@@ -215,3 +215,36 @@ export const companyRoleAssignments = pgTable(
 );
 
 export type CompanyRoleAssignmentRow = typeof companyRoleAssignments.$inferSelect;
+
+export const USER_TOKEN_PURPOSES = ['password_reset', 'activation'] as const;
+export type UserTokenPurpose = (typeof USER_TOKEN_PURPOSES)[number];
+
+/**
+ * Single-use account tokens sent by email (IAM-02 password reset, IAM-03 activation). Group-scoped,
+ * no RLS. Only the SHA-256 of the 256-bit random token is stored. Issuing a token revokes the user's
+ * earlier unused tokens of the same purpose.
+ */
+export const userTokens = pgTable(
+  'user_tokens',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    purpose: text().$type<UserTokenPurpose>().notNull(),
+    tokenHash: bytea().notNull().unique('user_tokens_token_hash_key'),
+    expiresAt: timestamptz().notNull(),
+    usedAt: timestamptz(),
+    revokedAt: timestamptz(),
+    createdIp: inet(),
+    createdAt: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    index('user_tokens_user_purpose_idx').on(t.userId, t.purpose),
+    check('user_tokens_purpose', sql`${t.purpose} in ('password_reset', 'activation')`),
+    check('user_tokens_token_hash_length', sql`octet_length(${t.tokenHash}) = 32`),
+    check('user_tokens_used_or_revoked', sql`${t.usedAt} is null or ${t.revokedAt} is null`),
+  ],
+);
+
+export type UserTokenRow = typeof userTokens.$inferSelect;

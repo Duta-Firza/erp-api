@@ -1,13 +1,15 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
-import { currentUserId } from '../../common/context/request-context';
+import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { AccessService } from '../access/access.service';
 import { EmploymentDirectory } from '../access/employment-directory';
 import { resolvePermissions } from '../access/permission-resolution';
+import { PasswordsService } from '../accounts/passwords.service';
 import { unauthenticated } from '../auth/auth.guard';
+import { ChangePasswordDto } from '../auth/auth.schemas';
 import { CompanyRoleAssignmentsService } from '../roles/company-role-assignments.service';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
@@ -23,6 +25,7 @@ export class MeController {
     private readonly companies: CompaniesService,
     private readonly roles: RolesService,
     private readonly employments: EmploymentDirectory,
+    private readonly passwords: PasswordsService,
   ) {}
 
   @Get()
@@ -83,5 +86,34 @@ export class MeController {
         };
       }),
     };
+  }
+
+  @Post('password')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Change my password',
+    description:
+      'Checks the current password, sets the new one and signs out every **other** session. This ' +
+      'session stays signed in.',
+  })
+  @ApiNoContentResponse({ description: 'Password changed.' })
+  @ApiProblems({
+    401: 'UNAUTHENTICATED: no valid session.',
+    403: 'ORIGIN_NOT_ALLOWED: wrong Origin.',
+    422:
+      'CURRENT_PASSWORD_INVALID (currentPassword), PASSWORD_POLICY_VIOLATED (newPassword), or ' +
+      'VALIDATION_FAILED.',
+  })
+  async changeMyPassword(@Body() body: ChangePasswordDto): Promise<void> {
+    const actor = currentRequestContext()?.actor;
+    if (actor?.type !== 'user' || actor.sessionId === null) {
+      throw unauthenticated();
+    }
+    await this.passwords.change(
+      actor.userId,
+      actor.sessionId,
+      body.currentPassword,
+      body.newPassword,
+    );
   }
 }

@@ -67,6 +67,38 @@ describe('email_test template', () => {
   });
 });
 
+describe('password_reset template (IAM-02)', () => {
+  const data = { fullName: 'Ayu <Lestari>', token: 'tok_en-123', expiresInMinutes: 30 };
+
+  it('renders Indonesian with the link in the fragment', () => {
+    const email = renderEmail('password_reset', data, context());
+    expect(email.subject).toBe('Atur ulang kata sandi Anda');
+    expect(email.text).toContain('Halo Ayu <Lestari>,');
+    expect(email.text).toContain(
+      'Buat kata sandi baru:\nhttps://erp.example.com/reset-password#token=tok_en-123',
+    );
+    expect(email.text).toContain('berlaku selama 30 menit');
+    expect(email.html).toContain('Halo Ayu &lt;Lestari&gt;,');
+    expect(links(email.html)).toEqual([
+      'https://erp.example.com/reset-password#token=tok_en-123',
+      'https://erp.example.com/reset-password#token=tok_en-123',
+    ]);
+  });
+
+  it('renders English', () => {
+    const email = renderEmail('password_reset', data, context({ locale: 'en' }));
+    expect(email.subject).toBe('Reset your password');
+    expect(email.text).toContain('This link works for 30 minutes and can be used once.');
+    expect(email.text).toContain('If you did not ask to reset your password, ignore this email.');
+  });
+
+  it('needs the name, the token and the expiry', () => {
+    expect(() => parseEmailData('password_reset', { fullName: 'Ayu', token: 'x' })).toThrow(
+      /expiresInMinutes/,
+    );
+  });
+});
+
 describe('appUrl', () => {
   it('builds an absolute URL on the origin, with the token in the fragment', () => {
     expect(appUrl('https://erp.example.com', '/reset-password', { token: 'a+b/c' })).toBe(

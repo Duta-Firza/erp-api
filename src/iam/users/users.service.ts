@@ -6,6 +6,7 @@ import { escapeLike } from '../../db/errors';
 import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { UserTokensService } from '../accounts/user-tokens.service';
 import { SessionsService } from '../sessions/sessions.service';
 
 export interface NewUser {
@@ -40,6 +41,7 @@ export class UsersService {
   constructor(
     private readonly db: DbContext,
     private readonly sessions: SessionsService,
+    private readonly tokens: UserTokensService,
     private readonly audit: AuditService,
   ) {}
 
@@ -83,26 +85,76 @@ export class UsersService {
   }
 
   /**
-   * Replaces the password, revokes every session of the user and audits `user · password_reset`
-   * (no password data). Returns the number of revoked sessions.
+   * Replaces the password, revokes every session and every unused account token (password reset,
+   * activation) of the user, and audits `user · password_reset` (no password data). Returns the
+   * number of revoked sessions. `actorUserId` names the actor of a request without a session (a
+   * reset by token).
    */
-  async resetPassword(userId: string, passwordHash: string): Promise<number> {
-    return this.db.transaction(async (tx) => {
+  async resetPassword(
+    userId: string,
+    passwordHash: string,
+    options: { actorUserId?: string; metadata?: Readonly<Record<string, unknown>> } = {},
+  ): Promise<number> {
+    return this.db.transaction(async () => {
       const now = new Date();
-      await tx
-        .update(users)
-        .set({ passwordHash, passwordChangedAt: now, updatedAt: now })
-        .where(eq(users.id, userId));
-      const revokedSessions = await this.sessions.revokeAllForUser(userId, 'password_reset', now);
+      const revokedSessions = await this.setPassword(userId, passwordHash, now);
       await this.audit.record({
         entityType: 'user',
         entityId: userId,
         action: 'password_reset',
         companyId: null,
+        metadata: { revokedSessions, ...options.metadata },
+        ...(options.actorUserId === undefined ? {} : { actorUserId: options.actorUserId }),
+      });
+      return revokedSessions;
+    });
+  }
+
+  /**
+   * The signed-in user's own change (IAM-02): replaces the password, revokes every **other** session
+   * and the unused account tokens, and audits `user · password_change`. Returns the number of revoked
+   * sessions.
+   */
+  async changePassword(
+    userId: string,
+    passwordHash: string,
+    currentSessionId: string,
+  ): Promise<number> {
+    return this.db.transaction(async () => {
+      const revokedSessions = await this.setPassword(
+        userId,
+        passwordHash,
+        new Date(),
+        currentSessionId,
+      );
+      await this.audit.record({
+        entityType: 'user',
+        entityId: userId,
+        action: 'password_change',
+        companyId: null,
         metadata: { revokedSessions },
       });
       return revokedSessions;
     });
+  }
+
+  /**
+   * Any password set (IAM-02 clarification): the hash and `password_changed_at`, sessions revoked
+   * (all, or all but `keepSessionId`), and unused reset and activation tokens revoked, so an old
+   * invitation link stops working once the account is active.
+   */
+  private async setPassword(
+    userId: string,
+    passwordHash: string,
+    now: Date,
+    keepSessionId?: string,
+  ): Promise<number> {
+    await this.db.executor
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: now, updatedAt: now })
+      .where(eq(users.id, userId));
+    await this.tokens.revokeUnused(userId, ['password_reset', 'activation'], now);
+    return this.sessions.revokeAllForUser(userId, 'password_reset', now, keepSessionId);
   }
 
   /**
