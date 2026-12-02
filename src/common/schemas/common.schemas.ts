@@ -9,3 +9,16 @@ export const timezoneSchema = z.enum(TIMEZONES).meta({ id: 'Timezone' });
 
 /** An instant in UTC, ISO 8601 (`2026-12-01T01:30:00.000Z`). */
 export const instantSchema = z.iso.datetime();
+
+/** A boolean query parameter: `true` or `false`. */
+export const booleanQuerySchema = z.enum(['true', 'false']).transform((value) => value === 'true');
+
+/** Free-text address: trimmed, at most 500 characters, empty means none. */
+export const addressInputSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((value) => (value === '' ? null : value));
+
+/** A search term for list endpoints. */
+export const searchQuerySchema = z.string().trim().max(100);

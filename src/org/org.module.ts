@@ -10,6 +10,7 @@ import {
 import { OrgCoreModule } from './org-core.module';
 import { TenantGuard } from './tenant/tenant.guard';
 import { TenantAccessAudit } from './tenant/tenant-access-audit';
+import { WorkLocationsController } from './work-locations/work-locations.controller';
 
 /**
  * Organization (ORG) for the API: the group profile, branding, company management, and the tenant
@@ -23,6 +24,7 @@ import { TenantAccessAudit } from './tenant/tenant-access-audit';
     CompaniesController,
     CompanyController,
     CompanySettingsController,
+    WorkLocationsController,
   ],
   providers: [TenantAccessAudit, TenantGuard],
   exports: [OrgCoreModule, TenantGuard],
