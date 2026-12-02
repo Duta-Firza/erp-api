@@ -3,9 +3,12 @@ import {
   type AnyPgColumn,
   check,
   index,
+  integer,
+  numeric,
   pgTable,
   smallint,
   text,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -128,3 +131,53 @@ export const companySettings = pgTable(
 );
 
 export type CompanySettingsRow = typeof companySettings.$inferSelect;
+
+/** Codes of company structure records (work locations, departments, positions). */
+export const STRUCTURE_CODE_PATTERN = /^[A-Z0-9-]{2,20}$/;
+
+/**
+ * A company's offices and sites (ORG-04), matched by attendance (ATT-04). A tenant table: forced RLS
+ * with the tenant policy. Archived with `archived_at`, never deleted. Other tables reference it
+ * with the composite key `(company_id, id)`.
+ */
+export const workLocations = pgTable(
+  'work_locations',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    name: text().notNull(),
+    /** Upper case, unique per company (archived ones included). */
+    code: text().notNull(),
+    address: text(),
+    latitude: numeric({ precision: 9, scale: 6, mode: 'number' }).notNull(),
+    longitude: numeric({ precision: 9, scale: 6, mode: 'number' }).notNull(),
+    /** Matching radius in metres, 25 to 2000. */
+    radiusM: integer().notNull().default(100),
+    /** Drives the local date of clock-ins that match the location (ATT-04). */
+    timezone: text().$type<Timezone>().notNull(),
+    archivedAt: timestamptz(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('work_locations_company_id_id_key').on(t.companyId, t.id),
+    unique('work_locations_company_code_key').on(t.companyId, t.code),
+    index('work_locations_company_name_idx').on(t.companyId, t.name, t.id),
+    check('work_locations_name_length', sql`char_length(${t.name}) between 2 and 100`),
+    check('work_locations_code_format', sql`${t.code} ~ '^[A-Z0-9-]{2,20}$'`),
+    check('work_locations_address_length', sql`char_length(${t.address}) <= 500`),
+    check('work_locations_latitude', sql`${t.latitude} between -90 and 90`),
+    check('work_locations_longitude', sql`${t.longitude} between -180 and 180`),
+    check('work_locations_radius', sql`${t.radiusM} between 25 and 2000`),
+    check(
+      'work_locations_timezone',
+      sql`${t.timezone} in ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+  ],
+);
+
+export type WorkLocationRow = typeof workLocations.$inferSelect;

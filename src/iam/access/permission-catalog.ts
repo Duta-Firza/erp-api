@@ -57,6 +57,11 @@ export const PERMISSIONS = {
     description: 'Read the company settings (work week, timezone, default language)',
   },
   'org.company_settings.update': { scope: 'company', description: 'Update the company settings' },
+  'org.work_location.read': { scope: 'company', description: 'List and view work locations' },
+  'org.work_location.manage': {
+    scope: 'company',
+    description: 'Create, update, archive and restore work locations',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -85,6 +90,8 @@ export const SYSTEM_ROLES = {
       'platform.audit_log.read',
       'org.company_settings.read',
       'org.company_settings.update',
+      'org.work_location.read',
+      'org.work_location.manage',
     ],
   },
   hr_admin: {
@@ -94,12 +101,16 @@ export const SYSTEM_ROLES = {
       'iam.role.read',
       'iam.role_assignment.read',
       'org.company_settings.read',
+      'org.work_location.read',
     ],
   },
-  /** Implicit for active employees (PPL-01). ORG-07: employees can read the company settings. */
+  /**
+   * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
+   * locations and read the company settings.
+   */
   employee: {
     scope: 'company',
-    permissions: ['org.company_settings.read'],
+    permissions: ['org.company_settings.read', 'org.work_location.read'],
     implicit: true,
   },
 } as const satisfies Record<string, RoleDefinition>;

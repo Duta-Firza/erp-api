@@ -42,14 +42,20 @@ describe('permission catalog', () => {
       'platform.audit_log.read',
       'org.company_settings.read',
       'org.company_settings.update',
+      'org.work_location.read',
+      'org.work_location.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
       'iam.role.read',
       'iam.role_assignment.read',
       'org.company_settings.read',
+      'org.work_location.read',
     ]);
-    expect(rolePermissions('employee')).toEqual(['org.company_settings.read']);
+    expect(rolePermissions('employee')).toEqual([
+      'org.company_settings.read',
+      'org.work_location.read',
+    ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);
   });
 });
