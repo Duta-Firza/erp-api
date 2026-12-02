@@ -1,0 +1,56 @@
+import { Body, Controller, Get, HttpCode, Module, Post, Query } from '@nestjs/common';
+import { createZodDto, ZodResponse } from 'nestjs-zod';
+import { z } from 'zod';
+import { ProblemException } from '../../src/common/problem/problem.exception';
+
+/**
+ * Test-only endpoints under /api/v1/test-probe. They exercise validation, serialization and error
+ * mapping through the real application pipeline. They are never part of the public API.
+ */
+class ProbeBodyDto extends createZodDto(
+  z.strictObject({
+    name: z.string().min(1),
+    age: z.int().min(0),
+    address: z.strictObject({ city: z.string().min(1) }).optional(),
+  }),
+) {}
+
+class ProbeQueryDto extends createZodDto(
+  z.strictObject({ limit: z.coerce.number().int().min(1).max(100).optional() }),
+) {}
+
+class ProbeOutputDto extends createZodDto(z.object({ id: z.string(), name: z.string() })) {}
+
+@Controller({ path: 'test-probe', version: '1' })
+class ProbeController {
+  @Post('validation')
+  @HttpCode(200)
+  validate(@Body() body: ProbeBodyDto) {
+    return body;
+  }
+
+  @Get('query')
+  query(@Query() query: ProbeQueryDto) {
+    return query;
+  }
+
+  @Get('crash')
+  crash(): never {
+    throw new Error('connection to db-internal:5432 failed for password=hunter2');
+  }
+
+  @Get('problem')
+  problem(): never {
+    throw new ProblemException({ status: 409, code: 'PROBE_CONFLICT', detail: 'Probe conflict.' });
+  }
+
+  @Get('serialized')
+  @ZodResponse({ type: ProbeOutputDto })
+  serialized() {
+    const row = { id: 'p-1', name: 'Probe', passwordHash: 'argon2id$secret' };
+    return row;
+  }
+}
+
+@Module({ controllers: [ProbeController] })
+export class ProbeModule {}
