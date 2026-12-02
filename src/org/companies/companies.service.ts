@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { currentUserId } from '../../common/context/request-context';
+import { uuidv7 } from '../../common/ids/uuidv7';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { DbContext, type Transaction } from '../../db/db-context';
@@ -47,8 +48,10 @@ export interface CompanyWithRelations {
 const parentCompanies = alias(companies, 'parent_company');
 
 /**
- * Companies (ORG-02). The table is group-scoped, so no database context is needed. Changes are
- * group-level audit entries (`company_id` null, ADR 0009) with the company as the entity.
+ * Companies (ORG-02). The table is group-scoped, so reads need no database context. Profile changes
+ * (`create`, `update`, `archive`, `unarchive`) run in the company's own tenant context, so their
+ * audit entries carry its `company_id` and its Company Admins see them (PLT-01 owner decision,
+ * ADR 0009 amendment). A caller already in that company's tenant transaction joins it.
  */
 @Injectable()
 export class CompaniesService {
@@ -180,7 +183,9 @@ export class CompaniesService {
           : 'Use 2 to 10 upper-case letters or digits, starting with a letter.',
       );
     }
-    return this.db.transaction(async (tx) => {
+    // The ID is chosen first, so the whole creation runs in the new company's tenant context.
+    const id = uuidv7();
+    return this.db.withTenant(id, async (tx) => {
       const [taken] = await tx
         .select({ id: companies.id })
         .from(companies)
@@ -201,6 +206,7 @@ export class CompaniesService {
         tx
           .insert(companies)
           .values({
+            id,
             code,
             legalName: input.legalName,
             displayName: input.displayName,
@@ -218,7 +224,7 @@ export class CompaniesService {
         entityType: 'company',
         entityId: row.id,
         action: 'create',
-        companyId: null,
+        companyId: row.id,
         changes: createdValues(auditedFields(row)),
       });
       return row;
@@ -235,7 +241,7 @@ export class CompaniesService {
       );
     }
     const { code: _code, ...fields } = patch;
-    return this.db.transaction(async (tx) => {
+    return this.db.withTenant(id, async (tx) => {
       const [before] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
       if (before === undefined) {
         throw notFound();
@@ -273,7 +279,7 @@ export class CompaniesService {
         entityType: 'company',
         entityId: id,
         action: 'update',
-        companyId: null,
+        companyId: id,
         changes,
       });
       return after;
@@ -282,7 +288,7 @@ export class CompaniesService {
 
   /** Archives after the code is confirmed. Data is kept; members lose access (ORG-03). */
   async archive(id: string, confirmCode: string): Promise<CompanyRow> {
-    return this.db.transaction(async (tx) => {
+    return this.db.withTenant(id, async (tx) => {
       const before = await this.lock(tx, id);
       if (confirmCode.trim().toUpperCase() !== before.code) {
         throw fieldProblem(
@@ -311,7 +317,7 @@ export class CompaniesService {
         entityType: 'company',
         entityId: id,
         action: 'archive',
-        companyId: null,
+        companyId: id,
         changes: diffChanges(before, { status: after.status, archivedAt: after.archivedAt }),
       });
       return after;
@@ -320,7 +326,7 @@ export class CompaniesService {
 
   /** Restores an archived company. */
   async unarchive(id: string): Promise<CompanyRow> {
-    return this.db.transaction(async (tx) => {
+    return this.db.withTenant(id, async (tx) => {
       const before = await this.lock(tx, id);
       if (before.status !== 'archived') {
         throw new ProblemException({
@@ -340,7 +346,7 @@ export class CompaniesService {
         entityType: 'company',
         entityId: id,
         action: 'unarchive',
-        companyId: null,
+        companyId: id,
         changes: diffChanges(before, { status: after.status, archivedAt: after.archivedAt }),
       });
       return after;

@@ -255,7 +255,7 @@ a fixed convention, checked by `test/integration/rls-guard.int.spec.ts`:
 | `tenant_read` | SELECT | `app.company_id` | any table with `company_id` |
 | `self_read` | SELECT | `app.user_id` | tables with `company_id` and `user_id` |
 | `group_read` | SELECT | `app.scope` | mixed platform tables (nullable `company_id`) |
-| `tenant_or_group_insert` | INSERT | `app.company_id` | mixed platform tables |
+| `tenant_or_group_insert` | INSERT | `app.company_id` (and `app.scope`) | mixed platform tables: group-level rows from any context, the current company's rows, any row in the group context |
 
 ### Audit log
 
@@ -267,6 +267,12 @@ migration revokes `UPDATE` and `DELETE` from `erp_app`. The viewers (`AuditLogSe
 tenant context and the group log in the group context, newest first with a cursor on
 `(occurred_at, id)`. The range defaults to the last 30 days and may span at most 1 year
 (`422 AUDIT_RANGE_INVALID` / `AUDIT_RANGE_TOO_LONG`), so queries stay on the indexes.
+
+Company profile events (`company` · `create`, `update`, `archive`, `unarchive`) carry the company's
+`company_id`, so its Company Admins see them in the company log: `CompaniesService` writes them in the
+company's tenant context (a new company's ID is generated first). The group context may also insert
+entries for any company (ADR 0009 amendment). Entries written before migration `0009` keep
+`company_id` null.
 
 ## Tests
 

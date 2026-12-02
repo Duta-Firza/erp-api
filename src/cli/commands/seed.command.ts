@@ -75,28 +75,29 @@ export async function runSeed(
   );
 
   await runWithContext(cliContext('db:seed'), async () => {
-    // Companies and users are group-scoped: one transaction without a context.
-    const { byCode, adminId } = await app.get(DbContext).transaction(async () => {
-      const companies = app.get(CompaniesService);
-      const known = new Map<string, CompanyRow>();
-      for (const row of await companies.all({ activeOnly: false })) {
-        known.set(row.code, row);
+    // Each company is created in its own tenant transaction (its audit entries carry its ID).
+    const companies = app.get(CompaniesService);
+    const byCode = new Map<string, CompanyRow>();
+    for (const row of await companies.all({ activeOnly: false })) {
+      byCode.set(row.code, row);
+    }
+    for (const seed of SEED_COMPANIES) {
+      if (byCode.has(seed.code)) {
+        continue;
       }
-      for (const seed of SEED_COMPANIES) {
-        if (known.has(seed.code)) {
-          continue;
-        }
-        const created = await companies.create({
-          code: seed.code,
-          legalName: seed.legalName,
-          displayName: seed.displayName,
-          defaultTimezone: seed.timezone,
-          parentCompanyId: seed.parent === undefined ? null : (known.get(seed.parent)?.id ?? null),
-        });
-        known.set(seed.code, created);
-        io.out(`Seeded company ${seed.code}.`);
-      }
+      const created = await companies.create({
+        code: seed.code,
+        legalName: seed.legalName,
+        displayName: seed.displayName,
+        defaultTimezone: seed.timezone,
+        parentCompanyId: seed.parent === undefined ? null : (byCode.get(seed.parent)?.id ?? null),
+      });
+      byCode.set(seed.code, created);
+      io.out(`Seeded company ${seed.code}.`);
+    }
 
+    // Users are group-scoped: one transaction without a context.
+    const adminId = await app.get(DbContext).transaction(async () => {
       const users = app.get(UsersService);
       let admin = await users.findByEmail(SEED_COMPANY_ADMIN.email);
       if (admin === undefined) {
@@ -109,7 +110,7 @@ export async function runSeed(
         });
         io.out(`Seeded ${SEED_COMPANY_ADMIN.email} (Company Admin of DF18, HR Admin of DF).`);
       }
-      return { byCode: known, adminId: admin.id };
+      return admin.id;
     });
 
     // Company roles live in a tenant table: each assignment runs in its company's tenant context.
