@@ -11,6 +11,7 @@ import { escapeLike, uniqueViolationConstraint } from '../../db/errors';
 import { type CompanyRow, type CompanyStatus, companies, type Timezone } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { FilesService } from '../../platform/storage/files.service';
 import { createDefaultCompanySettings } from '../company-settings/default-settings';
 import { GroupSettingsService } from '../group-settings/group-settings.service';
 import { companyCodeProblem } from './company-rules';
@@ -39,6 +40,8 @@ export interface CompanyInput {
 export interface CompanyPatch extends Partial<Omit<CompanyInput, 'code'>> {
   /** Never allowed: any value answers COMPANY_CODE_IMMUTABLE. */
   readonly code?: unknown;
+  /** A `company_logo` file of this company, or `null` to remove the logo (PLT-02). */
+  readonly logoFileId?: string | null | undefined;
 }
 
 export interface CompanyWithRelations {
@@ -61,6 +64,7 @@ export class CompaniesService {
     private readonly db: DbContext,
     private readonly audit: AuditService,
     private readonly groupSettings: GroupSettingsService,
+    private readonly files: FilesService,
   ) {}
 
   async find(id: string): Promise<CompanyRow | undefined> {
@@ -271,6 +275,22 @@ export class CompaniesService {
       if (fields.taxId != null && fields.taxId !== before.taxId) {
         await this.requireFreeTaxId(tx, fields.taxId, id);
       }
+      if (fields.logoFileId !== undefined && fields.logoFileId !== before.logoFileId) {
+        // In this company's tenant transaction, only its own files are visible.
+        if (
+          fields.logoFileId !== null &&
+          (await this.files.findUsable(fields.logoFileId, 'company_logo'))?.companyId !== id
+        ) {
+          throw fieldProblem(
+            'FILE_NOT_FOUND',
+            'logoFileId',
+            'No such logo upload for this company.',
+          );
+        }
+        if (before.logoFileId !== null) {
+          await this.files.softDelete(before.logoFileId, 'company_logo_replaced');
+        }
+      }
       const changes = diffChanges(auditedFields(before), defined(fields));
       if (!hasChanges(changes)) {
         return before;
@@ -422,6 +442,7 @@ function auditedFields(row: CompanyRow) {
     address: row.address,
     taxId: row.taxId,
     status: row.status,
+    logoFileId: row.logoFileId,
   };
 }
 

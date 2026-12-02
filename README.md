@@ -29,6 +29,7 @@ cd erp-api
 pnpm install
 cp .env.example .env   # the defaults match the local services
 pnpm db:migrate        # apply migrations as erp_owner
+pnpm cli storage:setup # bucket CORS rule for browser uploads (after adding the S3 keys to .env)
 pnpm cli db:seed       # demo data (see "Command-line tasks")
 pnpm dev               # API on http://127.0.0.1:3000/api
 pnpm dev:worker        # BullMQ worker, in a second terminal
@@ -65,6 +66,11 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `SMTP_SECURE` | `false` | worker | `true`: TLS from the start (port 465). `false`: plain, upgraded with STARTTLS when the server offers it. |
 | `SMTP_USER`, `SMTP_PASSWORD` | — | worker | SMTP credentials, both or neither. The password is never logged. |
 | `MAIL_FROM` | `Duta Firza ERP <no-reply@example.test>` outside production | worker | Sender of every email: an address or `Name <address>`. Required when `NODE_ENV=production`. |
+| `S3_ENDPOINT` | `http://localhost:3900` outside production | API, worker, CLI | S3-compatible object storage (PLT-02, ADR 0008). Presigned URLs use it, so browsers must reach it. Required when `NODE_ENV=production`. |
+| `S3_REGION` | `garage` | API, worker, CLI | The store's region (`garage` for Garage). |
+| `S3_BUCKET` | `erp` | API, worker, CLI | The private bucket. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | API, worker, CLI | The bucket's key, both or neither (required in production; locally, copy them from the superproject's `infra/.env` or compose defaults). Without them uploads answer `503 STORAGE_UNAVAILABLE` and logo URLs are null. Never logged. |
+| `S3_FORCE_PATH_STYLE` | `true` | API, worker, CLI | Path-style addressing (`<endpoint>/<bucket>/<key>`), needed for Garage. |
 
 ## Commands
 
@@ -102,6 +108,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
+| `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
 | `pnpm cli email:test --to <email>` | Queues the `email_test` template on the `email` queue and waits up to 30 seconds for the worker to send it. It goes through the same queue, renderer and SMTP transport as every email, but is tried once (no retries), so a wrong SMTP setting fails at once. Needs Redis and a running worker. |
 
 Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.test`; the companies
@@ -131,11 +138,14 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/auth/activation/check` | Public (IAM-03). `{ token }` → `{ email, companyName }` only; `422 TOKEN_INVALID`. |
 | `POST /api/v1/auth/activation` | Public (IAM-03). `{ token, password }` → `200 { user, company: { id, code } }` and the `erp_session` cookie: sets the password, accepts the invitation in its company and signs in. `422 TOKEN_INVALID`, `422 PASSWORD_POLICY_VIOLATED` (`password`). |
 | `/api/v1/invitations` | Tenant (IAM-03, `iam.invitation.manage`): `POST` `{ userIds }` (≤ 100) → `{ sent, notified, skipped: [{ userId, reason }] }` (reasons `not_member`, `user_disabled`, `already_invited`, `rate_limited`); `GET` (`?status=&userId=&limit=&cursor=`, newest first); `POST /{id}/resend` (`409 INVITATION_NOT_PENDING`, `ACCOUNT_ALREADY_ACTIVE`, `USER_DISABLED`, `ALREADY_INVITED`; `429 RATE_LIMITED`); `POST /{id}/revoke` (`409 INVITATION_NOT_PENDING`). |
-| `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
+| `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies (with `logoUrl`). |
+| `POST /api/v1/files/uploads` | Session (PLT-02). `{ purpose, fileName, mimeType, sizeBytes, companyId? }` → `201 { uploadId, url, headers, expiresAt }`: a presigned `PUT` (10 minutes) to `tmp/<uploadId>`. The right depends on the purpose: `group_logo` needs `org.group_settings.update`, `company_logo` `org.company.update` (group roles) and `companyId`, `attachment` membership of `companyId`, `avatar` a session. `422 FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `COMPANY_REQUIRED`, `COMPANY_NOT_FOUND`; `503 STORAGE_UNAVAILABLE`. |
+| `POST /api/v1/files/uploads/{uploadId}/complete` | Session. Checks the stored size and magic number, moves the object to its final key, inserts the `files` row and audits it → `201 { id, url }`. `404 UPLOAD_NOT_FOUND` (unknown, expired after 15 minutes, or not yours), `422 UPLOAD_INCOMPLETE`, `422 FILE_CONTENT_MISMATCH` (the object is deleted). |
+| `GET /api/v1/files/{id}/url` | Session. A presigned `GET` (5 minutes) with the original name: shared images for anyone signed in, company files for those who can open the company; `404` otherwise. |
 | `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
-| `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page. |
-| `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language (`org.group_settings.read` / `.update`). |
-| `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}`, `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
+| `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page (`logoUrl` presigned, 5 minutes). |
+| `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language, and `logoFileId` (a `group_logo` upload, or `null`; the previous logo is soft-deleted; `422 FILE_NOT_FOUND`) (`org.group_settings.read` / `.update`). |
+| `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}` (`logoFileId`: a `company_logo` upload of that company, or `null`; responses carry `logoFileId` and a presigned `logoUrl`), `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
 | `GET /api/v1/group/users` | Search users by name or email (`iam.user.read`). |
 | `GET /api/v1/company` | Tenant: the active company's profile (`org.company.read`). |
 | `GET`, `PATCH /api/v1/company-settings` | Tenant: `{ workWeek, timezone, defaultLocale }` (`org.company_settings.read` / `.update`). The timezone is stored on the company; `422 WORK_WEEK_EMPTY`. |
@@ -354,8 +364,33 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
   Completed jobs are removed. Before a job fails for good, its data is replaced with the template name
   and the recipient, so the failed job (kept 7 days) holds no token and no body. Logs never carry the
   body or the template data.
+- **Logo:** when the group has a logo, the layout embeds it inline (`cid:group-logo`), read from
+  storage at send time; without one, or if it cannot be read, emails show the group name only.
 - **Local development:** run `pnpm dev:worker`; emails arrive in Mailpit (UI and API on
   `http://localhost:8025` by default). `pnpm cli email:test --to you@example.test` checks the setup.
+
+## File storage
+
+`src/platform/storage/` (PLT-02, ADR 0008): `ObjectStorage` talks to the S3-compatible store through
+the plain S3 API only (AWS SDK v3, path-style, checksums only when required); `FilesService` owns the
+`files` table. Browsers upload directly with a presigned `PUT` to `tmp/<uploadId>`; the completion
+checks the stored size and first bytes (PNG, JPEG, WebP, PDF magic numbers) against the declared
+type, copies the object to `company/<companyId>/<purpose>/<fileId>` or `shared/<purpose>/<fileId>`
+(file names never appear in keys; downloads carry them in `Content-Disposition`) and inserts the row
+in the right context. Upload intents live in Redis for 15 minutes.
+
+- **Purposes:** `group_logo`, `company_logo`, `avatar` (PNG, JPEG or WebP, 2 MB) and `attachment`
+  (PDF, PNG or JPEG, 10 MB). `group_logo` and `avatar` are shared (no company).
+- **`files` RLS** (mixed table): `tenant_isolation` (company rows), `shared_read` (shared rows, any
+  context), `tenant_or_group_insert`, `shared_update` (shared rows by their owner or in the group
+  context). Rows are never deleted: a replaced logo is soft-deleted, and the daily `files.cleanup`
+  job (`storage` queue, 02:00 Jakarta time) purges the objects of files deleted 30 days ago
+  (`purged_at`) and temporary uploads older than 24 hours.
+- **Logo URLs** (`logoUrl` on branding, group settings, companies and `/me` companies) are presigned
+  for 5 minutes and built from the file ID alone (the key is deterministic), so no `files` read is
+  needed across tenants.
+- **Local setup:** the Garage of the superproject's infra; put its keys in `.env` and run
+  `pnpm cli storage:setup` once so the browser may upload from `APP_ORIGIN`.
 
 ## Tests
 
@@ -363,7 +398,7 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
 |---|---|---|
 | Unit | `src/**/*.spec.ts` | Vitest |
 | HTTP | `test/http/` | Vitest + Fastify `inject` on the real application, with test-only routes in `test/support/probe.module.ts` |
-| Integration | `test/integration/` | Vitest + Testcontainers (`postgres:18-alpine`, `redis:8-alpine`; `axllent/mailpit:v1.34.1` for email delivery) |
+| Integration | `test/integration/` | Vitest + Testcontainers (`postgres:18-alpine`, `redis:8-alpine`; `axllent/mailpit:v1.34.1` for email delivery; `dxflrs/garage:v2.6.0` for file storage) |
 
 The integration setup (`test/integration/global-setup.ts`) creates `erp_owner` and `erp_app` the same
 way as the superproject's `infra/postgres/init/10-erp-roles.sh` (mirrored in
@@ -378,7 +413,8 @@ change, delete nor create company A's rows.
 
 Tests that run the worker use `startTestWorker(redisDb)` (`test/support/worker.ts`) on a Redis
 database of their own, so no other file's worker takes their jobs. Email tests start Mailpit with
-`startMailpit()` (`test/support/mailpit.ts`) and read delivered messages through its HTTP API.
+`startMailpit()` (`test/support/mailpit.ts`) and read delivered messages through its HTTP API. Storage
+tests start a single-node Garage with `startGarage()` (`test/support/garage.ts`).
 
 ## Continuous integration
 
@@ -413,11 +449,13 @@ src/
   org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings,
                         companies, company settings, work locations, departments, positions)
   people/               PeopleCoreModule (employees), PeopleModule (HTTP), PeopleWorkerModule (jobs)
-  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password, db:seed and
-                        email:test commands
+  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password, db:seed,
+                        email:test and storage:setup commands
   platform/             PlatformModule: audit log service and change-diff builder; email/:
                         EmailModule (EmailService, `email` queue), EmailWorkerModule (renderer,
-                        SMTP transport, processor) and the templates
+                        SMTP transport, processor) and the templates; storage/: StorageModule
+                        (ObjectStorage, FilesService), StorageWorkerModule (files.cleanup);
+                        files/: FilesModule (upload and download endpoints)
   redis/                RedisModule (ioredis), URL parsing
   health/               /api/health and /api/health/ready
   jobs/                 BullMQ connection (API, worker, and the CLI's email:test) and the system queue

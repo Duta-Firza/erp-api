@@ -8,7 +8,13 @@ const validEnv = {
 };
 
 /** Production needs an SMTP server and a sender. */
-const productionMail = { SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'no-reply@example.com' };
+const productionMail = {
+  SMTP_HOST: 'smtp.example.com',
+  MAIL_FROM: 'no-reply@example.com',
+  S3_ENDPOINT: 'https://storage.example.com',
+  S3_ACCESS_KEY_ID: 'GK0123',
+  S3_SECRET_ACCESS_KEY: 'storage-secret',
+};
 
 const defaults = {
   NODE_ENV: 'development',
@@ -26,6 +32,10 @@ const defaults = {
   SMTP_PORT: 1025,
   SMTP_SECURE: false,
   MAIL_FROM: 'Duta Firza ERP <no-reply@example.test>',
+  S3_ENDPOINT: 'http://localhost:3900',
+  S3_REGION: 'garage',
+  S3_BUCKET: 'erp',
+  S3_FORCE_PATH_STYLE: true,
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -177,6 +187,7 @@ describe('session and login settings', () => {
 describe('email settings', () => {
   const production = {
     ...validEnv,
+    ...productionMail,
     NODE_ENV: 'production',
     SMTP_HOST: 'smtp.example.com',
     MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
@@ -185,7 +196,13 @@ describe('email settings', () => {
   it('requires SMTP_HOST and MAIL_FROM in production only', () => {
     expect(
       problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, NODE_ENV: 'production' })),
-    ).toEqual(['SMTP_HOST: is required in production', 'MAIL_FROM: is required in production']);
+    ).toEqual([
+      'SMTP_HOST: is required in production',
+      'MAIL_FROM: is required in production',
+      'S3_ENDPOINT: is required in production',
+      'S3_ACCESS_KEY_ID: is required in production',
+      'S3_SECRET_ACCESS_KEY: is required in production',
+    ]);
     expect(parseEnv(appEnvSchema, production)).toMatchObject({
       SMTP_HOST: 'smtp.example.com',
       MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
@@ -229,6 +246,31 @@ describe('email settings', () => {
     expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }))).toEqual([
       'MAIL_FROM: must be an address or "Name <address>"',
     ]);
+  });
+});
+
+describe('storage settings', () => {
+  it('defaults to the local Garage outside production', () => {
+    expect(parseEnv(appEnvSchema, validEnv)).toMatchObject({
+      S3_ENDPOINT: 'http://localhost:3900',
+      S3_REGION: 'garage',
+      S3_BUCKET: 'erp',
+      S3_FORCE_PATH_STYLE: true,
+    });
+  });
+
+  it('needs both keys or neither', () => {
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, S3_ACCESS_KEY_ID: 'GK0123' })),
+    ).toEqual([
+      'S3_SECRET_ACCESS_KEY: S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together',
+    ]);
+  });
+
+  it('parses path-style addressing', () => {
+    expect(
+      parseEnv(appEnvSchema, { ...validEnv, S3_FORCE_PATH_STYLE: 'false' }).S3_FORCE_PATH_STYLE,
+    ).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
 import { runEmailTest } from './commands/email-test.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
+import { runStorageSetup } from './commands/storage-setup.command';
 import { askNewPassword, promptHidden, readPasswordFromStream } from './password-input';
 
 const USAGE = `Usage: pnpm cli <command> [options]   (in a container: node dist/cli/main.js)
@@ -23,6 +24,8 @@ Commands:
       Creates development demo data. Refuses to run when NODE_ENV=production.
   email:test --to <email>
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
+  storage:setup
+      Sets the bucket's CORS rule so browsers on APP_ORIGIN can upload and download. Idempotent.
 
 Passwords are asked twice on the terminal, or read from standard input with --password-stdin.
 They are never accepted as arguments.
@@ -72,6 +75,9 @@ function parse(argv: string[]) {
         return { command, values: { ...values, email: values.email } } as const;
       }
       case 'db:seed':
+        parseArgs({ args, strict: true, options: {} });
+        return { command } as const;
+      case 'storage:setup':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
       case 'email:test': {
@@ -144,6 +150,9 @@ async function main(): Promise<void> {
         break;
       case 'email:test':
         await runEmailTest(app, env, { to: parsed.values.to }, { out });
+        break;
+      case 'storage:setup':
+        await runStorageSetup(app, env, { out });
         break;
     }
   } catch (error) {

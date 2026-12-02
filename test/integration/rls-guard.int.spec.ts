@@ -78,6 +78,22 @@ describe('RLS guard', () => {
           'rls_policy_probe.tenant_read: must be FOR SELECT, is FOR ALL',
           "rls_policy_probe.tenant_read: must read current_setting('app.company_id')",
         ]);
+
+        await client.query(`
+          drop policy allow_all on public.rls_policy_probe;
+          drop policy group_read on public.rls_policy_probe;
+          drop policy tenant_read on public.rls_policy_probe;
+          create policy shared_read on public.rls_policy_probe for select using (true);
+          create policy shared_update on public.rls_policy_probe for update
+            using (company_id is null) with check (company_id is null);
+        `);
+        expect(await findPolicyConventionViolations(client)).toEqual([
+          'rls_policy_probe.shared_read: must contain company_id IS NULL',
+          'rls_policy_probe.shared_read: only for mixed platform tables (nullable company_id)',
+          "rls_policy_probe.shared_update: must read current_setting('app.user_id')",
+          "rls_policy_probe.shared_update: must read current_setting('app.scope')",
+          'rls_policy_probe.shared_update: only for mixed platform tables (nullable company_id)',
+        ]);
       } finally {
         await client.query('rollback');
       }

@@ -220,6 +220,7 @@ describe('GET /api/v1/me (ORG-03)', () => {
         code: 'ALPHA',
         displayName: 'Test ALPHA',
         brandColor: '#112233',
+        logoUrl: null,
         status: 'active',
         roles: ['company_admin'],
         permissions: [...rolePermissions('company_admin')].sort(),

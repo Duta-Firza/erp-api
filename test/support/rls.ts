@@ -21,30 +21,52 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
 }
 
 /**
- * The RLS policy naming convention (ADR 0009). Every policy in `public` has one of these names, and
- * the name fixes its command, the setting its expression reads and the kind of table it may sit on:
+ * The RLS policy naming convention (ADR 0009, PLT-02). Every policy in `public` has one of these
+ * names, and the name fixes its command, the settings its expressions read, the text they must
+ * contain, and the kind of table it may sit on:
  *
- * | Name                     | Command | Reads            | Table                                  |
- * |--------------------------|---------|------------------|----------------------------------------|
- * | `tenant_isolation`       | ALL     | `app.company_id` | tenant table (`company_id NOT NULL`)   |
- * | `tenant_read`            | SELECT  | `app.company_id` | any table with `company_id`            |
- * | `self_read`              | SELECT  | `app.user_id`    | a table with `company_id` and `user_id`|
- * | `group_read`             | SELECT  | `app.scope`      | mixed table (`company_id` nullable)    |
- * | `tenant_or_group_insert` | INSERT  | `app.company_id` | mixed table (`company_id` nullable)    |
+ * | Name                     | Command | Reads                       | Table                                  |
+ * |--------------------------|---------|-----------------------------|----------------------------------------|
+ * | `tenant_isolation`       | ALL     | `app.company_id`            | any table with `company_id`            |
+ * | `tenant_read`            | SELECT  | `app.company_id`            | any table with `company_id`            |
+ * | `self_read`              | SELECT  | `app.user_id`               | a table with `company_id` and `user_id`|
+ * | `group_read`             | SELECT  | `app.scope`                 | mixed table (`company_id` nullable)    |
+ * | `tenant_or_group_insert` | INSERT  | `app.company_id`            | mixed table (`company_id` nullable)    |
+ * | `shared_read`            | SELECT  | nothing: `company_id IS NULL` only | mixed table                     |
+ * | `shared_update`          | UPDATE  | `app.user_id`, `app.scope`, `company_id IS NULL` | mixed table       |
  *
- * Business tables never get a group policy: their `company_id` is NOT NULL.
+ * Business tables never get a group or shared policy: their `company_id` is NOT NULL.
  */
 export const POLICY_CONVENTION: Readonly<
   Record<
     string,
-    { command: string; setting: string; table: 'tenant' | 'any' | 'mixed'; needsUserId?: true }
+    {
+      command: string;
+      settings: readonly string[];
+      /** Text every expression must contain, for policies that read no setting. */
+      requires?: string;
+      table: 'tenant' | 'any' | 'mixed';
+      needsUserId?: true;
+    }
   >
 > = {
-  tenant_isolation: { command: 'ALL', setting: 'app.company_id', table: 'tenant' },
-  tenant_read: { command: 'SELECT', setting: 'app.company_id', table: 'any' },
-  self_read: { command: 'SELECT', setting: 'app.user_id', table: 'any', needsUserId: true },
-  group_read: { command: 'SELECT', setting: 'app.scope', table: 'mixed' },
-  tenant_or_group_insert: { command: 'INSERT', setting: 'app.company_id', table: 'mixed' },
+  tenant_isolation: { command: 'ALL', settings: ['app.company_id'], table: 'any' },
+  tenant_read: { command: 'SELECT', settings: ['app.company_id'], table: 'any' },
+  self_read: { command: 'SELECT', settings: ['app.user_id'], table: 'any', needsUserId: true },
+  group_read: { command: 'SELECT', settings: ['app.scope'], table: 'mixed' },
+  tenant_or_group_insert: { command: 'INSERT', settings: ['app.company_id'], table: 'mixed' },
+  shared_read: {
+    command: 'SELECT',
+    settings: [],
+    requires: 'company_id IS NULL',
+    table: 'mixed',
+  },
+  shared_update: {
+    command: 'UPDATE',
+    settings: ['app.user_id', 'app.scope'],
+    requires: 'company_id IS NULL',
+    table: 'mixed',
+  },
 };
 
 interface PolicyRow {
@@ -103,11 +125,20 @@ export async function findPolicyConventionViolations(client: ClientBase): Promis
     const expressions =
       rule.command === 'INSERT'
         ? [row.with_check]
-        : rule.command === 'ALL'
+        : rule.command === 'ALL' || rule.command === 'UPDATE'
           ? [row.qual, row.with_check]
           : [row.qual];
-    if (!expressions.every((expression) => expression?.includes(`'${rule.setting}'`))) {
-      violations.push(`${where}: must read current_setting('${rule.setting}')`);
+    for (const setting of rule.settings) {
+      if (!expressions.every((expression) => expression?.includes(`'${setting}'`))) {
+        violations.push(`${where}: must read current_setting('${setting}')`);
+      }
+    }
+    if (rule.settings.length === 0 && expressions.some((e) => e?.includes('current_setting'))) {
+      violations.push(`${where}: must not read a setting`);
+    }
+    const required = rule.requires;
+    if (required !== undefined && !expressions.every((e) => e?.includes(required))) {
+      violations.push(`${where}: must contain ${required}`);
     }
     if (row.company_id_not_null === null) {
       violations.push(`${where}: table has no company_id`);

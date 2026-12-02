@@ -6,8 +6,19 @@ import { IS_PUBLIC } from '../../src/common/auth/public.decorator';
 import { REQUIRED_PERMISSION } from '../../src/iam/access/require-permission.decorator';
 import { createTestApp } from '../support/create-test-app';
 
-/** Routes that need only a session: they act on the signed-in user's own data. */
-const SESSION_ONLY = ['changeMyPassword', 'getMe', 'getMyEmployment', 'logout'];
+/**
+ * Routes that need only a session: they act on the signed-in user's own data, or (files, PLT-02)
+ * their service checks a permission that depends on the request (the upload purpose).
+ */
+const SESSION_ONLY = [
+  'changeMyPassword',
+  'completeUpload',
+  'createUpload',
+  'getFileUrl',
+  'getMe',
+  'getMyEmployment',
+  'logout',
+];
 /** Routes that need no session (IAM-01). */
 const PUBLIC = [
   'activateAccount',

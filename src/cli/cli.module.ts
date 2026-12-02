@@ -8,6 +8,7 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { EmailModule } from '../platform/email/email.module';
 import { PlatformModule } from '../platform/platform.module';
+import { StorageModule } from '../platform/storage/storage.module';
 
 export interface CliModuleOptions {
   /** Load the BullMQ queues (Redis), for commands that enqueue jobs such as `email:test`. */
@@ -28,6 +29,7 @@ export class CliModule {
         ConfigModule.forRoot(env),
         DatabaseModule,
         PlatformModule,
+        StorageModule,
         IamCoreModule,
         OrgCoreModule,
         PeopleCoreModule,

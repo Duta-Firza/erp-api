@@ -22,7 +22,10 @@ const companyFields = {
   brandColor: z.string().nullable().meta({ description: '#RRGGBB' }),
   defaultTimezone: timezoneSchema,
   status: companyStatusSchema,
-  logoUrl: z.string().nullable().meta({ description: 'Null until logos can be uploaded.' }),
+  logoFileId: z.uuid().nullable(),
+  logoUrl: z.string().nullable().meta({
+    description: 'Presigned image URL, valid for 5 minutes. Null without a logo.',
+  }),
 };
 
 export const companySummarySchema = z
@@ -99,6 +102,15 @@ export const updateCompanySchema = z
     defaultTimezone: timezoneSchema.optional(),
     address: addressInput.nullable().optional(),
     taxId: taxIdInput.nullable().optional(),
+    logoFileId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'A completed company_logo upload of this company (FILE_NOT_FOUND), or null to remove the ' +
+          'logo. The previous logo is deleted.',
+      }),
   })
   .meta({ id: 'UpdateCompanyRequest', description: 'Only the fields to change.' });
 

@@ -5,16 +5,20 @@ import { TenantScoped } from '../../common/auth/tenant-scoped.decorator';
 import { currentRequestContext } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { RequirePermission } from '../../iam/access/require-permission.decorator';
+import { FilesService } from '../../platform/storage/files.service';
 import { CompaniesService } from './companies.service';
 import { CompanyDto } from './company.schemas';
-import { toCompany } from './company-response';
+import { companyLogoUrl, toCompany } from './company-response';
 
 /** The active company's profile, read-only (ORG-02, ORG-03). */
 @ApiTags('company')
 @TenantScoped()
 @Controller({ path: 'company', version: '1' })
 export class CompanyController {
-  constructor(private readonly companies: CompaniesService) {}
+  constructor(
+    private readonly companies: CompaniesService,
+    private readonly files: FilesService,
+  ) {}
 
   @Get()
   @RequirePermission('org.company.read')
@@ -28,6 +32,7 @@ export class CompanyController {
     if (companyId === undefined) {
       throw new Error('No tenant context: the route must be @TenantScoped()');
     }
-    return toCompany(await this.companies.detail(companyId));
+    const view = await this.companies.detail(companyId);
+    return toCompany(view, await companyLogoUrl(this.files, view.company));
   }
 }
