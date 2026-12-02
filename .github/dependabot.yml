@@ -1,0 +1,41 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      # One PR per week for every minor and patch update. Majors get their own PRs.
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # NestJS stays on 11 until nestjs-zod supports 12 (BenLorantfy/nestjs-zod#515).
+      - dependency-name: "@nestjs/common"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@nestjs/core"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@nestjs/platform-fastify"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@nestjs/swagger"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@nestjs/testing"
+        update-types: [version-update:semver-major]
+      # @types/node follows the Node.js runtime major (24), not the latest types.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # TypeScript 7 needs @swc-node/register support first.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      github-actions:
+        patterns: ["*"]
