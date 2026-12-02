@@ -1,25 +1,32 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { generateOpenApiDocument } from '../../src/openapi/generate';
+import { serializeOpenApiDocument } from '../../src/openapi/normalize';
 import { createTestApp } from '../support/create-test-app';
 
 interface OpenApiOperation {
   operationId?: string;
-  responses: Record<string, { content?: Record<string, unknown> }>;
+  responses: Record<string, { content?: Record<string, { schema?: { $ref?: string } }> }>;
 }
 interface OpenApiDocument {
   openapi: string;
   paths: Record<string, Record<string, OpenApiOperation>>;
+  components: { schemas: Record<string, unknown> };
 }
 
 let app: NestFastifyApplication;
+let served: OpenApiDocument;
 
 beforeAll(async () => {
   app = await createTestApp();
+  served = (await app.inject({ method: 'GET', url: '/api/docs/openapi.json' })).json();
 });
 
 afterAll(async () => {
   await app.close();
 });
+
+const operations = () => Object.values(served.paths).flatMap((pathItem) => Object.values(pathItem));
 
 describe('OpenAPI', () => {
   it('serves Swagger UI at /api/docs', async () => {
@@ -28,27 +35,54 @@ describe('OpenAPI', () => {
     expect(response.headers['content-type']).toMatch(/^text\/html/);
   });
 
-  it('serves the document at /api/docs/openapi.json', async () => {
-    const response = await app.inject({ method: 'GET', url: '/api/docs/openapi.json' });
-    expect(response.statusCode).toBe(200);
+  it('serves the document at /api/docs/openapi.json', () => {
+    expect(served.openapi).toMatch(/^3\./);
+    expect(served.paths['/api/health']?.get?.operationId).toBe('getHealth');
+    expect(served.paths['/api/health/ready']?.get?.operationId).toBe('getHealthReady');
+  });
 
-    const document = response.json<OpenApiDocument>();
-    expect(document.openapi).toMatch(/^3\./);
-    expect(document.paths['/api/health']?.get?.operationId).toBe('getHealth');
-    expect(document.paths['/api/health/ready']?.get?.operationId).toBe('getHealthReady');
-    expect(document.paths['/api/health/ready']?.get?.responses['503']?.content).toHaveProperty([
-      'application/problem+json',
+  it('serves the same document that `pnpm openapi` writes', async () => {
+    expect(serializeOpenApiDocument(await generateOpenApiDocument())).toBe(
+      `${JSON.stringify(served, null, 2)}\n`,
+    );
+  });
+
+  it('generates byte-identical output on every run', async () => {
+    const [first, second] = await Promise.all([
+      generateOpenApiDocument(),
+      generateOpenApiDocument(),
+    ]);
+    expect(serializeOpenApiDocument(first)).toBe(serializeOpenApiDocument(second));
+  });
+
+  it('uses unique camelCase operation IDs (they become client function names)', () => {
+    const ids = operations().map((operation) => operation.operationId);
+    expect(ids.every((id) => typeof id === 'string' && /^[a-z][A-Za-z0-9]*$/.test(id))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('names every schema component cleanly', () => {
+    expect(Object.keys(served.components.schemas)).toEqual([
+      'DependencyCheck',
+      'HealthResponse',
+      'Problem',
+      'ProblemFieldError',
+      'ReadinessChecks',
+      'ReadinessProblem',
+      'ReadinessResponse',
     ]);
   });
 
-  it('uses unique operation IDs (they become client function names)', async () => {
-    const document = (
-      await app.inject({ method: 'GET', url: '/api/docs/openapi.json' })
-    ).json<OpenApiDocument>();
-    const ids = Object.values(document.paths).flatMap((operations) =>
-      Object.values(operations).map((operation) => operation.operationId),
-    );
-    expect(ids.every((id) => typeof id === 'string' && /^[a-z][A-Za-z0-9]*$/.test(id))).toBe(true);
-    expect(new Set(ids).size).toBe(ids.length);
+  it('documents problem+json errors on every operation', () => {
+    for (const operation of operations()) {
+      expect(operation.responses.default?.content?.['application/problem+json']?.schema).toEqual({
+        $ref: '#/components/schemas/Problem',
+      });
+    }
+    expect(
+      served.paths['/api/health/ready']?.get?.responses['503']?.content?.[
+        'application/problem+json'
+      ]?.schema,
+    ).toEqual({ $ref: '#/components/schemas/ReadinessProblem' });
   });
 });

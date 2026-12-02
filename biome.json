@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!migrations/meta"]
+    "includes": ["**", "!**/*.md", "!migrations/meta", "!openapi.json"]
   },
   "formatter": {
     "enabled": true,
