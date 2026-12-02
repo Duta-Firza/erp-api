@@ -19,6 +19,8 @@ import { IAM_QUEUE } from './jobs/iam.queue';
 import { MeController } from './me/me.controller';
 import { CompanyRolesController } from './roles/company-roles.controller';
 import { GroupRoleAssignmentsController } from './roles/group-role-assignments.controller';
+import { MySessionsController } from './sessions/my-sessions.controller';
+import { GroupUsersService } from './users/group-users.service';
 import { UsersController } from './users/users.controller';
 
 /**
@@ -43,6 +45,7 @@ import { UsersController } from './users/users.controller';
     CompanyRolesController,
     InvitationsController,
     ActivationController,
+    MySessionsController,
   ],
   providers: [
     LoginRateLimiter,
@@ -55,6 +58,7 @@ import { UsersController } from './users/users.controller';
     PasswordResetRequests,
     PasswordChangeThrottle,
     InvitationsService,
+    GroupUsersService,
   ],
   exports: [IamCoreModule, OriginGuard, AuthGuard, PermissionGuard],
 })

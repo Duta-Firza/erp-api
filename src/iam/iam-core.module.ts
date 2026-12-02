@@ -12,6 +12,7 @@ import { CompanyRoleAssignmentsService } from './roles/company-role-assignments.
 import { GroupRoleAssignmentsService } from './roles/group-role-assignments.service';
 import { RolesService } from './roles/roles.service';
 import { SessionsService } from './sessions/sessions.service';
+import { UserAccountsService } from './users/user-accounts.service';
 import { UsersService } from './users/users.service';
 
 /**
@@ -34,6 +35,7 @@ import { UsersService } from './users/users.service';
     UserTokensService,
     PasswordsService,
     InvitationExpiry,
+    UserAccountsService,
   ],
   exports: [
     PasswordHasher,
@@ -50,6 +52,7 @@ import { UsersService } from './users/users.service';
     UserTokensService,
     PasswordsService,
     InvitationExpiry,
+    UserAccountsService,
   ],
 })
 export class IamCoreModule {}

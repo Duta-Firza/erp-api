@@ -45,7 +45,9 @@ job. My profile (PPL-05): `PATCH /api/v1/me` (name, phone, language, photo,
 `users.show_phone_in_directory`) and presigned `avatarUrl` on `/me` and employees; person-data
 validation lives in `src/iam/users/person-data.ts`. My companies (PPL-02): `GET /api/v1/me/companies`,
 `PUT /api/v1/me/default-company` (`users.default_company_id`) and `defaultCompanyId` on `/me`; the
-companies a user can open come from `OpenableCompanies` (`src/org/tenant/`). Setup, environment and conventions are in
+companies a user can open come from `OpenableCompanies` (`src/org/tenant/`). Sessions and devices
+(IAM-04): `/api/v1/me/sessions` with the in-house user-agent parser, the group user detail, session
+revocation and the disable/enable switch (`iam.user.manage`), and the `disabled` account status. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

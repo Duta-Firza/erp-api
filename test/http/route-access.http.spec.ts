@@ -18,7 +18,10 @@ const SESSION_ONLY = [
   'getMe',
   'getMyEmployment',
   'listMyCompanies',
+  'listMySessions',
   'logout',
+  'revokeMyOtherSessions',
+  'revokeMySession',
   'setMyDefaultCompany',
   'updateMe',
 ];

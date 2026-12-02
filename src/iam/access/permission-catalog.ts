@@ -37,7 +37,14 @@ export const PERMISSIONS = {
     scope: 'group',
     description: "Open any company's tenant context (audited)",
   },
-  'iam.user.read': { scope: 'group', description: 'Search users across the group' },
+  'iam.user.read': {
+    scope: 'group',
+    description: "Search users across the group and view a user's companies and sessions",
+  },
+  'iam.user.manage': {
+    scope: 'group',
+    description: "Revoke a user's sessions, and disable or enable an account",
+  },
   'iam.role.read': { scope: 'company', description: 'View roles and their permissions' },
   'iam.role_assignment.read': {
     scope: 'company',

@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, ne, or } from 'drizzle-orm';
+import { ProblemException } from '../../common/problem/problem.exception';
+import { notFoundProblem } from '../../common/problem/problems';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
 import { DbContext } from '../../db/db-context';
@@ -140,6 +142,96 @@ export class SessionsService {
       )
       .returning({ id: sessions.id });
     return revoked.length;
+  }
+
+  /**
+   * The user's active sessions (IAM-04): not revoked and not expired, most recently used first.
+   * Purged sessions are gone.
+   */
+  async activeOf(userId: string, now: Date = new Date()): Promise<SessionRow[]> {
+    return this.db.executor
+      .select()
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          isNull(sessions.revokedAt),
+          gt(sessions.expiresAt, now),
+          gt(sessions.absoluteExpiresAt, now),
+        ),
+      )
+      .orderBy(desc(sessions.lastSeenAt), desc(sessions.id));
+  }
+
+  /**
+   * Signs out one of the user's own other sessions (`revoked_by_user`) and audits
+   * `session · revoke`. `422 CURRENT_SESSION` for the current one (sign out instead); `404` for an
+   * unknown, revoked or expired session, or one of another user.
+   */
+  async revokeOwn(userId: string, sessionId: string, currentSessionId: string): Promise<void> {
+    if (sessionId === currentSessionId) {
+      throw new ProblemException({
+        status: 422,
+        code: 'CURRENT_SESSION',
+        detail: 'This is the session you are using. Sign out instead.',
+      });
+    }
+    await this.db.transaction(async (tx) => {
+      const now = new Date();
+      const revoked = await tx
+        .update(sessions)
+        .set({ revokedAt: now, revokedReason: 'revoked_by_user' })
+        .where(
+          and(
+            eq(sessions.id, sessionId),
+            eq(sessions.userId, userId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, now),
+            gt(sessions.absoluteExpiresAt, now),
+          ),
+        )
+        .returning({ id: sessions.id });
+      if (revoked.length === 0) {
+        throw notFoundProblem('No such active session of yours.');
+      }
+      await this.audit.record({
+        entityType: 'session',
+        entityId: sessionId,
+        action: 'revoke',
+        companyId: null,
+        metadata: { reason: 'revoked_by_user' },
+      });
+    });
+  }
+
+  /**
+   * Signs out every other session of the user (`revoked_by_user`), auditing `session · revoke` for
+   * each. Returns how many.
+   */
+  async revokeOthers(userId: string, currentSessionId: string): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const revoked = await tx
+        .update(sessions)
+        .set({ revokedAt: new Date(), revokedReason: 'revoked_by_user' })
+        .where(
+          and(
+            eq(sessions.userId, userId),
+            isNull(sessions.revokedAt),
+            ne(sessions.id, currentSessionId),
+          ),
+        )
+        .returning({ id: sessions.id });
+      for (const row of revoked) {
+        await this.audit.record({
+          entityType: 'session',
+          entityId: row.id,
+          action: 'revoke',
+          companyId: null,
+          metadata: { reason: 'revoked_by_user', allOthers: true },
+        });
+      }
+      return revoked.length;
+    });
   }
 
   /**

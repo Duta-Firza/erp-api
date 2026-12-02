@@ -50,7 +50,7 @@ export const sendInvitationsResponseSchema = z
           reason: z.enum(INVITATION_SKIP_REASONS).meta({
             id: 'InvitationSkipReason',
             description:
-              'not_member, user_disabled, already_invited (a pending link exists: resend it) or ' +
+              'not_member, account_disabled, already_invited (a pending link exists: resend it) or ' +
               'rate_limited (5 invitations per person per day).',
           }),
         })
