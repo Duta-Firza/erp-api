@@ -4239,7 +4239,7 @@
     },
     "/api/v1/me/password": {
       "post": {
-        "description": "Checks the current password, sets the new one and signs out every **other** session. This session stays signed in.",
+        "description": "Checks the current password, sets the new one and signs out every **other** session. This session stays signed in. After 5 wrong current passwords within 15 minutes, changes are locked for 15 minutes.",
         "operationId": "changeMyPassword",
         "requestBody": {
           "content": {
@@ -4284,6 +4284,26 @@
               }
             },
             "description": "CURRENT_PASSWORD_INVALID (currentPassword), PASSWORD_POLICY_VIOLATED (newPassword), or VALIDATION_FAILED."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TOO_MANY_ATTEMPTS: too many wrong current passwords. See Retry-After."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: the throttle cannot be reached."
           },
           "default": {
             "content": {

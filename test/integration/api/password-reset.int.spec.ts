@@ -423,6 +423,80 @@ describe('POST /api/v1/me/password (IAM-02)', () => {
     });
   });
 
+  it('locks password changes after 5 wrong current passwords (429, audited once)', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const wrong = await change(session, {
+        currentPassword: `wrong-password-${attempt}`,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(codeOf(wrong)).toBe('CURRENT_PASSWORD_INVALID');
+    }
+    // Locked: even the right current password is refused, and nothing changes.
+    const locked = await change(session, {
+      currentPassword: TEST_PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(locked.statusCode).toBe(429);
+    expect(codeOf(locked)).toBe('TOO_MANY_ATTEMPTS');
+    expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await postLogin(app, user.email, TEST_PASSWORD)).statusCode).toBe(200);
+    const audit = await userAudit(user.id);
+    expect(audit.filter((entry) => entry.action === 'password_change_locked')).toEqual([
+      expect.objectContaining({ actorUserId: user.id, metadata: { lockoutMinutes: 15 } }),
+    ]);
+    expect(audit.some((entry) => entry.action === 'password_change')).toBe(false);
+  });
+
+  it('resets the count after a successful change', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    const wrongTimes = async (times: number) => {
+      for (let attempt = 0; attempt < times; attempt++) {
+        const response = await change(session, {
+          currentPassword: 'not-my-password',
+          newPassword: 'Another-long-passphrase',
+        });
+        expect(codeOf(response)).toBe('CURRENT_PASSWORD_INVALID');
+      }
+    };
+    await wrongTimes(4);
+    expect(
+      (await change(session, { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD }))
+        .statusCode,
+    ).toBe(204);
+    await wrongTimes(4);
+    expect(
+      (
+        await change(session, {
+          currentPassword: NEW_PASSWORD,
+          newPassword: 'Third-long-passphrase',
+        })
+      ).statusCode,
+    ).toBe(204);
+  });
+
+  it('fails closed with 503 when Redis is down', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    const down = await createApiTestApp({
+      env: { REDIS_URL: `redis://127.0.0.1:${await closedPort()}` },
+    });
+    try {
+      const response = await asSession(down, session, {
+        method: 'POST',
+        url: '/api/v1/me/password',
+        payload: { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD },
+      });
+      expect(response.statusCode).toBe(503);
+      expect(codeOf(response)).toBe('SERVICE_UNAVAILABLE');
+    } finally {
+      await down.close();
+    }
+    expect((await postLogin(app, user.email, TEST_PASSWORD)).statusCode).toBe(200);
+  });
+
   it('needs a session and the app origin', async () => {
     const anonymous = await app.inject({
       method: 'POST',

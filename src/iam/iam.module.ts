@@ -5,6 +5,7 @@ import { EmailModule } from '../platform/email/email.module';
 import { PermissionGuard } from './access/permission.guard';
 import { PermissionCatalogStartupSync } from './access/permission-catalog-sync';
 import { AccountRateLimiter } from './accounts/account-rate-limiter';
+import { PasswordChangeThrottle } from './accounts/password-change-throttle';
 import { PasswordResetRequests } from './accounts/password-reset-requests';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
@@ -52,6 +53,7 @@ import { UsersController } from './users/users.controller';
     PermissionCatalogStartupSync,
     AccountRateLimiter,
     PasswordResetRequests,
+    PasswordChangeThrottle,
     InvitationsService,
   ],
   exports: [IamCoreModule, OriginGuard, AuthGuard, PermissionGuard],
