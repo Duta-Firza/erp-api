@@ -14,6 +14,7 @@ import { OriginGuard } from './iam/auth/origin.guard';
 import { IamModule } from './iam/iam.module';
 import { loggingModule } from './logging/logging.module';
 import { OrgModule } from './org/org.module';
+import { TenantGuard } from './org/tenant/tenant.guard';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -35,9 +36,11 @@ export class AppModule {
       ],
       providers: [
         LifecycleLogger,
-        // Global guards run in this order: Origin check (CSRF), authentication, permission.
+        // Global guards run in this order: Origin check (CSRF), authentication, tenant (ORG-03),
+        // permission (IAM-05).
         { provide: APP_GUARD, useExisting: OriginGuard },
         { provide: APP_GUARD, useExisting: AuthGuard },
+        { provide: APP_GUARD, useExisting: TenantGuard },
         { provide: APP_GUARD, useExisting: PermissionGuard },
         // Validates @Body(), @Query() and @Param() against their zod DTOs (422 on failure).
         { provide: APP_PIPE, useClass: ZodValidationPipe },

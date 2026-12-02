@@ -245,6 +245,49 @@
         ]
       }
     },
+    "/api/v1/company": {
+      "get": {
+        "description": "Needs X-Company-Id.",
+        "operationId": "getCompany",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            },
+            "description": "The active company."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The active company's profile",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/group/companies": {
       "get": {
         "description": "Ordered by code.",
@@ -1377,6 +1420,263 @@
           "me"
         ]
       }
+    },
+    "/api/v1/role-assignments": {
+      "get": {
+        "description": "One entry per person, ordered by name, with all their roles in the company.",
+        "operationId": "listRoleAssignments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "roleCode",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssignableCompanyRoleCode"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRoleAssignmentList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs iam.role_assignment.read)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List people with company roles",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "Only members of the company (ORG-03) can receive a role.",
+        "operationId": "createRoleAssignment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCompanyRoleAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRoleAssignment"
+                }
+              }
+            },
+            "description": "Assigned."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs iam.role_assignment.manage)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ROLE_ALREADY_ASSIGNED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "USER_NOT_MEMBER (field userId): the user is not a member of the company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Assign a company role to a member",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/role-assignments/{id}": {
+      "delete": {
+        "description": "A Company Admin cannot remove the last Company Admin; a Group Super Admin can.",
+        "operationId": "deleteRoleAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs iam.role_assignment.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such assignment in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LAST_COMPANY_ADMIN: the last Company Admin cannot be removed."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Remove a company role assignment",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "listRoles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRoleList"
+                }
+              }
+            },
+            "description": "The system company roles."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs iam.role.read)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List the company roles and their permissions",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      }
     }
   },
   "components": {
@@ -1409,6 +1709,14 @@
           "userId"
         ],
         "type": "object"
+      },
+      "AssignableCompanyRoleCode": {
+        "description": "Company roles that can be assigned.",
+        "enum": [
+          "company_admin",
+          "hr_admin"
+        ],
+        "type": "string"
       },
       "Branding": {
         "description": "What the login page shows before anyone signs in.",
@@ -1623,6 +1931,25 @@
         ],
         "type": "object"
       },
+      "CompanyMemberRoles": {
+        "description": "A person and their company roles.",
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/HeldCompanyRole"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
+          }
+        },
+        "required": [
+          "user",
+          "roles"
+        ],
+        "type": "object"
+      },
       "CompanyRef": {
         "description": "A company, as shown next to another one.",
         "properties": {
@@ -1646,6 +1973,98 @@
           "code",
           "displayName",
           "status"
+        ],
+        "type": "object"
+      },
+      "CompanyRole": {
+        "description": "A system company role and its permissions.",
+        "properties": {
+          "assignable": {
+            "description": "False for the implicit employee role.",
+            "type": "boolean"
+          },
+          "code": {
+            "$ref": "#/components/schemas/RoleCode"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionCode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "permissions",
+          "assignable"
+        ],
+        "type": "object"
+      },
+      "CompanyRoleAssignment": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "createdBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "roleCode": {
+            "$ref": "#/components/schemas/AssignableCompanyRoleCode"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
+          }
+        },
+        "required": [
+          "id",
+          "roleCode",
+          "user",
+          "createdAt",
+          "createdBy"
+        ],
+        "type": "object"
+      },
+      "CompanyRoleAssignmentList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyMemberRoles"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "CompanyRoleList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyRole"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -1770,6 +2189,24 @@
           "code",
           "legalName",
           "displayName"
+        ],
+        "type": "object"
+      },
+      "CreateCompanyRoleAssignmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "roleCode": {
+            "$ref": "#/components/schemas/AssignableCompanyRoleCode"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "roleCode"
         ],
         "type": "object"
       },
@@ -1932,6 +2369,30 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "HeldCompanyRole": {
+        "description": "One assignment; `id` is the assignment ID.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "roleCode": {
+            "$ref": "#/components/schemas/AssignableCompanyRoleCode"
+          }
+        },
+        "required": [
+          "id",
+          "roleCode",
+          "createdAt"
         ],
         "type": "object"
       },

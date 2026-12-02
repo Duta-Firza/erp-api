@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { OrgCoreModule } from '../org/org-core.module';
 import { PermissionGuard } from './access/permission.guard';
 import { PermissionCatalogStartupSync } from './access/permission-catalog-sync';
 import { AuthController } from './auth/auth.controller';
@@ -8,6 +9,7 @@ import { LoginRateLimiter } from './auth/login-rate-limiter';
 import { OriginGuard } from './auth/origin.guard';
 import { IamCoreModule } from './iam-core.module';
 import { MeController } from './me/me.controller';
+import { CompanyRolesController } from './roles/company-roles.controller';
 import { GroupRoleAssignmentsController } from './roles/group-role-assignments.controller';
 import { UsersController } from './users/users.controller';
 
@@ -17,8 +19,15 @@ import { UsersController } from './users/users.controller';
  * order: `OriginGuard`, `AuthGuard`, then `PermissionGuard`.
  */
 @Module({
-  imports: [IamCoreModule],
-  controllers: [AuthController, MeController, GroupRoleAssignmentsController, UsersController],
+  // OrgCoreModule: `/me` lists the user's companies through the companies service.
+  imports: [IamCoreModule, OrgCoreModule],
+  controllers: [
+    AuthController,
+    MeController,
+    GroupRoleAssignmentsController,
+    UsersController,
+    CompanyRolesController,
+  ],
   providers: [
     LoginRateLimiter,
     AuthService,
