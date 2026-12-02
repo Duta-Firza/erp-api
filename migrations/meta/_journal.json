@@ -36,6 +36,20 @@
       "when": 1796193128366,
       "tag": "0004_iam_roles_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796193673364,
+      "tag": "0005_org_group_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796193673722,
+      "tag": "0006_org_group_settings_row",
+      "breakpoints": true
     }
   ]
 }

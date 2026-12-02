@@ -1,0 +1,357 @@
+import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
+import type { INestApplicationContext } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { and, eq, ne } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { CliModule } from '../../src/cli/cli.module';
+import { CliError, type CliIo } from '../../src/cli/cli-io';
+import { runBootstrap } from '../../src/cli/commands/bootstrap.command';
+import { runSeed, SEED_PASSWORD, SEED_SUPER_ADMIN } from '../../src/cli/commands/seed.command';
+import { runSetPassword } from '../../src/cli/commands/set-password.command';
+import type { AppEnv } from '../../src/config/env';
+import {
+  auditLogs,
+  groupRoleAssignments,
+  groupSettings,
+  roles,
+  sessions,
+  users,
+} from '../../src/db/schema';
+import { PasswordHasher } from '../../src/iam/passwords/password-hasher';
+import { GroupRoleAssignmentsService } from '../../src/iam/roles/group-role-assignments.service';
+import { generateSessionToken, hashSessionToken } from '../../src/iam/sessions/session-token';
+import { asSystem, createTestDb, type TestDb, uniqueEmail } from '../support/db';
+import { createIsolatedDatabase, type IsolatedDatabase } from '../support/isolated-database';
+import { TEST_ENV } from '../support/test-env';
+
+const PASSWORD = 'Kopi-tubruk-di-Makassar';
+
+let database: IsolatedDatabase;
+let testDb: TestDb;
+let env: AppEnv;
+let app: INestApplicationContext;
+
+function io(password: string = PASSWORD): CliIo & { lines: string[]; asked: number } {
+  const state = {
+    lines: [] as string[],
+    asked: 0,
+    out: (line: string) => {
+      state.lines.push(line);
+    },
+    readNewPassword: async () => {
+      state.asked++;
+      return password;
+    },
+  };
+  return state;
+}
+
+/** Audit entries written by the CLI, oldest first. */
+function cliEntries() {
+  return asSystem(() =>
+    testDb.dbContext.withGroupScope((tx) =>
+      tx
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.actorType, 'cli'))
+        .orderBy(auditLogs.occurredAt, auditLogs.id),
+    ),
+  );
+}
+
+async function userByEmail(email: string) {
+  const [row] = await testDb.db.select().from(users).where(eq(users.email, email));
+  return row;
+}
+
+async function isSuperAdmin(userId: string): Promise<boolean> {
+  const rows = await testDb.db
+    .select({ id: groupRoleAssignments.id })
+    .from(groupRoleAssignments)
+    .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+    .where(and(eq(groupRoleAssignments.userId, userId), eq(roles.code, 'group_super_admin')));
+  return rows.length === 1;
+}
+
+beforeAll(async () => {
+  // Own database: the first bootstrap needs an empty group.
+  database = await createIsolatedDatabase();
+  testDb = createTestDb(database.appUrl);
+  env = { ...TEST_ENV, DATABASE_URL: database.appUrl };
+  app = await NestFactory.createApplicationContext(CliModule.forRoot(env), { logger: false });
+});
+
+afterAll(async () => {
+  await app.close();
+  await testDb.close();
+  await database.drop();
+});
+
+describe('pnpm cli bootstrap (ORG-01)', () => {
+  it('leaves nothing behind when a step fails', async () => {
+    const failing = await Test.createTestingModule({ imports: [CliModule.forRoot(env)] })
+      .overrideProvider(GroupRoleAssignmentsService)
+      .useValue({
+        anyHolder: async () => false,
+        ensureAssigned: async () => {
+          throw new Error('role step failed');
+        },
+      })
+      .compile();
+    const email = uniqueEmail('rollback');
+    try {
+      await expect(
+        runBootstrap(failing, { email, name: 'Rolled Back', groupName: 'Should Not Stick' }, io()),
+      ).rejects.toThrow('role step failed');
+    } finally {
+      await failing.close();
+    }
+    expect(await userByEmail(email)).toBeUndefined();
+    expect(await cliEntries()).toEqual([]);
+    const [settings] = await testDb.db.select().from(groupSettings);
+    expect(settings?.name).toBe('Duta Firza Group');
+  });
+
+  it('creates the group, the user and the role on an empty database, with three cli entries', async () => {
+    const email = uniqueEmail('founder');
+    const result = await runBootstrap(app, { email, name: 'Founding Admin' }, io());
+    expect(result).toEqual({
+      firstBootstrap: true,
+      userCreated: true,
+      passwordReset: false,
+      roleAssigned: true,
+      groupName: 'Duta Firza Group',
+    });
+
+    const user = await userByEmail(email);
+    expect(user).toMatchObject({ fullName: 'Founding Admin', locale: 'id', status: 'active' });
+    expect(user?.passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+    expect(await new PasswordHasher().verify(user?.passwordHash ?? '', PASSWORD)).toBe(true);
+    expect(await isSuperAdmin(user?.id ?? '')).toBe(true);
+
+    const entries = await cliEntries();
+    expect(entries.map((entry) => `${entry.entityType} · ${entry.action}`)).toEqual([
+      'group_settings · create',
+      'user · create',
+      'role_assignment · create',
+    ]);
+    expect(entries.every((entry) => entry.actorUserId === null && entry.companyId === null)).toBe(
+      true,
+    );
+    expect(JSON.stringify(entries)).not.toContain(PASSWORD);
+    expect(JSON.stringify(entries)).not.toContain('argon2id');
+  });
+
+  it('only adds the new user and role when run again with another email', async () => {
+    const before = (await cliEntries()).length;
+    const email = uniqueEmail('second');
+    const result = await runBootstrap(app, { email, name: 'Second Admin' }, io());
+    expect(result).toMatchObject({ firstBootstrap: false, userCreated: true, roleAssigned: true });
+    const added = (await cliEntries()).slice(before);
+    expect(added.map((entry) => `${entry.entityType} · ${entry.action}`)).toEqual([
+      'user · create',
+      'role_assignment · create',
+    ]);
+    const [settings] = await testDb.db.select().from(groupSettings);
+    expect(settings?.name).toBe('Duta Firza Group');
+  });
+
+  it('renames the group only with --group-name, audited as an update', async () => {
+    const email = uniqueEmail('renamer');
+    await runBootstrap(app, { email, name: 'Renamer', groupName: 'Duta Firza Holding' }, io());
+    const [settings] = await testDb.db.select().from(groupSettings);
+    expect(settings).toMatchObject({ name: 'Duta Firza Holding', updatedBy: null });
+    const update = (await cliEntries()).find(
+      (entry) => entry.entityType === 'group_settings' && entry.action === 'update',
+    );
+    expect(update?.changes).toEqual({
+      name: { from: 'Duta Firza Group', to: 'Duta Firza Holding' },
+    });
+    await runBootstrap(app, { email, groupName: 'Duta Firza Group' }, io());
+  });
+
+  it('gives an existing user the role without touching the password', async () => {
+    const email = uniqueEmail('existing');
+    const hasher = new PasswordHasher();
+    const originalHash = await hasher.hash('Original-password-1');
+    await testDb.db
+      .insert(users)
+      .values({ email, fullName: 'Existing User', passwordHash: originalHash });
+    const input = io();
+    const result = await runBootstrap(app, { email }, input);
+    expect(result).toMatchObject({ userCreated: false, passwordReset: false, roleAssigned: true });
+    expect(input.asked).toBe(0);
+    const user = await userByEmail(email);
+    expect(user?.passwordHash).toBe(originalHash);
+    expect(await isSuperAdmin(user?.id ?? '')).toBe(true);
+
+    const again = await runBootstrap(app, { email }, io());
+    expect(again).toMatchObject({ roleAssigned: false });
+  });
+
+  it('changes the password with --reset-password and revokes the sessions', async () => {
+    const email = uniqueEmail('reset');
+    await runBootstrap(app, { email, name: 'Reset Me' }, io('First-password-123'));
+    const user = await userByEmail(email);
+    const now = Date.now();
+    await testDb.db.insert(sessions).values({
+      userId: user?.id ?? '',
+      tokenHash: hashSessionToken(generateSessionToken()),
+      expiresAt: new Date(now + 60_000),
+      absoluteExpiresAt: new Date(now + 120_000),
+    });
+
+    const result = await runBootstrap(
+      app,
+      { email, resetPassword: true },
+      io('Second-password-123'),
+    );
+    expect(result).toMatchObject({ passwordReset: true, roleAssigned: false });
+    const updated = await userByEmail(email);
+    expect(
+      await new PasswordHasher().verify(updated?.passwordHash ?? '', 'Second-password-123'),
+    ).toBe(true);
+    const active = await testDb.db
+      .select()
+      .from(sessions)
+      .where(
+        and(eq(sessions.userId, user?.id ?? ''), ne(sessions.revokedReason, 'password_reset')),
+      );
+    expect(active).toEqual([]);
+    const entry = (await cliEntries()).at(-1);
+    expect(entry).toMatchObject({
+      entityType: 'user',
+      action: 'password_reset',
+      metadata: { revokedSessions: 1 },
+    });
+  });
+
+  it('refuses invalid input before touching the database', async () => {
+    await expect(runBootstrap(app, { email: 'not-an-email', name: 'X Y' }, io())).rejects.toThrow(
+      CliError,
+    );
+    await expect(runBootstrap(app, { email: uniqueEmail('noname') }, io())).rejects.toThrow(
+      /--name/,
+    );
+  });
+});
+
+describe('pnpm cli user:set-password', () => {
+  it('sets the password, revokes sessions and audits a password reset', async () => {
+    const email = uniqueEmail('forgot');
+    await runBootstrap(app, { email, name: 'Forgetful' }, io('First-password-123'));
+    const input = io('Brand-new-password-1');
+    expect(await runSetPassword(app, { email: email.toUpperCase() }, input)).toEqual({
+      revokedSessions: 0,
+    });
+    const user = await userByEmail(email);
+    expect(
+      await new PasswordHasher().verify(user?.passwordHash ?? '', 'Brand-new-password-1'),
+    ).toBe(true);
+    expect((await cliEntries()).at(-1)).toMatchObject({
+      action: 'password_reset',
+      entityId: user?.id,
+    });
+    expect(input.lines.join('\n')).not.toContain('Brand-new-password-1');
+  });
+
+  it('fails for an unknown email', async () => {
+    await expect(runSetPassword(app, { email: uniqueEmail('ghost') }, io())).rejects.toThrow(
+      /No user has that email/,
+    );
+  });
+});
+
+describe('pnpm cli db:seed', () => {
+  it('refuses to run in production', async () => {
+    await expect(
+      runSeed(app, { NODE_ENV: 'production' }, { out: () => undefined }),
+    ).rejects.toThrow(/refuses to run when NODE_ENV=production/);
+    expect(await userByEmail(SEED_SUPER_ADMIN.email)).toBeUndefined();
+  });
+
+  it('seeds the super admin with the seed password, idempotently', async () => {
+    await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });
+    const admin = await userByEmail(SEED_SUPER_ADMIN.email);
+    expect(await new PasswordHasher().verify(admin?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
+    expect(await isSuperAdmin(admin?.id ?? '')).toBe(true);
+
+    const before = (await cliEntries()).length;
+    await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });
+    expect((await cliEntries()).length).toBe(before);
+  });
+});
+
+describe('the real command line', () => {
+  function cli(
+    args: string[],
+    stdin?: string,
+  ): Promise<{ code: number | null; stdout: string; stderr: string }> {
+    return new Promise((resolvePromise, reject) => {
+      const child = spawn(
+        process.execPath,
+        ['--require', '@swc-node/register', resolve(__dirname, '../../src/cli/main.ts'), ...args],
+        {
+          cwd: resolve(__dirname, '../..'),
+          env: {
+            PATH: process.env.PATH ?? '',
+            NODE_ENV: 'test',
+            LOG_LEVEL: 'silent',
+            DATABASE_URL: database.appUrl,
+            REDIS_URL: inject('redisUrl'),
+            APP_ORIGIN: 'http://localhost:5173',
+          },
+        },
+      );
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      child.on('error', reject);
+      child.on('close', (code) => resolvePromise({ code, stdout, stderr }));
+      child.stdin.end(stdin ?? '');
+    });
+  }
+
+  it('bootstraps with --password-stdin and never prints the password', async () => {
+    const email = uniqueEmail('stdin');
+    const result = await cli(
+      ['bootstrap', '--email', email, '--name', 'Stdin Admin', '--password-stdin'],
+      `${PASSWORD}\n`,
+    );
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`Created user ${email}.`);
+    expect(`${result.stdout}${result.stderr}`).not.toContain(PASSWORD);
+    const user = await userByEmail(email);
+    expect(await new PasswordHasher().verify(user?.passwordHash ?? '', PASSWORD)).toBe(true);
+  }, 30_000);
+
+  it('refuses a password given as an argument', async () => {
+    const result = await cli([
+      'bootstrap',
+      '--email',
+      uniqueEmail('argv'),
+      '--password',
+      'Secret-password-9',
+    ]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toMatch(/Unknown option '--password'/);
+    expect(result.stderr).not.toContain('Secret-password-9');
+  }, 30_000);
+
+  it('refuses a weak password from standard input', async () => {
+    const result = await cli(
+      ['bootstrap', '--email', uniqueEmail('weak'), '--name', 'Weak Pass', '--password-stdin'],
+      'password123\n',
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(/too common/);
+  }, 30_000);
+});

@@ -1,0 +1,148 @@
+import { parseArgs } from 'node:util';
+import { NestFactory } from '@nestjs/core';
+import { appEnvSchema } from '../config/env';
+import { loadEnvOrExit } from '../config/load-env';
+import { CliModule } from './cli.module';
+import { CliError, type CliIo } from './cli-io';
+import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
+import { runSeed } from './commands/seed.command';
+import { runSetPassword } from './commands/set-password.command';
+import { askNewPassword, promptHidden, readPasswordFromStream } from './password-input';
+
+const USAGE = `Usage: pnpm cli <command> [options]   (in a container: node dist/cli/main.js)
+
+Commands:
+  bootstrap --email <email> [--name "<full name>"] [--group-name "<name>"]
+            [--reset-password] [--password-stdin]
+      Creates the group's first Group Super Admin, or gives an existing user the role.
+      --name is required when the user does not exist yet.
+  user:set-password --email <email> [--password-stdin]
+      Sets a new password and revokes the user's sessions.
+  db:seed
+      Creates development demo data. Refuses to run when NODE_ENV=production.
+
+Passwords are asked twice on the terminal, or read from standard input with --password-stdin.
+They are never accepted as arguments.
+`;
+
+const out = (line: string) => process.stdout.write(`${line}\n`);
+
+function ioFor(passwordStdin: boolean): CliIo {
+  return {
+    out,
+    readNewPassword: () =>
+      passwordStdin ? readPasswordFromStream(process.stdin) : askNewPassword(promptHidden, out),
+  };
+}
+
+/** Parses the command line. Unknown options (such as `--password`) are usage errors. */
+function parse(argv: string[]) {
+  const [command, ...args] = argv;
+  try {
+    switch (command) {
+      case 'bootstrap': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: {
+            email: { type: 'string' },
+            name: { type: 'string' },
+            'group-name': { type: 'string' },
+            'reset-password': { type: 'boolean' },
+            'password-stdin': { type: 'boolean' },
+          },
+        });
+        if (values.email === undefined) {
+          throw new CliError('bootstrap needs --email.', 2);
+        }
+        return { command, values: { ...values, email: values.email } } as const;
+      }
+      case 'user:set-password': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: { email: { type: 'string' }, 'password-stdin': { type: 'boolean' } },
+        });
+        if (values.email === undefined) {
+          throw new CliError('user:set-password needs --email.', 2);
+        }
+        return { command, values: { ...values, email: values.email } } as const;
+      }
+      case 'db:seed':
+        parseArgs({ args, strict: true, options: {} });
+        return { command } as const;
+      default:
+        throw new CliError(
+          command === undefined ? 'Missing command.' : `Unknown command "${command}".`,
+          2,
+        );
+    }
+  } catch (error) {
+    if (error instanceof CliError) {
+      throw error;
+    }
+    // parseArgs errors name the option, never its value.
+    throw new CliError(error instanceof Error ? error.message : String(error), 2);
+  }
+}
+
+async function main(): Promise<void> {
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse(process.argv.slice(2));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${message}\n\n${USAGE}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  const env = loadEnvOrExit(appEnvSchema);
+  const app = await NestFactory.createApplicationContext(CliModule.forRoot(env), {
+    logger: ['error', 'warn'],
+    abortOnError: false,
+  });
+  try {
+    switch (parsed.command) {
+      case 'bootstrap': {
+        const { values } = parsed;
+        const result = await runBootstrap(
+          app,
+          {
+            email: values.email,
+            name: values.name,
+            groupName: values['group-name'],
+            resetPassword: values['reset-password'],
+          },
+          ioFor(values['password-stdin'] === true),
+        );
+        describeBootstrap(values.email, result).forEach(out);
+        break;
+      }
+      case 'user:set-password':
+        await runSetPassword(
+          app,
+          { email: parsed.values.email },
+          ioFor(parsed.values['password-stdin'] === true),
+        );
+        break;
+      case 'db:seed':
+        await runSeed(app, env, { out });
+        break;
+    }
+  } catch (error) {
+    if (error instanceof CliError) {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = error.exitCode;
+    } else {
+      process.stderr.write(
+        `Command failed: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      process.exitCode = 1;
+    }
+  } finally {
+    await app.close();
+  }
+}
+
+void main();

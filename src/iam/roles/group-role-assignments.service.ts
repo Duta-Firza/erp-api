@@ -47,6 +47,17 @@ export class GroupRoleAssignmentsService {
     return toPage(rows.map(toView), query.limit, (row) => [row.id]);
   }
 
+  /** Whether anybody holds the role (the CLI uses it to detect the first bootstrap). */
+  async anyHolder(roleCode: GroupRoleCode): Promise<boolean> {
+    const [row] = await this.db.executor
+      .select({ id: groupRoleAssignments.id })
+      .from(groupRoleAssignments)
+      .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+      .where(eq(roles.code, roleCode))
+      .limit(1);
+    return row !== undefined;
+  }
+
   /** Assigns a group role and audits it. `422 USER_NOT_FOUND`, `409 ROLE_ALREADY_ASSIGNED`. */
   async assign(userId: string, roleCode: GroupRoleCode): Promise<GroupRoleAssignmentView> {
     const result = await this.ensureAssigned(userId, roleCode);

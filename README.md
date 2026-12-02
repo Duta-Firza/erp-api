@@ -29,12 +29,13 @@ cd erp-api
 pnpm install
 cp .env.example .env   # the defaults match the local services
 pnpm db:migrate        # apply migrations as erp_owner
+pnpm cli db:seed       # demo data (see "Command-line tasks")
 pnpm dev               # API on http://127.0.0.1:3000/api
 pnpm dev:worker        # BullMQ worker, in a second terminal
 ```
 
-There is no seed data yet: no business tables exist. The seed script arrives with the first tables
-(IAM and ORG).
+`pnpm cli db:seed` creates the demo data listed below. Seeded users sign in with the password
+`dev-seed-password`.
 
 ## Environment
 
@@ -76,10 +77,32 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `pnpm test:integration` | Integration tests against PostgreSQL 18 and Redis 8 in Testcontainers. |
 | `pnpm db:generate` | Generates a migration from the Drizzle schema (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Applies pending migrations with `DATABASE_MIGRATION_URL`. |
+| `pnpm cli <command>` | Command-line tasks: `bootstrap`, `user:set-password`, `db:seed` (see below). |
 | `pnpm openapi` | Writes `openapi.json` from the code (no server, database or Redis needed). |
 | `pnpm openapi:check` | Fails if the committed `openapi.json` differs from the code. |
 
-In a container, without dev dependencies, run migrations with `node dist/db/migrate.js`.
+In a container, without dev dependencies, run migrations with `node dist/db/migrate.js` and the CLI
+with `node dist/cli/main.js <command>`.
+
+## Command-line tasks
+
+The CLI (`src/cli/`) connects with the runtime role (`DATABASE_URL`) after the migrations have run.
+Every change it makes is audited with `actor_type = 'cli'`. Passwords are asked twice on the terminal
+(without echo), or read from standard input with `--password-stdin`; they are never accepted as
+arguments and never logged. They must have at least 10 characters and must not be on the bundled
+common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords.LICENSE.txt`).
+
+| Command | What it does |
+|---|---|
+| `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
+| `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset (until IAM-02). Revokes the user's sessions. |
+| `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
+
+Seed data: the group ("Duta Firza Group") and the Group Super Admin `admin@example.test`.
+
+```bash
+printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.example --name "Ayu Lestari" --password-stdin
+```
 
 ## Endpoints
 
@@ -90,6 +113,8 @@ In a container, without dev dependencies, run migrations with `node dist/db/migr
 | `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
 | `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
+| `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page. |
+| `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language (`org.group_settings.read` / `.update`). |
 | `GET`, `POST /api/v1/group/role-assignments`, `DELETE .../{id}` | Group role holders (`iam.group_role_assignment.manage`). `409 LAST_SUPER_ADMIN`, `409 ROLE_ALREADY_ASSIGNED`, `422 USER_NOT_FOUND`. |
 | `/api/docs` | Swagger UI. |
 | `/api/docs/openapi.json` | The OpenAPI document. |
@@ -261,7 +286,10 @@ src/
   logging/              pino and nestjs-pino options
   common/auth/          @Public()
   db/                   DatabaseModule (pg pool as erp_app, Drizzle, DbContext), migrator, schema/
-  iam/                  IamModule: login, sessions, guards, /me; IamWorkerModule: session purge job
+  iam/                  IamCoreModule (services), IamModule (HTTP: login, guards, /me, roles),
+                        IamWorkerModule (session purge job)
+  org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings)
+  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password and db:seed commands
   platform/             PlatformModule: audit log service and change-diff builder
   redis/                RedisModule (ioredis), URL parsing
   health/               /api/health and /api/health/ready

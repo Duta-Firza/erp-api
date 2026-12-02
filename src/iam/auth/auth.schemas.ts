@@ -1,13 +1,13 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { LOCALES } from '../../db/schema';
+import { localeSchema } from '../../common/schemas/common.schemas';
 
 export const userSummarySchema = z
   .object({
     id: z.uuid(),
     email: z.string(),
     fullName: z.string(),
-    locale: z.enum(LOCALES),
+    locale: localeSchema,
     avatarUrl: z.string().nullable().meta({ description: 'Null until file storage exists.' }),
   })
   .meta({ id: 'UserSummary', description: 'The signed-in user.' });
