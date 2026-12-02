@@ -29,6 +29,13 @@
       "when": 1796188447708,
       "tag": "0003_iam_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796193128366,
+      "tag": "0004_iam_roles_permissions",
+      "breakpoints": true
     }
   ]
 }

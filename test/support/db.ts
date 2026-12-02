@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import {
   type RequestContext,
@@ -7,7 +8,17 @@ import {
 } from '../../src/common/context/request-context';
 import { createDatabase, createPool, type Database } from '../../src/db/database.module';
 import { DbContext, type DbExecutor } from '../../src/db/db-context';
-import { type CompanyRow, companies, type UserRow, users } from '../../src/db/schema';
+import {
+  type CompanyRow,
+  companies,
+  groupRoleAssignments,
+  roles,
+  type UserRow,
+  users,
+} from '../../src/db/schema';
+import type { RoleCode } from '../../src/iam/access/permission-catalog';
+import { PermissionCatalogSync } from '../../src/iam/access/permission-catalog-sync';
+import { AuditService } from '../../src/platform/audit/audit.service';
 
 export interface TestDb {
   readonly pool: Pool;
@@ -102,4 +113,24 @@ export async function insertCompany(
     throw new Error('insert into companies returned nothing');
   }
   return row;
+}
+
+/** Syncs the permission catalog into the test database (the API does it at startup). */
+export async function syncCatalog(testDb: TestDb): Promise<void> {
+  await asSystem(() =>
+    new PermissionCatalogSync(testDb.dbContext, new AuditService(testDb.dbContext)).sync(),
+  );
+}
+
+/** Gives a user a group role directly. The catalog must be synced. */
+export async function grantGroupRole(
+  db: DbExecutor,
+  userId: string,
+  code: RoleCode = 'group_super_admin',
+): Promise<void> {
+  const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, code));
+  if (role === undefined) {
+    throw new Error(`role ${code} is missing: sync the catalog first`);
+  }
+  await db.insert(groupRoleAssignments).values({ userId, roleId: role.id });
 }

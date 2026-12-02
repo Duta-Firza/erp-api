@@ -90,6 +90,7 @@ In a container, without dev dependencies, run migrations with `node dist/db/migr
 | `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
 | `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
+| `GET`, `POST /api/v1/group/role-assignments`, `DELETE .../{id}` | Group role holders (`iam.group_role_assignment.manage`). `409 LAST_SUPER_ADMIN`, `409 ROLE_ALREADY_ASSIGNED`, `422 USER_NOT_FOUND`. |
 | `/api/docs` | Swagger UI. |
 | `/api/docs/openapi.json` | The OpenAPI document. |
 
@@ -106,6 +107,20 @@ parameters (`@node-rs/argon2`) and are rehashed on login when the parameters cha
 deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
+
+### Permissions
+
+The permission catalog and the system roles live in code (`src/iam/access/permission-catalog.ts`).
+At startup the API syncs the `permissions`, `roles` and `role_permissions` tables to it under an
+advisory lock (retrying in the background while PostgreSQL is down), deprecates removed codes, and
+audits each change as `permission_catalog · sync`. Endpoints declare `@RequirePermission('<code>')`;
+the global `PermissionGuard` checks it after authentication. Outside a tenant, only group roles count;
+`group_super_admin` holds every permission. Inside a tenant (ORG-03), a company permission may also
+come from a company role in the active company. A test (`test/http/route-access.http.spec.ts`) fails
+when a route is neither public, nor permission-guarded, nor on the short session-only list.
+
+Lists use cursor pagination: `?limit=` (1 to 100, default 20) and `?cursor=`, answering
+`{ data, nextCursor }`; a bad cursor is `422 INVALID_CURSOR`.
 
 ## API contract (OpenAPI)
 

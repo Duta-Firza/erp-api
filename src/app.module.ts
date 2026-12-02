@@ -8,6 +8,7 @@ import { ConfigModule } from './config/config.module';
 import type { AppEnv } from './config/env';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
+import { PermissionGuard } from './iam/access/permission.guard';
 import { AuthGuard } from './iam/auth/auth.guard';
 import { OriginGuard } from './iam/auth/origin.guard';
 import { IamModule } from './iam/iam.module';
@@ -32,9 +33,10 @@ export class AppModule {
       ],
       providers: [
         LifecycleLogger,
-        // Global guards run in this order: Origin check (CSRF), then authentication.
+        // Global guards run in this order: Origin check (CSRF), authentication, permission.
         { provide: APP_GUARD, useExisting: OriginGuard },
         { provide: APP_GUARD, useExisting: AuthGuard },
+        { provide: APP_GUARD, useExisting: PermissionGuard },
         // Validates @Body(), @Query() and @Param() against their zod DTOs (422 on failure).
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         // Parses responses with the @ZodResponse schema, so no undeclared field leaks out.
