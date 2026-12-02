@@ -1,11 +1,8 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { COMPANY_STATUSES } from '../../db/schema';
-import { PERMISSION_CODES, ROLE_CODES } from '../access/permission-catalog';
+import { permissionCodeSchema, roleCodeSchema } from '../access/access.schemas';
 import { userSummarySchema } from '../auth/auth.schemas';
-
-export const roleCodeSchema = z.enum(ROLE_CODES).meta({ id: 'RoleCode' });
-export const permissionCodeSchema = z.enum(PERMISSION_CODES).meta({ id: 'PermissionCode' });
 
 export const meCompanySchema = z
   .object({

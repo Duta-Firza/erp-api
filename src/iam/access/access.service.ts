@@ -32,22 +32,24 @@ export class AccessService {
     const known = rows.filter((row): row is { roleId: string; code: RoleCode } =>
       isRoleCode(row.code),
     );
-    if (known.length === 0) {
-      return [];
+    const byRole = await this.permissionsByRole(known.map((row) => row.roleId));
+    return known.map((row) => ({ code: row.code, permissions: byRole.get(row.roleId) ?? [] }));
+  }
+
+  /** The stored permission codes of each role. */
+  async permissionsByRole(roleIds: readonly string[]): Promise<Map<string, string[]>> {
+    const byRole = new Map<string, string[]>();
+    if (roleIds.length === 0) {
+      return byRole;
     }
     const mapped = await this.db.executor
       .select({ roleId: rolePermissions.roleId, permissionCode: rolePermissions.permissionCode })
       .from(rolePermissions)
-      .where(
-        inArray(
-          rolePermissions.roleId,
-          known.map((row) => row.roleId),
-        ),
-      );
-    return known.map((row) => ({
-      code: row.code,
-      permissions: mapped.filter((m) => m.roleId === row.roleId).map((m) => m.permissionCode),
-    }));
+      .where(inArray(rolePermissions.roleId, [...new Set(roleIds)]));
+    for (const row of mapped) {
+      byRole.set(row.roleId, [...(byRole.get(row.roleId) ?? []), row.permissionCode]);
+    }
+    return byRole;
   }
 
   /** Effective permissions outside any tenant: group roles only. */

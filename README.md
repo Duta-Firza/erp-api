@@ -120,6 +120,9 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language (`org.group_settings.read` / `.update`). |
 | `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}`, `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
 | `GET /api/v1/group/users` | Search users by name or email (`iam.user.read`). |
+| `GET /api/v1/company` | Tenant: the active company's profile (`org.company.read`). |
+| `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
+| `GET`, `POST /api/v1/role-assignments`, `DELETE .../{id}` | Tenant: people with company roles; assign to members only (`422 USER_NOT_MEMBER`); `409 LAST_COMPANY_ADMIN` unless a Group Super Admin removes it. |
 | `GET`, `POST /api/v1/group/role-assignments`, `DELETE .../{id}` | Group role holders (`iam.group_role_assignment.manage`). `409 LAST_SUPER_ADMIN`, `409 ROLE_ALREADY_ASSIGNED`, `422 USER_NOT_FOUND`. |
 | `/api/docs` | Swagger UI. |
 | `/api/docs/openapi.json` | The OpenAPI document. |
@@ -151,6 +154,19 @@ when a route is neither public, nor permission-guarded, nor on the short session
 
 Lists use cursor pagination: `?limit=` (1 to 100, default 20) and `?cursor=`, answering
 `{ data, nextCursor }`; a bad cursor is `422 INVALID_CURSOR`.
+
+### Tenant context
+
+Tenant endpoints carry `@TenantScoped()` (and `x-tenant-scoped: true` in OpenAPI). They need the
+`X-Company-Id` header with the ID of a company the user can open: a company role there (later also an
+employment, PPL-01), or a group role granting `org.company.access_any`. The global `TenantGuard` runs
+after authentication and answers `403 TENANT_REQUIRED` (no header), `403 TENANT_FORBIDDEN` (malformed,
+unknown or not allowed: the same answer, so existence never leaks) or `403 COMPANY_ARCHIVED` (a member
+of an archived company; super admins still get in). A super admin who is not a member writes one
+`tenant · access` audit entry per session, company and local day (deduplicated in Redis). The handler
+then runs inside one `withTenant(companyId)` transaction, so every query it makes is under RLS for that
+company. `GET /api/v1/me` lists the companies the user can open, with their roles and effective
+permissions there, read through `withSelf()`.
 
 ## API contract (OpenAPI)
 

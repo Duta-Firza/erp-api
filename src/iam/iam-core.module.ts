@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccessService } from './access/access.service';
+import { MembershipService } from './access/membership.service';
 import { PermissionCatalogSync } from './access/permission-catalog-sync';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
@@ -24,6 +25,7 @@ import { UsersService } from './users/users.service';
     RolesService,
     GroupRoleAssignmentsService,
     CompanyRoleAssignmentsService,
+    MembershipService,
   ],
   exports: [
     PasswordHasher,
@@ -35,6 +37,7 @@ import { UsersService } from './users/users.service';
     RolesService,
     GroupRoleAssignmentsService,
     CompanyRoleAssignmentsService,
+    MembershipService,
   ],
 })
 export class IamCoreModule {}

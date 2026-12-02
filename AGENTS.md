@@ -20,8 +20,9 @@ startup, `@RequirePermission()` with the global `PermissionGuard`, group role as
 profile and bootstrap (ORG-01): `group_settings`, `/api/v1/branding`, `/api/v1/group/settings`, the
 password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`). Company management
 (ORG-02): the group company endpoints, Company Admin assignment, `GET /api/v1/group/users`, and the
-`company_role_assignments` tenant table. Setup, environment and conventions are in
-[README.md](README.md).
+`company_role_assignments` tenant table. Tenant context (ORG-03): `@TenantScoped()`, the global
+`TenantGuard`, handlers in a `withTenant` transaction, `/me` companies, `GET /api/v1/company`, and the
+company role endpoints. Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -89,6 +90,10 @@ change is any change to a route, a zod request or response schema, a status code
 - **Core and HTTP modules.** Each domain has a `<Domain>CoreModule` with its services (shared by the
   API, the worker and the CLI) and a `<Domain>Module` with controllers that imports it. Put new
   services in the core module.
+- **Tenant endpoints.** Mark them `@TenantScoped()`; read the company with
+  `currentRequestContext().tenant` (never from the request directly). The handler already runs in the
+  company's tenant transaction, so services just use `db.executor` and still filter by `company_id`
+  explicitly. Test them with the ORG-03 error matrix (`test/integration/api/tenant.int.spec.ts`).
 - **Authentication.** Every endpoint needs a session; mark the rare public one `@Public()`. Read the
   signed-in user with `currentUserId()` or `currentRequestContext()`. HTTP tests that need a session
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).
