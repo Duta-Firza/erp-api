@@ -16,10 +16,25 @@ export async function sqlStateOf(query: Promise<unknown>): Promise<string | unde
   try {
     await query;
   } catch (error) {
-    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
-      return error.code;
+    const state = sqlStateFrom(error);
+    if (state !== undefined) {
+      return state;
     }
     throw error;
+  }
+  return undefined;
+}
+
+/** The SQLSTATE of a `pg` error, also when Drizzle wraps it (`DrizzleQueryError.cause`). */
+export function sqlStateFrom(error: unknown): string | undefined {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (
+      'code' in current &&
+      typeof current.code === 'string' &&
+      /^[0-9A-Z]{5}$/.test(current.code)
+    ) {
+      return current.code;
+    }
   }
   return undefined;
 }

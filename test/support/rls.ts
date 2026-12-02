@@ -19,3 +19,118 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
   `);
   return result.rows.map((row) => row.table_name);
 }
+
+/**
+ * The RLS policy naming convention (ADR 0009). Every policy in `public` has one of these names, and
+ * the name fixes its command, the setting its expression reads and the kind of table it may sit on:
+ *
+ * | Name                     | Command | Reads            | Table                                  |
+ * |--------------------------|---------|------------------|----------------------------------------|
+ * | `tenant_isolation`       | ALL     | `app.company_id` | tenant table (`company_id NOT NULL`)   |
+ * | `tenant_read`            | SELECT  | `app.company_id` | any table with `company_id`            |
+ * | `self_read`              | SELECT  | `app.user_id`    | a table with `company_id` and `user_id`|
+ * | `group_read`             | SELECT  | `app.scope`      | mixed table (`company_id` nullable)    |
+ * | `tenant_or_group_insert` | INSERT  | `app.company_id` | mixed table (`company_id` nullable)    |
+ *
+ * Business tables never get a group policy: their `company_id` is NOT NULL.
+ */
+export const POLICY_CONVENTION: Readonly<
+  Record<
+    string,
+    { command: string; setting: string; table: 'tenant' | 'any' | 'mixed'; needsUserId?: true }
+  >
+> = {
+  tenant_isolation: { command: 'ALL', setting: 'app.company_id', table: 'tenant' },
+  tenant_read: { command: 'SELECT', setting: 'app.company_id', table: 'any' },
+  self_read: { command: 'SELECT', setting: 'app.user_id', table: 'any', needsUserId: true },
+  group_read: { command: 'SELECT', setting: 'app.scope', table: 'mixed' },
+  tenant_or_group_insert: { command: 'INSERT', setting: 'app.company_id', table: 'mixed' },
+};
+
+interface PolicyRow {
+  table_name: string;
+  policy_name: string;
+  command: string;
+  permissive: string;
+  roles: string[];
+  qual: string | null;
+  with_check: string | null;
+  company_id_not_null: boolean | null;
+  has_user_id: boolean;
+}
+
+/**
+ * Every way the policies in `public` break {@link POLICY_CONVENTION}, plus tables with RLS enabled
+ * but no policy at all. An empty list means the schema follows the convention.
+ */
+export async function findPolicyConventionViolations(client: ClientBase): Promise<string[]> {
+  const { rows } = await client.query<PolicyRow>(`
+    select p.tablename as table_name,
+           p.policyname as policy_name,
+           p.cmd as command,
+           p.permissive,
+           p.roles::text[] as roles,
+           p.qual,
+           p.with_check,
+           (select a.attnotnull from pg_attribute a
+             where a.attrelid = format('public.%I', p.tablename)::regclass
+               and a.attname = 'company_id' and not a.attisdropped) as company_id_not_null,
+           exists (select 1 from pg_attribute a
+             where a.attrelid = format('public.%I', p.tablename)::regclass
+               and a.attname = 'user_id' and not a.attisdropped) as has_user_id
+    from pg_policies p
+    where p.schemaname = 'public'
+    order by p.tablename, p.policyname
+  `);
+
+  const violations: string[] = [];
+  for (const row of rows) {
+    const where = `${row.table_name}.${row.policy_name}`;
+    const rule = POLICY_CONVENTION[row.policy_name];
+    if (rule === undefined) {
+      violations.push(`${where}: unknown policy name`);
+      continue;
+    }
+    if (row.command !== rule.command) {
+      violations.push(`${where}: must be FOR ${rule.command}, is FOR ${row.command}`);
+    }
+    if (row.permissive !== 'PERMISSIVE') {
+      violations.push(`${where}: must be PERMISSIVE`);
+    }
+    if (row.roles.length !== 1 || row.roles[0] !== 'public') {
+      violations.push(`${where}: must apply to PUBLIC`);
+    }
+    const expressions =
+      rule.command === 'INSERT'
+        ? [row.with_check]
+        : rule.command === 'ALL'
+          ? [row.qual, row.with_check]
+          : [row.qual];
+    if (!expressions.every((expression) => expression?.includes(`'${rule.setting}'`))) {
+      violations.push(`${where}: must read current_setting('${rule.setting}')`);
+    }
+    if (row.company_id_not_null === null) {
+      violations.push(`${where}: table has no company_id`);
+    } else if (rule.table === 'tenant' && !row.company_id_not_null) {
+      violations.push(`${where}: only for tenant tables (company_id NOT NULL)`);
+    } else if (rule.table === 'mixed' && row.company_id_not_null) {
+      violations.push(`${where}: only for mixed platform tables (nullable company_id)`);
+    }
+    if (rule.needsUserId && !row.has_user_id) {
+      violations.push(`${where}: table has no user_id`);
+    }
+  }
+
+  const unprotected = await client.query<{ table_name: string }>(`
+    select c.relname as table_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relrowsecurity
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+    order by c.relname
+  `);
+  for (const row of unprotected.rows) {
+    violations.push(`${row.table_name}: RLS is enabled but the table has no policy`);
+  }
+  return violations;
+}

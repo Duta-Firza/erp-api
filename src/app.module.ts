@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import { RequestContextInterceptor } from './common/context/request-context.interceptor';
 import { LifecycleLogger } from './common/lifecycle/lifecycle-logger';
 import { ProblemDetailsFilter } from './common/problem/problem.filter';
 import { ConfigModule } from './config/config.module';
@@ -8,6 +9,7 @@ import type { AppEnv } from './config/env';
 import { DatabaseModule } from './db/database.module';
 import { HealthModule } from './health/health.module';
 import { loggingModule } from './logging/logging.module';
+import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
 
 /** Root module of the API process. */
@@ -21,6 +23,7 @@ export class AppModule {
         loggingModule('erp-api'),
         DatabaseModule,
         RedisModule,
+        PlatformModule,
         HealthModule,
       ],
       providers: [
@@ -29,6 +32,8 @@ export class AppModule {
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         // Parses responses with the @ZodResponse schema, so no undeclared field leaks out.
         { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+        // Runs handlers inside their request context (actor, request ID, IP, user agent).
+        { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
         { provide: APP_FILTER, useClass: ProblemDetailsFilter },
       ],
     };
