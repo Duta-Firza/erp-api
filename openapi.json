@@ -482,6 +482,109 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/company-settings": {
+      "get": {
+        "operationId": "getCompanySettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs org.company_settings.read)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Read the active company's settings",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      },
+      "patch": {
+        "description": "Work week, timezone and default language. A timezone change affects future computations only and is audited as a company update.",
+        "operationId": "updateCompanySettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCompanySettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettings"
+                }
+              }
+            },
+            "description": "The updated settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs org.company_settings.update)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "WORK_WEEK_EMPTY (field workWeek), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Update the active company's settings",
+        "tags": [
+          "company"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/group/audit-logs": {
       "get": {
         "description": "Newest first. Defaults to the last 30 days; `companyId=none` for group-level entries.",
@@ -2622,6 +2725,32 @@
         ],
         "type": "object"
       },
+      "CompanySettings": {
+        "description": "The active company's settings (ORG-07).",
+        "properties": {
+          "defaultLocale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "Language of accounts created later in this company."
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone",
+            "description": "Stored on the company (defaultTimezone)."
+          },
+          "workWeek": {
+            "description": "Working days, distinct and ascending. Default Monday to Friday.",
+            "items": {
+              "$ref": "#/components/schemas/IsoWeekday"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "workWeek",
+          "timezone",
+          "defaultLocale"
+        ],
+        "type": "object"
+      },
       "CompanyStatus": {
         "enum": [
           "active",
@@ -2950,6 +3079,53 @@
         ],
         "type": "object"
       },
+      "IsoWeekday": {
+        "anyOf": [
+          {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              2
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              3
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              4
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              5
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              6
+            ],
+            "type": "number"
+          },
+          {
+            "enum": [
+              7
+            ],
+            "type": "number"
+          }
+        ],
+        "description": "ISO weekday: 1 = Monday ... 7 = Sunday."
+      },
       "Locale": {
         "enum": [
           "id",
@@ -3091,6 +3267,8 @@
           "org.company.create",
           "org.company.read",
           "org.company.update",
+          "org.company_settings.read",
+          "org.company_settings.update",
           "org.group_settings.read",
           "org.group_settings.update",
           "platform.audit_log.read"
@@ -3331,6 +3509,27 @@
             "maxLength": 32,
             "nullable": true,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCompanySettingsRequest": {
+        "additionalProperties": false,
+        "description": "Only the fields to change.",
+        "properties": {
+          "defaultLocale": {
+            "$ref": "#/components/schemas/Locale"
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          },
+          "workWeek": {
+            "description": "Duplicates are dropped and the days sorted. Empty: 422 WORK_WEEK_EMPTY.",
+            "items": {
+              "$ref": "#/components/schemas/IsoWeekday"
+            },
+            "maxItems": 7,
+            "type": "array"
           }
         },
         "type": "object"

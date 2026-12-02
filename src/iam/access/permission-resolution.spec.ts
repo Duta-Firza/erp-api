@@ -33,20 +33,23 @@ describe('permission catalog', () => {
     }
   });
 
-  it('matches the approved system roles of IAM-05', () => {
+  it('matches the approved system roles of IAM-05, ORG-04 to ORG-07 and PPL-01', () => {
     expect(rolePermissions('company_admin')).toEqual([
       'org.company.read',
       'iam.role.read',
       'iam.role_assignment.read',
       'iam.role_assignment.manage',
       'platform.audit_log.read',
+      'org.company_settings.read',
+      'org.company_settings.update',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
       'iam.role.read',
       'iam.role_assignment.read',
+      'org.company_settings.read',
     ]);
-    expect(rolePermissions('employee')).toEqual([]);
+    expect(rolePermissions('employee')).toEqual(['org.company_settings.read']);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);
   });
 });

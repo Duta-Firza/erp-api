@@ -1,5 +1,5 @@
-import { eq } from 'drizzle-orm';
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { eq, is } from 'drizzle-orm';
+import { PgColumn, type PgTable } from 'drizzle-orm/pg-core';
 import { expect } from 'vitest';
 import type { Transaction } from '../../src/db/db-context';
 import { asUser, insertCompany, insertUser, type TestDb } from './db';
@@ -7,8 +7,8 @@ import { sqlStateFrom, sqlStateOf } from './pg';
 
 const INSUFFICIENT_PRIVILEGE = '42501';
 
-/** A tenant table: it has an `id` and a `company_id`. */
-export type TenantTable = PgTable & { id: PgColumn; companyId: PgColumn };
+/** A tenant table: it has a `company_id`, and an `id` unless another key is given. */
+export type TenantTable = PgTable & { companyId: PgColumn };
 
 /**
  * Inserts one row for `companyId` (creating whatever it depends on) and returns its ID. It runs inside
@@ -30,6 +30,8 @@ export async function expectTenantIsolation(
   testDb: TestDb,
   table: TenantTable,
   factory: TenantRowFactory,
+  /** The column the factory's ID refers to. Defaults to the table's `id`. */
+  key: PgColumn = keyOf(table),
 ): Promise<void> {
   const { dbContext } = testDb;
   const actor = await insertUser(testDb.db);
@@ -38,20 +40,20 @@ export async function expectTenantIsolation(
 
   await asUser(actor.id, async () => {
     const id = await dbContext.withTenant(companyA.id, (tx) => factory(companyA.id, tx));
-    const byId = eq(table.id, id);
-    const selectFrom = (tx: Transaction) => tx.select({ id: table.id }).from(table).where(byId);
+    const byId = eq(key, id);
+    const selectFrom = (tx: Transaction) => tx.select({ id: key }).from(table).where(byId);
 
     expect(await dbContext.withTenant(companyA.id, selectFrom), 'A sees its row').toEqual([{ id }]);
     expect(await dbContext.withTenant(companyB.id, selectFrom), 'B cannot read A').toEqual([]);
     expect(await dbContext.transaction(selectFrom), 'no context cannot read A').toEqual([]);
 
     const update = dbContext.withTenant(companyB.id, (tx) =>
-      tx.update(table).set({ companyId: companyB.id }).where(byId).returning({ id: table.id }),
+      tx.update(table).set({ companyId: companyB.id }).where(byId).returning({ id: key }),
     );
     expect(await unchangedOrDenied(update), 'B cannot update A').toBe(true);
 
     const remove = dbContext.withTenant(companyB.id, (tx) =>
-      tx.delete(table).where(byId).returning({ id: table.id }),
+      tx.delete(table).where(byId).returning({ id: key }),
     );
     expect(await unchangedOrDenied(remove), 'B cannot delete A').toBe(true);
 
@@ -61,7 +63,7 @@ export async function expectTenantIsolation(
     );
 
     const still = await dbContext.withTenant(companyA.id, (tx) =>
-      tx.select({ id: table.id, companyId: table.companyId }).from(table).where(byId),
+      tx.select({ id: key, companyId: table.companyId }).from(table).where(byId),
     );
     expect(still, 'A still sees its row, unchanged').toEqual([{ id, companyId: companyA.id }]);
   });
@@ -77,4 +79,12 @@ async function unchangedOrDenied(statement: Promise<readonly unknown[]>): Promis
     }
     throw error;
   }
+}
+
+function keyOf(table: TenantTable): PgColumn {
+  const id: unknown = 'id' in table ? table.id : undefined;
+  if (!is(id, PgColumn)) {
+    throw new Error('expectTenantIsolation: the table has no id column; pass its key column');
+  }
+  return id;
 }

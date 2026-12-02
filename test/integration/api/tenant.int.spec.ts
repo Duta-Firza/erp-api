@@ -3,7 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
 import { auditLogs, companyRoleAssignments } from '../../../src/db/schema';
-import { PERMISSION_CODES, permissionScope } from '../../../src/iam/access/permission-catalog';
+import {
+  PERMISSION_CODES,
+  permissionScope,
+  rolePermissions,
+} from '../../../src/iam/access/permission-catalog';
 import {
   asSession,
   createApiTestApp,
@@ -218,13 +222,7 @@ describe('GET /api/v1/me (ORG-03)', () => {
         brandColor: '#112233',
         status: 'active',
         roles: ['company_admin'],
-        permissions: [
-          'iam.role.read',
-          'iam.role_assignment.manage',
-          'iam.role_assignment.read',
-          'org.company.read',
-          'platform.audit_log.read',
-        ],
+        permissions: [...rolePermissions('company_admin')].sort(),
       },
     ]);
     const mixedCompanies = await companiesOf(mixed);
@@ -274,7 +272,7 @@ describe('company roles and role assignments (IAM-05)', () => {
     expect(response.json<{ data: { code: string; assignable: boolean }[] }>().data).toEqual([
       expect.objectContaining({ code: 'company_admin', assignable: true }),
       expect.objectContaining({ code: 'hr_admin', assignable: true }),
-      { code: 'employee', permissions: [], assignable: false },
+      { code: 'employee', permissions: [...rolePermissions('employee')].sort(), assignable: false },
     ]);
   });
 

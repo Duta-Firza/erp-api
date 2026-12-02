@@ -121,6 +121,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}`, `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
 | `GET /api/v1/group/users` | Search users by name or email (`iam.user.read`). |
 | `GET /api/v1/company` | Tenant: the active company's profile (`org.company.read`). |
+| `GET`, `PATCH /api/v1/company-settings` | Tenant: `{ workWeek, timezone, defaultLocale }` (`org.company_settings.read` / `.update`). The timezone is stored on the company; `422 WORK_WEEK_EMPTY`. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
 | `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
 | `GET /api/v1/group/audit-logs`, `GET .../{id}` | The group audit log (group role with `platform.audit_log.read`); the same filters plus `companyId` (an ID or `none`). |

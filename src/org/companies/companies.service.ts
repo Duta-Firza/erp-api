@@ -10,6 +10,7 @@ import { escapeLike, uniqueViolationConstraint } from '../../db/errors';
 import { type CompanyRow, type CompanyStatus, companies, type Timezone } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { createDefaultCompanySettings } from '../company-settings/default-settings';
 import { GroupSettingsService } from '../group-settings/group-settings.service';
 import { companyCodeProblem, wouldCreateCycle } from './company-rules';
 
@@ -170,7 +171,10 @@ export class CompaniesService {
     return { company, parent: parent === null ? null : toRef(parent), children };
   }
 
-  /** Creates an active company (ORG-02). The timezone defaults to the group's. */
+  /**
+   * Creates an active company (ORG-02) with its settings row (ORG-07). The timezone and locale
+   * default to the group's.
+   */
   async create(input: CompanyInput): Promise<CompanyRow> {
     const code = input.code.trim();
     const codeProblem = companyCodeProblem(code);
@@ -199,8 +203,8 @@ export class CompaniesService {
       if (input.taxId != null) {
         await this.requireFreeTaxId(tx, input.taxId);
       }
-      const defaultTimezone =
-        input.defaultTimezone ?? (await this.groupSettings.get()).defaultTimezone;
+      const group = await this.groupSettings.get();
+      const defaultTimezone = input.defaultTimezone ?? group.defaultTimezone;
       const actor = currentUserId();
       const row = await insertOrMapConflict(() =>
         tx
@@ -227,6 +231,8 @@ export class CompaniesService {
         companyId: row.id,
         changes: createdValues(auditedFields(row)),
       });
+      // ORG-07: every company has its settings row from the start.
+      await createDefaultCompanySettings(tx, this.audit, row.id, group.defaultLocale);
       return row;
     });
   }

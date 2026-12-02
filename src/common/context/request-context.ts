@@ -95,6 +95,18 @@ export function currentRequestContext(): RequestContext | undefined {
   return storage.getStore();
 }
 
+/**
+ * The active company of a `@TenantScoped()` request, set by the tenant guard. Throws on a route
+ * without the decorator: that is a programming error, never a client error.
+ */
+export function activeCompanyId(): string {
+  const tenant = storage.getStore()?.tenant;
+  if (tenant === undefined || tenant === null) {
+    throw new Error('No tenant context: the route must be @TenantScoped()');
+  }
+  return tenant.companyId;
+}
+
 /** The signed-in user's ID, or `null` when the actor is not a user. */
 export function currentUserId(): string | null {
   const actor = storage.getStore()?.actor;

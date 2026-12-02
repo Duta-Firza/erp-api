@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { CompaniesController } from './companies/companies.controller';
 import { CompanyController } from './companies/company.controller';
+import { CompanySettingsController } from './company-settings/company-settings.controller';
 import {
   BrandingController,
   GroupSettingsController,
@@ -21,6 +22,7 @@ import { TenantAccessAudit } from './tenant/tenant-access-audit';
     GroupSettingsController,
     CompaniesController,
     CompanyController,
+    CompanySettingsController,
   ],
   providers: [TenantAccessAudit, TenantGuard],
   exports: [OrgCoreModule, TenantGuard],

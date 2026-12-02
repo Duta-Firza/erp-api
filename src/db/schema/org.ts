@@ -90,3 +90,41 @@ export const groupSettings = pgTable(
 );
 
 export type GroupSettingsRow = typeof groupSettings.$inferSelect;
+
+/** ISO weekdays: 1 = Monday ... 7 = Sunday. */
+export const ISO_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+export type IsoWeekday = (typeof ISO_WEEKDAYS)[number];
+
+/** Monday to Friday: the work week of a new company (ORG-07). */
+export const DEFAULT_WORK_WEEK: readonly IsoWeekday[] = [1, 2, 3, 4, 5];
+
+/**
+ * Per-company options (ORG-07). A tenant table keyed by the company: forced RLS with the tenant
+ * policy. The row is created together with the company (ORG-02). The company timezone lives on
+ * `companies.default_timezone` (one source of truth).
+ */
+export const companySettings = pgTable(
+  'company_settings',
+  {
+    companyId: uuid()
+      .primaryKey()
+      .references(() => companies.id),
+    /** ISO weekdays, sorted and distinct, at least one. */
+    workWeek: smallint().array().$type<IsoWeekday[]>().notNull().default(sql`'{1,2,3,4,5}'`),
+    /** The locale of accounts created later in this company. */
+    defaultLocale: text().$type<Locale>().notNull().default('id'),
+    createdAt: timestamptz().notNull().defaultNow(),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    /** Null when set by a migration, the CLI or the company's creation. */
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    check(
+      'company_settings_work_week',
+      sql`cardinality(${t.workWeek}) between 1 and 7 and ${t.workWeek} <@ '{1,2,3,4,5,6,7}'::smallint[]`,
+    ),
+    check('company_settings_default_locale', sql`${t.defaultLocale} in ('id', 'en')`),
+  ],
+);
+
+export type CompanySettingsRow = typeof companySettings.$inferSelect;

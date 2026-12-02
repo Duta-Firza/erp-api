@@ -52,6 +52,11 @@ export const PERMISSIONS = {
     description: 'Assign and remove group roles',
   },
   'platform.audit_log.read': { scope: 'company', description: 'View the audit log' },
+  'org.company_settings.read': {
+    scope: 'company',
+    description: 'Read the company settings (work week, timezone, default language)',
+  },
+  'org.company_settings.update': { scope: 'company', description: 'Update the company settings' },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -78,13 +83,25 @@ export const SYSTEM_ROLES = {
       'iam.role_assignment.read',
       'iam.role_assignment.manage',
       'platform.audit_log.read',
+      'org.company_settings.read',
+      'org.company_settings.update',
     ],
   },
   hr_admin: {
     scope: 'company',
-    permissions: ['org.company.read', 'iam.role.read', 'iam.role_assignment.read'],
+    permissions: [
+      'org.company.read',
+      'iam.role.read',
+      'iam.role_assignment.read',
+      'org.company_settings.read',
+    ],
   },
-  employee: { scope: 'company', permissions: [], implicit: true },
+  /** Implicit for active employees (PPL-01). ORG-07: employees can read the company settings. */
+  employee: {
+    scope: 'company',
+    permissions: ['org.company_settings.read'],
+    implicit: true,
+  },
 } as const satisfies Record<string, RoleDefinition>;
 
 export type RoleCode = keyof typeof SYSTEM_ROLES;
