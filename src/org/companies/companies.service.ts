@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { currentUserId } from '../../common/context/request-context';
+import { wouldCreateCycle } from '../../common/graph/would-create-cycle';
 import { uuidv7 } from '../../common/ids/uuidv7';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { ProblemException } from '../../common/problem/problem.exception';
@@ -12,7 +13,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
 import { createDefaultCompanySettings } from '../company-settings/default-settings';
 import { GroupSettingsService } from '../group-settings/group-settings.service';
-import { companyCodeProblem, wouldCreateCycle } from './company-rules';
+import { companyCodeProblem } from './company-rules';
 
 /** Arbitrary constant key of the advisory lock that serializes parent changes (cycle checks). */
 const HIERARCHY_LOCK_KEY = 4_731_209_876;

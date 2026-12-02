@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   check,
+  foreignKey,
   index,
   integer,
   numeric,
@@ -181,3 +182,42 @@ export const workLocations = pgTable(
 );
 
 export type WorkLocationRow = typeof workLocations.$inferSelect;
+
+/**
+ * A company's department tree (ORG-05). A tenant table: forced RLS with the tenant policy. The
+ * parent is a department of the same company (composite foreign key), with no cycles (checked by
+ * the service). Archived with `archived_at`, never deleted.
+ */
+export const departments = pgTable(
+  'departments',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    name: text().notNull(),
+    /** Upper case, unique per company (archived ones included). */
+    code: text().notNull(),
+    parentId: uuid(),
+    archivedAt: timestamptz(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('departments_company_id_id_key').on(t.companyId, t.id),
+    unique('departments_company_code_key').on(t.companyId, t.code),
+    foreignKey({
+      name: 'departments_parent_fk',
+      columns: [t.companyId, t.parentId],
+      foreignColumns: [t.companyId, t.id],
+    }),
+    index('departments_company_parent_idx').on(t.companyId, t.parentId),
+    check('departments_name_length', sql`char_length(${t.name}) between 2 and 100`),
+    check('departments_code_format', sql`${t.code} ~ '^[A-Z0-9-]{2,20}$'`),
+    check('departments_not_own_parent', sql`${t.parentId} <> ${t.id}`),
+  ],
+);
+
+export type DepartmentRow = typeof departments.$inferSelect;

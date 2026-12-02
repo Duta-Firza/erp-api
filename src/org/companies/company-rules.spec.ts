@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  companyCodeProblem,
-  isValidTaxId,
-  normalizeTaxId,
-  wouldCreateCycle,
-} from './company-rules';
+import { companyCodeProblem, isValidTaxId, normalizeTaxId } from './company-rules';
 
 describe('companyCodeProblem', () => {
   it.each(['DF', 'DF18', 'DFT', 'DSAI', 'ADIGSI', 'A1', 'ABCDEFGHIJ'])('accepts %s', (code) => {
@@ -45,36 +40,5 @@ describe('NPWP', () => {
 
   it.each(['12345678901234', '12345678901234567', '01234567890100A'])('refuses %s', (value) => {
     expect(isValidTaxId(normalizeTaxId(value))).toBe(false);
-  });
-});
-
-describe('wouldCreateCycle', () => {
-  const parentOf = new Map<string, string | null>([
-    ['A', null],
-    ['B', 'A'],
-    ['C', 'B'],
-    ['D', null],
-  ]);
-
-  it('refuses a company as its own parent', () => {
-    expect(wouldCreateCycle('A', 'A', parentOf)).toBe(true);
-  });
-
-  it('refuses A → B → A and longer cycles', () => {
-    expect(wouldCreateCycle('A', 'B', parentOf)).toBe(true);
-    expect(wouldCreateCycle('A', 'C', parentOf)).toBe(true);
-  });
-
-  it('accepts a parent outside the subtree', () => {
-    expect(wouldCreateCycle('C', 'D', parentOf)).toBe(false);
-    expect(wouldCreateCycle('D', 'C', parentOf)).toBe(false);
-  });
-
-  it('stops on a cycle that already exists elsewhere', () => {
-    const broken = new Map<string, string | null>([
-      ['X', 'Y'],
-      ['Y', 'X'],
-    ]);
-    expect(wouldCreateCycle('Z', 'X', broken)).toBe(true);
   });
 });
