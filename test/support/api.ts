@@ -31,10 +31,23 @@ export function createApiTestApp(
   });
 }
 
-/** A random documentation-range IP, so each test has its own per-IP rate limit. */
+/**
+ * A random private IP (10.0.0.0/8, 16.7 million addresses), so each test has its own per-IP rate
+ * limit. It never returns an address of {@link exhaustedIp}, so a test cannot be refused because
+ * another test blocked its IP on purpose.
+ */
 export function randomIp(): string {
-  const bytes = randomBytes(2);
-  return `198.18.${bytes[0]}.${bytes[1]}`;
+  const bytes = randomBytes(3);
+  return `10.${bytes[0]}.${bytes[1]}.${bytes[2]}`;
+}
+
+/**
+ * A random IP for tests that exhaust a per-IP limit on purpose (198.18.0.0/15, the benchmarking
+ * range), which {@link randomIp} never returns.
+ */
+export function exhaustedIp(): string {
+  const bytes = randomBytes(3);
+  return `198.${18 + ((bytes[0] ?? 0) % 2)}.${bytes[1]}.${bytes[2]}`;
 }
 
 const hasher = new PasswordHasher();

@@ -13,6 +13,7 @@ import {
   APP_ORIGIN,
   asSession,
   createApiTestApp,
+  exhaustedIp,
   type InjectResponse,
   insertUserWithPassword,
   postLogin,
@@ -316,7 +317,7 @@ describe('password reset rate limits (IAM-02)', () => {
   });
 
   it('queues at most 20 requests per IP per hour', async () => {
-    const ip = randomIp();
+    const ip = exhaustedIp();
     const emails = Array.from({ length: 21 }, () => uniqueEmail('ip'));
     for (const email of emails) {
       expect((await requestReset(app, email, ip)).statusCode).toBe(202);
@@ -328,11 +329,11 @@ describe('password reset rate limits (IAM-02)', () => {
 
   it('keeps only the request data the worker needs', async () => {
     const email = uniqueEmail('payload');
-    await requestReset(app, email, '198.18.0.9');
+    await requestReset(app, email, '192.0.2.9');
     const job = (await queue.getJobs(['waiting'])).find((item) => item.data.email === email);
     expect(job?.data).toEqual({
       email,
-      ip: '198.18.0.9',
+      ip: '192.0.2.9',
       requestId: expect.any(String),
       userAgent: 'lightMyRequest',
     });

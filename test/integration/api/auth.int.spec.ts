@@ -8,6 +8,7 @@ import { hashSessionToken } from '../../../src/iam/sessions/session-token';
 import {
   asSession,
   createApiTestApp,
+  exhaustedIp,
   type InjectResponse,
   insertUserWithPassword,
   postLogin,
@@ -180,7 +181,7 @@ describe('login rate limits', () => {
   });
 
   it('blocks an IP after 20 failures for the rest of the window', async () => {
-    const ip = randomIp();
+    const ip = exhaustedIp();
     for (let attempt = 0; attempt < 20; attempt++) {
       expect(
         (await postLogin(app, uniqueEmail('spray'), 'wrong-password-123', ip)).statusCode,
