@@ -4,6 +4,8 @@ import { CompaniesService } from './companies/companies.service';
 import { CompanySettingsService } from './company-settings/company-settings.service';
 import { DepartmentsService } from './departments/departments.service';
 import { GroupSettingsService } from './group-settings/group-settings.service';
+import { JobLevelsService } from './positions/job-levels.service';
+import { PositionsService } from './positions/positions.service';
 import { EmployeeLookup } from './structure/employee-lookup';
 import { WorkLocationsService } from './work-locations/work-locations.service';
 
@@ -17,6 +19,8 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
     WorkLocationsService,
     EmployeeLookup,
     DepartmentsService,
+    JobLevelsService,
+    PositionsService,
   ],
   exports: [
     GroupSettingsService,
@@ -25,6 +29,8 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
     WorkLocationsService,
     EmployeeLookup,
     DepartmentsService,
+    JobLevelsService,
+    PositionsService,
   ],
 })
 export class OrgCoreModule {}

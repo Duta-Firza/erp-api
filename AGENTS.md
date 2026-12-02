@@ -26,7 +26,8 @@ company role endpoints. Audit viewer (PLT-01): `GET /api/v1/audit-logs` (tenant)
 `GET /api/v1/group/audit-logs`. Company settings (ORG-07): `company_settings` (created with each
 company) and `/api/v1/company-settings`. Work locations (ORG-04): `work_locations` and
 `/api/v1/work-locations`. Departments (ORG-05): `departments` (a tree) and `/api/v1/departments`.
-Setup, environment and conventions are in [README.md](README.md).
+Positions and job levels (ORG-06): `positions`, `job_levels`, `/api/v1/positions` and
+`/api/v1/job-levels`. Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 

@@ -9,6 +9,7 @@ import {
   GroupSettingsController,
 } from './group-settings/group-settings.controller';
 import { OrgCoreModule } from './org-core.module';
+import { JobLevelsController, PositionsController } from './positions/positions.controller';
 import { TenantGuard } from './tenant/tenant.guard';
 import { TenantAccessAudit } from './tenant/tenant-access-audit';
 import { WorkLocationsController } from './work-locations/work-locations.controller';
@@ -27,6 +28,8 @@ import { WorkLocationsController } from './work-locations/work-locations.control
     CompanySettingsController,
     WorkLocationsController,
     DepartmentsController,
+    JobLevelsController,
+    PositionsController,
   ],
   providers: [TenantAccessAudit, TenantGuard],
   exports: [OrgCoreModule, TenantGuard],
