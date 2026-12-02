@@ -2,9 +2,12 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { CompaniesService } from '../../org/companies/companies.service';
 import { PasswordResetIssuer } from '../accounts/password-reset-issuer';
+import { InvitationExpiry } from '../invitations/invitation-expiry';
 import { SessionsService } from '../sessions/sessions.service';
 import {
+  type ExpireInvitationsResult,
   IAM_QUEUE,
   IamJob,
   type PasswordResetRequestData,
@@ -21,11 +24,15 @@ export class IamProcessor extends WorkerHost {
   constructor(
     private readonly sessions: SessionsService,
     private readonly passwordResets: PasswordResetIssuer,
+    private readonly invitations: InvitationExpiry,
+    private readonly companies: CompaniesService,
   ) {
     super();
   }
 
-  async process(job: IamJobRecord): Promise<PurgeSessionsResult | PasswordResetRequestResult> {
+  async process(
+    job: IamJobRecord,
+  ): Promise<PurgeSessionsResult | PasswordResetRequestResult | ExpireInvitationsResult> {
     switch (job.name) {
       case IamJob.PurgeSessions: {
         const deleted = await runWithContext(systemContext(job.name), () =>
@@ -36,9 +43,22 @@ export class IamProcessor extends WorkerHost {
       }
       case IamJob.RequestPasswordReset:
         return this.requestPasswordReset(job);
+      case IamJob.ExpireInvitations:
+        return runWithContext(systemContext(job.name), () => this.expireInvitations());
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue "${IAM_QUEUE}"`);
     }
+  }
+
+  /** One tenant transaction per company (multi-tenancy.md, background jobs). */
+  async expireInvitations(now: Date = new Date()): Promise<ExpireInvitationsResult> {
+    const companies = await this.companies.all({ activeOnly: false });
+    let expired = 0;
+    for (const company of companies) {
+      expired += await this.invitations.expireDue(company.id, now);
+    }
+    this.logger.log(`Expired ${expired} invitations in ${companies.length} companies`);
+    return { companies: companies.length, expired };
   }
 
   private async requestPasswordReset(job: IamJobRecord): Promise<PasswordResetRequestResult> {

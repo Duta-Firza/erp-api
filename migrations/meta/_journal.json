@@ -148,6 +148,20 @@
       "when": 1796228882367,
       "tag": "0020_iam_user_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796229562115,
+      "tag": "0021_iam_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796229562470,
+      "tag": "0022_iam_invitations_rls",
+      "breakpoints": true
     }
   ]
 }

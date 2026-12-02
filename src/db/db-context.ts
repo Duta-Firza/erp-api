@@ -41,7 +41,8 @@ const active = new AsyncLocalStorage<ActiveTransaction>();
  *
  * - `transaction(fn)`: no settings, for group-scoped tables (`users`, `companies`, ...).
  * - `withTenant(companyId, fn)`: `app.company_id` and `app.user_id`. Tenant rows of that company.
- * - `withSelf(fn)`: `app.user_id`. The signed-in user's own rows on tables with a self policy.
+ * - `withSelf(fn)`: `app.user_id`. The signed-in user's own rows on tables with a self policy (or a
+ *   user proven by a token, IAM-03).
  * - `withGroupScope(fn)`: `app.scope = 'group'` and `app.user_id`. Every row of mixed platform
  *   tables (`audit_logs`). Only after a group permission check.
  *
@@ -104,11 +105,18 @@ export class DbContext {
     );
   }
 
-  /** Runs `fn` in the self context of the signed-in user: read-only access to their own rows. */
-  withSelf<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
-    const userId = currentUserId();
+  /**
+   * Runs `fn` in the self context: read-only access to one user's own rows. The user is the
+   * signed-in user, or `options.userId` when a single-use token proves who an anonymous caller is
+   * (IAM-03 activation). Never pass a user ID taken from the request.
+   */
+  withSelf<T>(fn: (tx: Transaction) => Promise<T>, options: { userId?: string } = {}): Promise<T> {
+    const userId = options.userId ?? currentUserId();
     if (userId === null) {
       throw new Error('withSelf() needs a signed-in user');
+    }
+    if (!UUID.test(userId)) {
+      throw new Error('withSelf() needs a user UUID');
     }
     const store = active.getStore();
     if (store !== undefined) {

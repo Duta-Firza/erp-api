@@ -108,9 +108,11 @@ Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.
 DF, DF18 and DFT (DFT's parent is DF; timezones Asia/Jakarta, Asia/Jakarta, Asia/Makassar; the legal
 and display names are placeholders until the owner supplies the real ones);
 `df18.admin@example.test`, Company Admin of DF18 and HR Admin of DF; and, per company, departments,
-job levels, positions and work locations with twelve employments (DF 5, DF18 4, DFT 3) and their
-managers. `rina.wijaya@example.test` is employed by both DF and DF18. Every employee signs in as
-`<first>.<last>@example.test` (for example `andi.pratama@example.test`, manager of DF operations).
+job levels, positions and work locations with fourteen employments (DF 5, DF18 4, DFT 5) and their
+managers. `rina.wijaya@example.test` is employed by both DF and DF18. Employees sign in as
+`<first>.<last>@example.test` (for example `andi.pratama@example.test`, manager of DF operations),
+except `wahyu.saputra@example.test` and `lina.marlina@example.test` of DFT, who have no password yet:
+invite them (IAM-03) and activate through the link in Mailpit.
 
 ```bash
 printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.example --name "Ayu Lestari" --password-stdin
@@ -126,6 +128,9 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
 | `POST /api/v1/auth/password-reset/request` | Public (IAM-02). `{ email }` → always `202` with no body; the worker emails a 30-minute link `<APP_ORIGIN>/reset-password#token=…` to an active account. 3 requests per email and 20 per IP per hour are queued; more still answer `202`. `503` when Redis is down. |
 | `POST /api/v1/auth/password-reset/confirm` | Public (IAM-02). `{ token, newPassword }` → `204`: sets the password, uses the token, revokes every session and clears the cookie. `422 TOKEN_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
+| `POST /api/v1/auth/activation/check` | Public (IAM-03). `{ token }` → `{ email, companyName }` only; `422 TOKEN_INVALID`. |
+| `POST /api/v1/auth/activation` | Public (IAM-03). `{ token, password }` → `200 { user, company: { id, code } }` and the `erp_session` cookie: sets the password, accepts the invitation in its company and signs in. `422 TOKEN_INVALID`, `422 PASSWORD_POLICY_VIOLATED` (`password`). |
+| `/api/v1/invitations` | Tenant (IAM-03, `iam.invitation.manage`): `POST` `{ userIds }` (≤ 100) → `{ sent, notified, skipped: [{ userId, reason }] }` (reasons `not_member`, `user_disabled`, `already_invited`, `rate_limited`); `GET` (`?status=&userId=&limit=&cursor=`, newest first); `POST /{id}/resend` (`409 INVITATION_NOT_PENDING`, `ACCOUNT_ALREADY_ACTIVE`, `USER_DISABLED`, `ALREADY_INVITED`; `429 RATE_LIMITED`); `POST /{id}/revoke` (`409 INVITATION_NOT_PENDING`). |
 | `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
 | `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
 | `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page. |
@@ -137,7 +142,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `/api/v1/work-locations` | Tenant (ORG-04): list (`?query=&includeArchived=&limit=&cursor=`), create, `GET`/`PATCH /{id}`, `POST /{id}/archive`, `POST /{id}/restore` (`org.work_location.read` / `.manage`). `422 WORK_LOCATION_CODE_TAKEN`. |
 | `/api/v1/departments` | Tenant (ORG-05): flat list with `parentId` (`?includeArchived=`), create, `PATCH /{id}` (rename, move), `POST /{id}/archive`, `POST /{id}/restore` (`org.department.read` / `.manage`). `422 DEPARTMENT_CODE_TAKEN`, `DEPARTMENT_PARENT_CYCLE`; `409 DEPARTMENT_IN_USE` with `activeChildren` and `activeEmployees`. |
 | `/api/v1/job-levels`, `/api/v1/positions` | Tenant (ORG-06): job levels sorted by rank (`?includeArchived=`) and positions (`?departmentId=&query=&includeArchived=&limit=&cursor=`): list, create, `PATCH /{id}`, `POST /{id}/archive`, `POST /{id}/restore` (`org.position.read` / `.manage`). `422 JOB_LEVEL_NAME_TAKEN`, `POSITION_CODE_TAKEN`; `409 POSITION_IN_USE`, `JOB_LEVEL_IN_USE`. |
-| `/api/v1/employees` | Tenant (PPL-01): list (`?query=&status=&departmentId=&employmentType=&managerEmployeeId=&limit=&cursor=`; `managerEmployeeId` lists direct reports), create (links an existing account by email: `linkedExistingAccount`), `POST /email-lookup` (`{ email }` → `{ status: new \| existing_account \| already_active, fullName? }` before saving; never other companies), `GET`/`PATCH /{id}`, `POST /{id}/positions`, `POST /{id}/positions/{employeePositionId}/end`, `POST /{id}/end` (`people.employee.read` / `.manage`). |
+| `/api/v1/employees` | Tenant (PPL-01): list (`?query=&status=&departmentId=&employmentType=&managerEmployeeId=&accountStatus=&limit=&cursor=`; `managerEmployeeId` lists direct reports; each employee has `accountStatus` and its latest `invitation`), create (links an existing account by email: `linkedExistingAccount`), `POST /email-lookup` (`{ email }` → `{ status: new \| existing_account \| already_active, fullName? }` before saving; never other companies), `GET`/`PATCH /{id}`, `POST /{id}/positions`, `POST /{id}/positions/{employeePositionId}/end`, `POST /{id}/end` (`people.employee.read` / `.manage`). |
 | `GET /api/v1/me/employment` | Tenant, session only: the signed-in user's own employee record in the active company. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
 | `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
@@ -152,7 +157,7 @@ Business endpoints live under `/api/v1/...`: declare `@Controller({ path: 'emplo
 ### Authentication
 
 Every endpoint requires a session unless it is marked `@Public()` (health, branding, login and the
-password reset). The
+password reset and account activation). The
 global guards run in order: `OriginGuard` (state-changing requests must send `Origin: APP_ORIGIN`, or
 `Sec-Fetch-Site: same-origin` without an `Origin`), then `AuthGuard` (the `erp_session` cookie must
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
@@ -175,6 +180,19 @@ queues `iam.password_reset.request`; the worker looks the email up, issues the t
 timing never depend on whether the account exists. Any password set (reset, change, the CLI) revokes
 the user's unused reset and activation tokens; a reset also activates an account that never had a
 password.
+
+**Invitations (IAM-03).** `invitations` is a tenant table with `tenant_isolation` and the read-only
+`self_read` policy. HR invites members of the company (employees or company-role holders): an account
+without a password gets a 7-day `activation` token and the `invitation_activate` email
+(`<APP_ORIGIN>/activate#token=…`, status `sent`); an account with a password gets the
+`invitation_added` email (status `notified`). Emails are queued as the last step of the request's
+tenant transaction, in the recipient's locale, with the company's display name. At most 5 invitation
+emails per person per day (Redis). Activation is public, by token, and needs no bypass: the token
+gives the user, the self context (`withSelf({ userId })`) finds the invitation of that token and so
+its company, and the invitation is accepted and the session created in that company's tenant
+context. `accountStatus` on employees is derived in this order: `active` (a password is set),
+`invited` (the latest invitation here is pending), `expired`, `not_invited`. The worker marks expired
+invitations daily (`iam.invitations.expire`, 01:00 Jakarta time, one tenant transaction per company).
 
 ### Permissions
 
@@ -274,7 +292,7 @@ by `DbContext` (`src/db/db-context.ts`) with transaction-local settings:
 |---|---|---|
 | `transaction(fn)` | none | Group-scoped tables only. Tenant and mixed tables return nothing. |
 | `withTenant(companyId, fn)` | `app.company_id`, `app.user_id` | Rows of that company. |
-| `withSelf(fn)` | `app.user_id` | The signed-in user's own rows, read-only, on tables with a self policy. |
+| `withSelf(fn)` | `app.user_id` | The signed-in user's own rows, read-only, on tables with a self policy. `withSelf(fn, { userId })` only for a user proven by an activation token (IAM-03). |
 | `withGroupScope(fn)` | `app.scope = 'group'`, `app.user_id` | Every row of mixed platform tables (`audit_logs`). Only after a group permission check. |
 
 Inside a transaction, `transaction()` and the helper for the same context join it; any other helper

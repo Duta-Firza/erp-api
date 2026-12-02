@@ -74,6 +74,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Create and update employees, change their positions and end employments',
   },
+  'iam.invitation.manage': {
+    scope: 'company',
+    description: 'Send, resend, revoke and list account invitations',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -110,6 +114,7 @@ export const SYSTEM_ROLES = {
       'org.position.manage',
       'people.employee.read',
       'people.employee.manage',
+      'iam.invitation.manage',
     ],
   },
   hr_admin: {
@@ -125,6 +130,7 @@ export const SYSTEM_ROLES = {
       'org.position.manage',
       'people.employee.read',
       'people.employee.manage',
+      'iam.invitation.manage',
     ],
   },
   /**

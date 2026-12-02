@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { bytea, citext, type Locale, timestamptz } from './columns';
@@ -248,3 +249,63 @@ export const userTokens = pgTable(
 );
 
 export type UserTokenRow = typeof userTokens.$inferSelect;
+
+export const INVITATION_STATUSES = ['sent', 'accepted', 'notified', 'expired', 'revoked'] as const;
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+
+/**
+ * Invitations (IAM-03): one per send to a user of the company. `sent` carries an activation token
+ * (7 days); `notified` (the account already has a password) has none. A tenant table: forced RLS
+ * with the tenant policy and the read-only self policy (ADR 0009), so an activation can find the
+ * company of its token in the self context of the token's user. At most one `sent` invitation per
+ * user and company.
+ */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    /** The address the invitation was sent to. */
+    email: citext().notNull(),
+    status: text().$type<InvitationStatus>().notNull(),
+    /** Null for `notified`. */
+    activationTokenId: uuid().references(() => userTokens.id),
+    /** When the activation link stops working. Null for `notified`. */
+    expiresAt: timestamptz(),
+    /** Null when sent by the CLI or a job. */
+    invitedBy: uuid().references(() => users.id),
+    sentAt: timestamptz().notNull().defaultNow(),
+    acceptedAt: timestamptz(),
+    revokedAt: timestamptz(),
+  },
+  (t) => [
+    unique('invitations_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('invitations_company_user_sent_key')
+      .on(t.companyId, t.userId)
+      .where(sql`${t.status} = 'sent'`),
+    index('invitations_company_user_sent_at_idx').on(t.companyId, t.userId, t.sentAt.desc()),
+    index('invitations_company_sent_at_idx').on(t.companyId, t.sentAt.desc(), t.id.desc()),
+    index('invitations_user_id_idx').on(t.userId),
+    index('invitations_activation_token_id_idx').on(t.activationTokenId),
+    check(
+      'invitations_status',
+      sql`${t.status} in ('sent', 'accepted', 'notified', 'expired', 'revoked')`,
+    ),
+    check(
+      'invitations_token_consistency',
+      sql`(${t.status} = 'notified') = (${t.activationTokenId} is null) and (${t.activationTokenId} is null) = (${t.expiresAt} is null)`,
+    ),
+    check(
+      'invitations_accepted_at',
+      sql`(${t.status} = 'accepted') = (${t.acceptedAt} is not null)`,
+    ),
+    check('invitations_revoked_at', sql`(${t.status} = 'revoked') = (${t.revokedAt} is not null)`),
+  ],
+);
+
+export type InvitationRow = typeof invitations.$inferSelect;

@@ -4,7 +4,7 @@ import { problemSchema } from '../../src/common/problem/problem.schema';
 import { createTestApp } from '../support/create-test-app';
 import { TEST_ENV } from '../support/test-env';
 
-/** Endpoints that work without a session: health, branding, login (IAM-01), password reset (IAM-02). */
+/** Endpoints without a session: health, branding, login, password reset (IAM-02), activation (IAM-03). */
 const PUBLIC_OPERATIONS = new Set([
   'getHealth',
   'getHealthReady',
@@ -12,6 +12,8 @@ const PUBLIC_OPERATIONS = new Set([
   'login',
   'requestPasswordReset',
   'confirmPasswordReset',
+  'checkActivation',
+  'activateAccount',
 ]);
 
 interface Operation {

@@ -10,6 +10,8 @@ import { createTestApp } from '../support/create-test-app';
 const SESSION_ONLY = ['changeMyPassword', 'getMe', 'getMyEmployment', 'logout'];
 /** Routes that need no session (IAM-01). */
 const PUBLIC = [
+  'activateAccount',
+  'checkActivation',
   'confirmPasswordReset',
   'getBranding',
   'getHealth',

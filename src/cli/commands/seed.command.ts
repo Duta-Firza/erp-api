@@ -128,5 +128,8 @@ export async function runSeed(
     // PPL-01: company structure and about twelve employees, one of them in both DF and DF18.
     await seedPeople(app, byCode, SEED_PASSWORD, io);
   });
-  io.out(`Seeded users sign in with the password "${SEED_PASSWORD}".`);
+  io.out(
+    `Seeded users sign in with the password "${SEED_PASSWORD}", except wahyu.saputra and ` +
+      'lina.marlina of DFT, who have no password yet (invite them).',
+  );
 }

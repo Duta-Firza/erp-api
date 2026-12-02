@@ -5,6 +5,7 @@ import { MembershipService } from './access/membership.service';
 import { PermissionCatalogSync } from './access/permission-catalog-sync';
 import { PasswordsService } from './accounts/passwords.service';
 import { UserTokensService } from './accounts/user-tokens.service';
+import { InvitationExpiry } from './invitations/invitation-expiry';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
 import { CompanyRoleAssignmentsService } from './roles/company-role-assignments.service';
@@ -32,6 +33,7 @@ import { UsersService } from './users/users.service';
     MembershipService,
     UserTokensService,
     PasswordsService,
+    InvitationExpiry,
   ],
   exports: [
     PasswordHasher,
@@ -47,6 +49,7 @@ import { UsersService } from './users/users.service';
     MembershipService,
     UserTokensService,
     PasswordsService,
+    InvitationExpiry,
   ],
 })
 export class IamCoreModule {}

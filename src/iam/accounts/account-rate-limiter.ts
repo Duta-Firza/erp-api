@@ -3,6 +3,12 @@ import type { Redis } from 'ioredis';
 import { REDIS } from '../../redis/redis.module';
 import { RateLimiterUnavailableError } from '../auth/login-rate-limiter';
 
+export interface RateCount {
+  readonly over: boolean;
+  /** Seconds until the counter's window ends. */
+  readonly retryAfterSeconds: number;
+}
+
 export interface RateCounter {
   /** Redis key, under `erp:`. */
   readonly key: string;
@@ -21,27 +27,35 @@ export class AccountRateLimiter {
 
   constructor(@Inject(REDIS) private readonly redis: Redis) {}
 
-  /** Counts one event on every counter and returns, per counter, whether it is now over its limit. */
-  async hit(counters: readonly RateCounter[]): Promise<boolean[]> {
-    const counts = await this.run(async () => {
+  /**
+   * Counts one event on every counter and returns, per counter, whether it is now over its limit and
+   * when its window ends.
+   */
+  async hit(counters: readonly RateCounter[]): Promise<RateCount[]> {
+    const replies = await this.run(async () => {
       let multi = this.redis.multi();
       for (const counter of counters) {
-        multi = multi.incr(counter.key).expire(counter.key, counter.windowSeconds, 'NX');
+        multi = multi
+          .incr(counter.key)
+          .expire(counter.key, counter.windowSeconds, 'NX')
+          .ttl(counter.key);
       }
       const results = await multi.exec();
       if (results === null) {
         throw new Error('Redis transaction was aborted');
       }
-      return results
-        .filter((_result, index) => index % 2 === 0)
-        .map(([error, value]) => {
-          if (error) {
-            throw error;
-          }
-          return Number(value);
-        });
+      return results.map(([error, value]) => {
+        if (error) {
+          throw error;
+        }
+        return Number(value);
+      });
     });
-    return counters.map((counter, index) => (counts[index] ?? 0) > counter.limit);
+    return counters.map((counter, index) => {
+      const count = replies[index * 3] ?? 0;
+      const ttl = replies[index * 3 + 2] ?? counter.windowSeconds;
+      return { over: count > counter.limit, retryAfterSeconds: ttl > 0 ? ttl : 1 };
+    });
   }
 
   /** Takes back one counted event, for an attempt that was refused or did not happen. */

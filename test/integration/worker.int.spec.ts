@@ -3,7 +3,12 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { type Queue, QueueEvents } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { IAM_QUEUE, IamJob, PURGE_SESSIONS_SCHEDULE } from '../../src/iam/jobs/iam.queue';
+import {
+  EXPIRE_INVITATIONS_SCHEDULE,
+  IAM_QUEUE,
+  IamJob,
+  PURGE_SESSIONS_SCHEDULE,
+} from '../../src/iam/jobs/iam.queue';
 import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
 import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
 import {
@@ -54,6 +59,15 @@ describe('worker', () => {
       name: IamJob.PurgeSessions,
       pattern: PURGE_SESSIONS_SCHEDULE.pattern,
       tz: PURGE_SESSIONS_SCHEDULE.tz,
+    });
+  });
+
+  it('schedules the daily invitation expiry', async () => {
+    const iamQueue = worker.get<Queue>(getQueueToken(IAM_QUEUE));
+    expect(await iamQueue.getJobScheduler(IamJob.ExpireInvitations)).toMatchObject({
+      name: IamJob.ExpireInvitations,
+      pattern: EXPIRE_INVITATIONS_SCHEDULE.pattern,
+      tz: EXPIRE_INVITATIONS_SCHEDULE.tz,
     });
   });
 

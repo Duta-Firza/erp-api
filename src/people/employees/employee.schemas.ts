@@ -9,6 +9,8 @@ import {
   USER_STATUSES,
   WORK_ARRANGEMENTS,
 } from '../../db/schema';
+import { invitationStatusSchema } from '../../iam/invitations/invitation.schemas';
+import { ACCOUNT_STATUSES } from '../../iam/invitations/invitation-rules';
 import { departmentRefSchema } from '../../org/departments/department.schemas';
 import { positionRefSchema } from '../../org/positions/position.schemas';
 import { employeeRefSchema } from '../../org/structure/employee-lookup';
@@ -62,6 +64,25 @@ export const employeePersonSchema = z
   })
   .meta({ id: 'EmployeePerson', description: 'Person data, shared by every company.' });
 
+export const accountStatusSchema = z.enum(ACCOUNT_STATUSES).meta({
+  id: 'AccountStatus',
+  description:
+    'IAM-03, in this order: active (the person has a password), invited (the latest invitation ' +
+    'here is pending), expired (it expired), not_invited (anything else, also after a revoke).',
+});
+
+export const employeeInvitationSchema = z
+  .object({
+    id: z.uuid(),
+    status: invitationStatusSchema,
+    sentAt: instantSchema,
+    expiresAt: instantSchema.nullable(),
+  })
+  .meta({
+    id: 'EmployeeInvitation',
+    description: 'The latest invitation of the person in this company (resend or revoke it by ID).',
+  });
+
 export const employeePositionSchema = z
   .object({
     id: z.uuid(),
@@ -88,6 +109,8 @@ export const employeeSummarySchema = z
     primaryPosition: positionRefSchema.nullable(),
     joinDate: localDateSchema,
     endDate: localDateSchema.nullable(),
+    accountStatus: accountStatusSchema,
+    invitation: employeeInvitationSchema.nullable(),
   })
   .meta({ id: 'EmployeeSummary', description: 'An employee in a list.' });
 
@@ -120,6 +143,8 @@ const employeeFields = {
   positions: z.array(employeePositionSchema).meta({
     description: 'Active positions first (primary first), then ended ones, newest first.',
   }),
+  accountStatus: accountStatusSchema,
+  invitation: employeeInvitationSchema.nullable(),
   createdAt: instantSchema,
   createdBy: z.uuid().nullable(),
   updatedAt: instantSchema,
@@ -258,6 +283,7 @@ export const listEmployeesQuerySchema = z
     managerEmployeeId: z.uuid().optional().meta({
       description: 'Only the direct reports of this employee.',
     }),
+    accountStatus: accountStatusSchema.optional(),
     ...paginationQueryShape,
   })
   .meta({ id: 'ListEmployeesQuery' });
