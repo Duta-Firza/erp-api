@@ -1,0 +1,76 @@
+{
+  "name": "erp-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend API for the Duta Firza Group ERP",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env --require @swc-node/register src/main.ts",
+    "dev:worker": "node --watch --env-file-if-exists=.env --require @swc-node/register src/worker.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "start": "node --enable-source-maps --env-file-if-exists=.env dist/main.js",
+    "start:worker": "node --enable-source-maps --env-file-if-exists=.env dist/worker.js",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit --project http",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest --project unit --project http",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env --require @swc-node/register src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.12",
+    "@nestjs/bullmq": "^12.0.2",
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/platform-fastify": "^11.2.12",
+    "@nestjs/swagger": "^11.4.8",
+    "bullmq": "^6.7.10",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.1.0",
+    "nestjs-pino": "^5.3.2",
+    "nestjs-zod": "^5.6.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@nestjs/testing": "^11.2.12",
+    "@swc-node/register": "^1.12.1",
+    "@swc/core": "^1.16.22",
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/redis": "^12.2.2",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "pino-pretty": "^13.2.0",
+    "typescript": "~6.0.3",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@swc/core",
+      "esbuild"
+    ],
+    "ignoredBuiltDependencies": [
+      "@scarf/scarf",
+      "cpu-features",
+      "msgpackr-extract",
+      "protobufjs",
+      "ssh2"
+    ]
+  }
+}
