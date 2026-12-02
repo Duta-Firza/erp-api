@@ -67,6 +67,9 @@ export interface EmploymentEnd {
   readonly reassignReportsTo?: string | undefined;
 }
 
+/** What adding an email would do (PPL-01 follow-up): see {@link EmployeesService.lookupEmail}. */
+export type EmailLookupStatus = 'new' | 'existing_account' | 'already_active';
+
 /** An employee as the API returns it. */
 export interface EmployeeView extends EmployeeDetailView {
   /** Whether the caller may change the person's name and phone here. */
@@ -113,6 +116,29 @@ export class EmployeesService {
       throw notFoundProblem('You have no employee record in this company.');
     }
     return { ...detail, personDataEditable: false };
+  }
+
+  /**
+   * The email lookup of the employee form, before saving (PPL-01 follow-up): `new` (no account),
+   * `existing_account` (an account will be linked) or `already_active` (an active employment exists
+   * in this company). The name is returned only for an existing account. Nothing else about the
+   * person, and never their other companies.
+   */
+  async lookupEmail(
+    companyId: string,
+    email: string,
+  ): Promise<{ status: EmailLookupStatus; fullName?: string }> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const user = await this.users.findByEmail(email);
+      if (user === undefined) {
+        return { status: 'new' };
+      }
+      const active = await this.activeIdOfUser(tx, companyId, user.id);
+      return {
+        status: active === undefined ? 'existing_account' : 'already_active',
+        fullName: user.fullName,
+      };
+    });
   }
 
   /**

@@ -672,6 +672,78 @@ describe('GET /api/v1/employees', () => {
   });
 });
 
+describe('GET /api/v1/employees?managerEmployeeId=', () => {
+  it('lists only the direct reports of one employee', async () => {
+    const fixture = await setUpCompany(app, testDb);
+    const manager = await hire(fixture, { fullName: 'Manager Satu' });
+    const report = await hire(fixture, { fullName: 'Report Satu', managerEmployeeId: manager.id });
+    const second = await hire(fixture, { fullName: 'Report Dua', managerEmployeeId: manager.id });
+    // A report of a report is not a direct report.
+    await hire(fixture, { fullName: 'Report Tiga', managerEmployeeId: report.id });
+    await hire(fixture, { fullName: 'Tanpa Manajer' });
+
+    const response = await fixture.call(
+      fixture.hr,
+      'GET',
+      `${URL}?managerEmployeeId=${manager.id}`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(
+      response
+        .json<{ data: { id: string }[] }>()
+        .data.map((row) => row.id)
+        .sort(),
+    ).toEqual([report.id, second.id].sort());
+    const none = await fixture.call(fixture.hr, 'GET', `${URL}?managerEmployeeId=${ZERO}`);
+    expect(none.json()).toEqual({ data: [], nextCursor: null });
+    const invalid = await fixture.call(fixture.hr, 'GET', `${URL}?managerEmployeeId=nope`);
+    expect(invalid.statusCode).toBe(422);
+  });
+});
+
+describe('POST /api/v1/employees/email-lookup', () => {
+  const lookup = (fixture: CompanyFixture, who: Member, email: string) =>
+    fixture.call(who, 'POST', `${URL}/email-lookup`, { email });
+
+  it('tells new, existing and already active emails apart, with the name only', async () => {
+    const fixture = await setUpCompany(app, testDb);
+    const fresh = await lookup(fixture, fixture.hr, uniqueEmail('fresh'));
+    expect(fresh.statusCode).toBe(200);
+    expect(fresh.json()).toEqual({ status: 'new' });
+
+    // Employed by another company: an account that would be linked; nothing about that company.
+    const elsewhere = await hire(b, { fullName: 'Rina Elsewhere' });
+    const existing = await lookup(fixture, fixture.hr, elsewhere.person.email.toUpperCase());
+    expect(existing.json()).toEqual({ status: 'existing_account', fullName: 'Rina Elsewhere' });
+
+    const here = await hire(fixture, { fullName: 'Dewi Here' });
+    expect((await lookup(fixture, fixture.admin, here.person.email)).json()).toEqual({
+      status: 'already_active',
+      fullName: 'Dewi Here',
+    });
+
+    // An ended employment can be hired again: the account is linked.
+    await fixture.call(fixture.hr, 'POST', `${URL}/${here.id}/end`, {
+      endDate: today(),
+      endReason: 'resigned',
+    });
+    expect((await lookup(fixture, fixture.hr, here.person.email)).json()).toEqual({
+      status: 'existing_account',
+      fullName: 'Dewi Here',
+    });
+  });
+
+  it('needs people.employee.manage in the company and a valid email', async () => {
+    const employee = await hire(a);
+    const member = await signInAs(employee);
+    expect(problem(await lookup(a, member, uniqueEmail())).code).toBe('FORBIDDEN');
+    expect(problem(await lookup(a, a.outsider, uniqueEmail())).code).toBe('TENANT_FORBIDDEN');
+    const invalid = await lookup(a, a.hr, 'not-an-email');
+    expect(invalid.statusCode).toBe(422);
+    expect(problem(invalid).code).toBe('VALIDATION_FAILED');
+  });
+});
+
 describe('permissions and isolation over HTTP', () => {
   it('lets Company Admins and HR Admins manage employees, nobody else', async () => {
     const employee = await hire(a);
