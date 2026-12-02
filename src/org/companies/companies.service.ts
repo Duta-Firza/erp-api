@@ -1,0 +1,463 @@
+import { Injectable } from '@nestjs/common';
+import { and, asc, eq, gt, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { currentUserId } from '../../common/context/request-context';
+import { decodeCursor, toPage } from '../../common/pagination/cursor';
+import { ProblemException } from '../../common/problem/problem.exception';
+import { DbContext, type Transaction } from '../../db/db-context';
+import { escapeLike, uniqueViolationConstraint } from '../../db/errors';
+import { type CompanyRow, type CompanyStatus, companies, type Timezone } from '../../db/schema';
+import { AuditService } from '../../platform/audit/audit.service';
+import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { GroupSettingsService } from '../group-settings/group-settings.service';
+import { companyCodeProblem, wouldCreateCycle } from './company-rules';
+
+/** Arbitrary constant key of the advisory lock that serializes parent changes (cycle checks). */
+const HIERARCHY_LOCK_KEY = 4_731_209_876;
+
+export interface CompanyRef {
+  readonly id: string;
+  readonly code: string;
+  readonly displayName: string;
+  readonly status: CompanyStatus;
+}
+
+export interface CompanyInput {
+  readonly code: string;
+  readonly legalName: string;
+  readonly displayName: string;
+  readonly parentCompanyId?: string | null | undefined;
+  readonly brandColor?: string | null | undefined;
+  readonly defaultTimezone?: Timezone | undefined;
+  readonly address?: string | null | undefined;
+  readonly taxId?: string | null | undefined;
+}
+
+export interface CompanyPatch extends Partial<Omit<CompanyInput, 'code'>> {
+  /** Never allowed: any value answers COMPANY_CODE_IMMUTABLE. */
+  readonly code?: unknown;
+}
+
+export interface CompanyWithRelations {
+  readonly company: CompanyRow;
+  readonly parent: CompanyRef | null;
+  readonly children: CompanyRef[];
+}
+
+const parentCompanies = alias(companies, 'parent_company');
+
+/**
+ * Companies (ORG-02). The table is group-scoped, so no database context is needed. Changes are
+ * group-level audit entries (`company_id` null, ADR 0009) with the company as the entity.
+ */
+@Injectable()
+export class CompaniesService {
+  constructor(
+    private readonly db: DbContext,
+    private readonly audit: AuditService,
+    private readonly groupSettings: GroupSettingsService,
+  ) {}
+
+  async find(id: string): Promise<CompanyRow | undefined> {
+    const [row] = await this.db.executor.select().from(companies).where(eq(companies.id, id));
+    return row;
+  }
+
+  /** The company, or `404 NOT_FOUND`. */
+  async require(id: string): Promise<CompanyRow> {
+    const row = await this.find(id);
+    if (row === undefined) {
+      throw notFound();
+    }
+    return row;
+  }
+
+  async findMany(ids: readonly string[]): Promise<CompanyRow[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.db.executor
+      .select()
+      .from(companies)
+      .where(inArray(companies.id, [...ids]))
+      .orderBy(asc(companies.code));
+  }
+
+  /** Every company, or only active ones, ordered by code (for `/me`). */
+  async all(options: { activeOnly: boolean }): Promise<CompanyRow[]> {
+    return this.db.executor
+      .select()
+      .from(companies)
+      .where(options.activeOnly ? eq(companies.status, 'active') : undefined)
+      .orderBy(asc(companies.code));
+  }
+
+  async list(query: {
+    query?: string | undefined;
+    status?: CompanyStatus | undefined;
+    limit: number;
+    cursor?: string | undefined;
+  }): Promise<{
+    data: { company: CompanyRow; parent: CompanyRef | null }[];
+    nextCursor: string | null;
+  }> {
+    const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 1)[0];
+    const pattern =
+      query.query === undefined || query.query === '' ? undefined : `%${escapeLike(query.query)}%`;
+    const rows = await this.db.executor
+      .select({
+        company: companies,
+        parentId: parentCompanies.id,
+        parentCode: parentCompanies.code,
+        parentDisplayName: parentCompanies.displayName,
+        parentStatus: parentCompanies.status,
+      })
+      .from(companies)
+      .leftJoin(parentCompanies, eq(parentCompanies.id, companies.parentCompanyId))
+      .where(
+        and(
+          query.status === undefined ? undefined : eq(companies.status, query.status),
+          pattern === undefined
+            ? undefined
+            : or(
+                ilike(companies.code, pattern),
+                ilike(companies.legalName, pattern),
+                ilike(companies.displayName, pattern),
+              ),
+          after === undefined ? undefined : gt(companies.code, after),
+        ),
+      )
+      .orderBy(asc(companies.code))
+      .limit(query.limit + 1);
+    const page = toPage(rows, query.limit, (row) => [row.company.code]);
+    return {
+      data: page.data.map((row) => ({
+        company: row.company,
+        parent:
+          row.parentId === null || row.parentCode === null || row.parentDisplayName === null
+            ? null
+            : {
+                id: row.parentId,
+                code: row.parentCode,
+                displayName: row.parentDisplayName,
+                status: row.parentStatus ?? 'active',
+              },
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /** The company with its parent and child summaries, or `404`. */
+  async detail(id: string): Promise<CompanyWithRelations> {
+    const company = await this.require(id);
+    const parent =
+      company.parentCompanyId === null
+        ? null
+        : ((await this.find(company.parentCompanyId)) ?? null);
+    const children = await this.db.executor
+      .select({
+        id: companies.id,
+        code: companies.code,
+        displayName: companies.displayName,
+        status: companies.status,
+      })
+      .from(companies)
+      .where(eq(companies.parentCompanyId, id))
+      .orderBy(asc(companies.code));
+    return { company, parent: parent === null ? null : toRef(parent), children };
+  }
+
+  /** Creates an active company (ORG-02). The timezone defaults to the group's. */
+  async create(input: CompanyInput): Promise<CompanyRow> {
+    const code = input.code.trim();
+    const codeProblem = companyCodeProblem(code);
+    if (codeProblem !== null) {
+      throw fieldProblem(
+        codeProblem,
+        'code',
+        codeProblem === 'COMPANY_CODE_RESERVED'
+          ? 'This code is reserved.'
+          : 'Use 2 to 10 upper-case letters or digits, starting with a letter.',
+      );
+    }
+    return this.db.transaction(async (tx) => {
+      const [taken] = await tx
+        .select({ id: companies.id })
+        .from(companies)
+        .where(eq(companies.code, code));
+      if (taken !== undefined) {
+        throw codeTaken();
+      }
+      if (input.parentCompanyId != null) {
+        await this.requireParent(tx, input.parentCompanyId);
+      }
+      if (input.taxId != null) {
+        await this.requireFreeTaxId(tx, input.taxId);
+      }
+      const defaultTimezone =
+        input.defaultTimezone ?? (await this.groupSettings.get()).defaultTimezone;
+      const actor = currentUserId();
+      const row = await insertOrMapConflict(() =>
+        tx
+          .insert(companies)
+          .values({
+            code,
+            legalName: input.legalName,
+            displayName: input.displayName,
+            parentCompanyId: input.parentCompanyId ?? null,
+            brandColor: input.brandColor ?? null,
+            defaultTimezone,
+            address: input.address ?? null,
+            taxId: input.taxId ?? null,
+            createdBy: actor,
+            updatedBy: actor,
+          })
+          .returning(),
+      );
+      await this.audit.record({
+        entityType: 'company',
+        entityId: row.id,
+        action: 'create',
+        companyId: null,
+        changes: createdValues(auditedFields(row)),
+      });
+      return row;
+    });
+  }
+
+  /** Updates any field except the code, which is immutable. Audited with a field diff. */
+  async update(id: string, patch: CompanyPatch): Promise<CompanyRow> {
+    if (patch.code !== undefined) {
+      throw fieldProblem(
+        'COMPANY_CODE_IMMUTABLE',
+        'code',
+        'The company code cannot be changed after creation.',
+      );
+    }
+    const { code: _code, ...fields } = patch;
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
+      if (before === undefined) {
+        throw notFound();
+      }
+      if (fields.parentCompanyId != null && fields.parentCompanyId !== before.parentCompanyId) {
+        await tx.execute(sql`select pg_advisory_xact_lock(${HIERARCHY_LOCK_KEY})`);
+        await this.requireParent(tx, fields.parentCompanyId);
+        const all = await tx
+          .select({ id: companies.id, parentCompanyId: companies.parentCompanyId })
+          .from(companies);
+        const parentOf = new Map(all.map((row) => [row.id, row.parentCompanyId]));
+        if (wouldCreateCycle(id, fields.parentCompanyId, parentOf)) {
+          throw fieldProblem(
+            'COMPANY_PARENT_CYCLE',
+            'parentCompanyId',
+            'A company cannot be its own parent or the parent of one of its parents.',
+          );
+        }
+      }
+      if (fields.taxId != null && fields.taxId !== before.taxId) {
+        await this.requireFreeTaxId(tx, fields.taxId, id);
+      }
+      const changes = diffChanges(auditedFields(before), defined(fields));
+      if (!hasChanges(changes)) {
+        return before;
+      }
+      const after = await insertOrMapConflict(() =>
+        tx
+          .update(companies)
+          .set({ ...defined(fields), updatedAt: new Date(), updatedBy: currentUserId() })
+          .where(eq(companies.id, id))
+          .returning(),
+      );
+      await this.audit.record({
+        entityType: 'company',
+        entityId: id,
+        action: 'update',
+        companyId: null,
+        changes,
+      });
+      return after;
+    });
+  }
+
+  /** Archives after the code is confirmed. Data is kept; members lose access (ORG-03). */
+  async archive(id: string, confirmCode: string): Promise<CompanyRow> {
+    return this.db.transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      if (confirmCode.trim().toUpperCase() !== before.code) {
+        throw fieldProblem(
+          'COMPANY_CONFIRM_CODE_MISMATCH',
+          'confirmCode',
+          'Type the company code to confirm.',
+        );
+      }
+      if (before.status === 'archived') {
+        throw new ProblemException({
+          status: 409,
+          code: 'COMPANY_ALREADY_ARCHIVED',
+          detail: 'The company is already archived.',
+        });
+      }
+      const now = new Date();
+      const actor = currentUserId();
+      const after = await this.setStatus(tx, id, {
+        status: 'archived',
+        archivedAt: now,
+        archivedBy: actor,
+        updatedAt: now,
+        updatedBy: actor,
+      });
+      await this.audit.record({
+        entityType: 'company',
+        entityId: id,
+        action: 'archive',
+        companyId: null,
+        changes: diffChanges(before, { status: after.status, archivedAt: after.archivedAt }),
+      });
+      return after;
+    });
+  }
+
+  /** Restores an archived company. */
+  async unarchive(id: string): Promise<CompanyRow> {
+    return this.db.transaction(async (tx) => {
+      const before = await this.lock(tx, id);
+      if (before.status !== 'archived') {
+        throw new ProblemException({
+          status: 409,
+          code: 'COMPANY_NOT_ARCHIVED',
+          detail: 'The company is not archived.',
+        });
+      }
+      const after = await this.setStatus(tx, id, {
+        status: 'active',
+        archivedAt: null,
+        archivedBy: null,
+        updatedAt: new Date(),
+        updatedBy: currentUserId(),
+      });
+      await this.audit.record({
+        entityType: 'company',
+        entityId: id,
+        action: 'unarchive',
+        companyId: null,
+        changes: diffChanges(before, { status: after.status, archivedAt: after.archivedAt }),
+      });
+      return after;
+    });
+  }
+
+  private async lock(tx: Transaction, id: string): Promise<CompanyRow> {
+    const [row] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
+    if (row === undefined) {
+      throw notFound();
+    }
+    return row;
+  }
+
+  private async setStatus(
+    tx: Transaction,
+    id: string,
+    values: Partial<typeof companies.$inferInsert>,
+  ): Promise<CompanyRow> {
+    const [row] = await tx.update(companies).set(values).where(eq(companies.id, id)).returning();
+    if (row === undefined) {
+      throw notFound();
+    }
+    return row;
+  }
+
+  private async requireParent(tx: Transaction, parentId: string): Promise<void> {
+    const [parent] = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(eq(companies.id, parentId));
+    if (parent === undefined) {
+      throw fieldProblem('COMPANY_PARENT_NOT_FOUND', 'parentCompanyId', 'No such company.');
+    }
+  }
+
+  private async requireFreeTaxId(tx: Transaction, taxId: string, exceptId?: string): Promise<void> {
+    const [other] = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(
+        and(
+          eq(companies.taxId, taxId),
+          exceptId === undefined ? undefined : ne(companies.id, exceptId),
+        ),
+      );
+    if (other !== undefined) {
+      throw taxIdTaken();
+    }
+  }
+}
+
+export function toRef(row: CompanyRow): CompanyRef {
+  return { id: row.id, code: row.code, displayName: row.displayName, status: row.status };
+}
+
+/** The business fields of a company, as audited (no bookkeeping columns). */
+function auditedFields(row: CompanyRow) {
+  return {
+    code: row.code,
+    legalName: row.legalName,
+    displayName: row.displayName,
+    parentCompanyId: row.parentCompanyId,
+    brandColor: row.brandColor,
+    defaultTimezone: row.defaultTimezone,
+    address: row.address,
+    taxId: row.taxId,
+    status: row.status,
+  };
+}
+
+function defined<T extends object>(values: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
+async function insertOrMapConflict(write: () => Promise<CompanyRow[]>): Promise<CompanyRow> {
+  try {
+    const [row] = await write();
+    if (row === undefined) {
+      throw notFound();
+    }
+    return row;
+  } catch (error) {
+    const constraint = uniqueViolationConstraint(error);
+    if (constraint === 'companies_code_unique') {
+      throw codeTaken();
+    }
+    if (constraint === 'companies_tax_id_key') {
+      throw taxIdTaken();
+    }
+    throw error;
+  }
+}
+
+function fieldProblem(code: string, path: string, message: string): ProblemException {
+  return new ProblemException({
+    status: 422,
+    code,
+    detail: message,
+    errors: [{ path, code, message }],
+  });
+}
+
+function codeTaken(): ProblemException {
+  return fieldProblem('COMPANY_CODE_TAKEN', 'code', 'Another company already uses this code.');
+}
+
+function taxIdTaken(): ProblemException {
+  return fieldProblem('COMPANY_TAX_ID_TAKEN', 'taxId', 'Another company already uses this NPWP.');
+}
+
+function notFound(): ProblemException {
+  return new ProblemException({
+    status: 404,
+    code: 'NOT_FOUND',
+    detail: 'The company does not exist.',
+  });
+}

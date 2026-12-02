@@ -9,6 +9,7 @@ import { OriginGuard } from './auth/origin.guard';
 import { IamCoreModule } from './iam-core.module';
 import { MeController } from './me/me.controller';
 import { GroupRoleAssignmentsController } from './roles/group-role-assignments.controller';
+import { UsersController } from './users/users.controller';
 
 /**
  * Identity and access (IAM) for the API: login and logout, `/me`, group role assignments, the
@@ -17,7 +18,7 @@ import { GroupRoleAssignmentsController } from './roles/group-role-assignments.c
  */
 @Module({
   imports: [IamCoreModule],
-  controllers: [AuthController, MeController, GroupRoleAssignmentsController],
+  controllers: [AuthController, MeController, GroupRoleAssignmentsController, UsersController],
   providers: [
     LoginRateLimiter,
     AuthService,

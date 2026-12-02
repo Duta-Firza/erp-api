@@ -8,11 +8,18 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CliModule } from '../../src/cli/cli.module';
 import { CliError, type CliIo } from '../../src/cli/cli-io';
 import { runBootstrap } from '../../src/cli/commands/bootstrap.command';
-import { runSeed, SEED_PASSWORD, SEED_SUPER_ADMIN } from '../../src/cli/commands/seed.command';
+import {
+  runSeed,
+  SEED_COMPANY_ADMIN,
+  SEED_PASSWORD,
+  SEED_SUPER_ADMIN,
+} from '../../src/cli/commands/seed.command';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
   auditLogs,
+  companies,
+  companyRoleAssignments,
   groupRoleAssignments,
   groupSettings,
   roles,
@@ -272,11 +279,36 @@ describe('pnpm cli db:seed', () => {
     expect(await userByEmail(SEED_SUPER_ADMIN.email)).toBeUndefined();
   });
 
-  it('seeds the super admin with the seed password, idempotently', async () => {
+  it('seeds the super admin, the companies and the DF18 admin, idempotently', async () => {
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });
     const admin = await userByEmail(SEED_SUPER_ADMIN.email);
     expect(await new PasswordHasher().verify(admin?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
     expect(await isSuperAdmin(admin?.id ?? '')).toBe(true);
+
+    const seeded = await testDb.db.select().from(companies).orderBy(companies.code);
+    const df = seeded.find((row) => row.code === 'DF');
+    expect(seeded.map((row) => [row.code, row.defaultTimezone, row.status])).toEqual([
+      ['DF', 'Asia/Jakarta', 'active'],
+      ['DF18', 'Asia/Jakarta', 'active'],
+      ['DFT', 'Asia/Makassar', 'active'],
+    ]);
+    expect(seeded.find((row) => row.code === 'DFT')?.parentCompanyId).toBe(df?.id);
+    expect(seeded.every((row) => row.legalName.includes('placeholder'))).toBe(true);
+
+    const companyAdmin = await userByEmail(SEED_COMPANY_ADMIN.email);
+    const rolesIn = async (companyId: string) =>
+      asSystem(() =>
+        testDb.dbContext.withTenant(companyId, (tx) =>
+          tx
+            .select({ code: roles.code })
+            .from(companyRoleAssignments)
+            .innerJoin(roles, eq(roles.id, companyRoleAssignments.roleId))
+            .where(eq(companyRoleAssignments.userId, companyAdmin?.id ?? '')),
+        ),
+      );
+    const df18 = seeded.find((row) => row.code === 'DF18');
+    expect(await rolesIn(df18?.id ?? '')).toEqual([{ code: 'company_admin' }]);
+    expect(await rolesIn(df?.id ?? '')).toEqual([{ code: 'hr_admin' }]);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

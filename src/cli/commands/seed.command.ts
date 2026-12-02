@@ -1,5 +1,13 @@
 import type { INestApplicationContext } from '@nestjs/common';
+import { cliContext, runWithContext } from '../../common/context/request-context';
 import type { AppEnv } from '../../config/env';
+import { DbContext } from '../../db/db-context';
+import type { CompanyRow, Timezone } from '../../db/schema';
+import { PasswordHasher } from '../../iam/passwords/password-hasher';
+import { CompanyRoleAssignmentsService } from '../../iam/roles/company-role-assignments.service';
+import { UsersService } from '../../iam/users/users.service';
+import { CompaniesService } from '../../org/companies/companies.service';
+import { GroupSettingsService } from '../../org/group-settings/group-settings.service';
 import { CliError, type CliIo } from '../cli-io';
 import { runBootstrap } from './bootstrap.command';
 
@@ -7,6 +15,44 @@ import { runBootstrap } from './bootstrap.command';
 export const SEED_PASSWORD = 'dev-seed-password';
 
 export const SEED_SUPER_ADMIN = { email: 'admin@example.test', name: 'Group Super Admin' } as const;
+
+/** Company Admin of DF18 who also holds the HR Admin role in DF (ORG-02). */
+export const SEED_COMPANY_ADMIN = {
+  email: 'df18.admin@example.test',
+  name: 'DF18 Company Admin',
+} as const;
+
+/**
+ * The seeded companies. The owner has not supplied the real legal and display names yet, so they are
+ * clearly placeholders (ORG-02, open question).
+ */
+export const SEED_COMPANIES: readonly {
+  code: string;
+  legalName: string;
+  displayName: string;
+  timezone: Timezone;
+  parent?: string;
+}[] = [
+  {
+    code: 'DF',
+    legalName: 'PT DF (placeholder name)',
+    displayName: 'DF (placeholder)',
+    timezone: 'Asia/Jakarta',
+  },
+  {
+    code: 'DF18',
+    legalName: 'PT DF18 (placeholder name)',
+    displayName: 'DF18 (placeholder)',
+    timezone: 'Asia/Jakarta',
+  },
+  {
+    code: 'DFT',
+    legalName: 'PT DFT (placeholder name)',
+    displayName: 'DFT (placeholder)',
+    timezone: 'Asia/Makassar',
+    parent: 'DF',
+  },
+];
 
 /**
  * `pnpm cli db:seed` (ORG-01, ORG-02): development and staging demo data. Idempotent: existing rows
@@ -21,11 +67,61 @@ export async function runSeed(
     throw new CliError('db:seed creates demo data and refuses to run when NODE_ENV=production.');
   }
   const seedIo: CliIo = { out: io.out, readNewPassword: async () => SEED_PASSWORD };
-  const result = await runBootstrap(app, SEED_SUPER_ADMIN, seedIo);
+  const bootstrap = await runBootstrap(app, SEED_SUPER_ADMIN, seedIo);
   io.out(
-    result.userCreated
+    bootstrap.userCreated
       ? `Seeded the group and ${SEED_SUPER_ADMIN.email} (Group Super Admin).`
       : `${SEED_SUPER_ADMIN.email} already exists.`,
   );
+
+  await runWithContext(cliContext('db:seed'), async () => {
+    // Companies and users are group-scoped: one transaction without a context.
+    const { byCode, adminId } = await app.get(DbContext).transaction(async () => {
+      const companies = app.get(CompaniesService);
+      const known = new Map<string, CompanyRow>();
+      for (const row of await companies.all({ activeOnly: false })) {
+        known.set(row.code, row);
+      }
+      for (const seed of SEED_COMPANIES) {
+        if (known.has(seed.code)) {
+          continue;
+        }
+        const created = await companies.create({
+          code: seed.code,
+          legalName: seed.legalName,
+          displayName: seed.displayName,
+          defaultTimezone: seed.timezone,
+          parentCompanyId: seed.parent === undefined ? null : (known.get(seed.parent)?.id ?? null),
+        });
+        known.set(seed.code, created);
+        io.out(`Seeded company ${seed.code}.`);
+      }
+
+      const users = app.get(UsersService);
+      let admin = await users.findByEmail(SEED_COMPANY_ADMIN.email);
+      if (admin === undefined) {
+        const locale = (await app.get(GroupSettingsService).get()).defaultLocale;
+        admin = await users.create({
+          email: SEED_COMPANY_ADMIN.email,
+          fullName: SEED_COMPANY_ADMIN.name,
+          locale,
+          passwordHash: await app.get(PasswordHasher).hash(SEED_PASSWORD),
+        });
+        io.out(`Seeded ${SEED_COMPANY_ADMIN.email} (Company Admin of DF18, HR Admin of DF).`);
+      }
+      return { byCode: known, adminId: admin.id };
+    });
+
+    // Company roles live in a tenant table: each assignment runs in its company's tenant context.
+    const roles = app.get(CompanyRoleAssignmentsService);
+    const df18 = byCode.get('DF18');
+    const df = byCode.get('DF');
+    if (df18 !== undefined) {
+      await roles.ensureAssigned(df18.id, adminId, 'company_admin');
+    }
+    if (df !== undefined) {
+      await roles.ensureAssigned(df.id, adminId, 'hr_admin');
+    }
+  });
   io.out(`Seeded users sign in with the password "${SEED_PASSWORD}".`);
 }
