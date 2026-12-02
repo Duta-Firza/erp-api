@@ -31,8 +31,10 @@ Positions and job levels (ORG-06): `positions`, `job_levels`, `/api/v1/positions
 `employee_positions`, `/api/v1/employees`, `/api/v1/me/employment`, membership through employment
 with the implicit `employee` role, and the daily `people.employments.close` job. Transactional email
 (PLT-03): `EmailService` on the BullMQ `email` queue, typed `id`/`en` templates in a shared layout,
-the worker's SMTP sender with retries, and `pnpm cli email:test`. Setup, environment and conventions
-are in [README.md](README.md).
+the worker's SMTP sender with retries, and `pnpm cli email:test`. Password reset and change (IAM-02):
+`user_tokens`, `/api/v1/auth/password-reset/request|confirm` (the lookup runs in the worker),
+`/api/v1/me/password`, and the `password_reset` email. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 

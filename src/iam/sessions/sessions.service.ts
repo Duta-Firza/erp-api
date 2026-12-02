@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
 import { DbContext } from '../../db/db-context';
@@ -118,16 +118,26 @@ export class SessionsService {
     return revoked.length > 0;
   }
 
-  /** Revokes every active session of a user and returns how many. Joins the active transaction. */
+  /**
+   * Revokes every active session of a user, except `keepSessionId` when given, and returns how
+   * many. Joins the active transaction.
+   */
   async revokeAllForUser(
     userId: string,
     reason: SessionRevokedReason,
     now: Date = new Date(),
+    keepSessionId?: string,
   ): Promise<number> {
     const revoked = await this.db.executor
       .update(sessions)
       .set({ revokedAt: now, revokedReason: reason })
-      .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          isNull(sessions.revokedAt),
+          keepSessionId === undefined ? undefined : ne(sessions.id, keepSessionId),
+        ),
+      )
       .returning({ id: sessions.id });
     return revoked.length;
   }

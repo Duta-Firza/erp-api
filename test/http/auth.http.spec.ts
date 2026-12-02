@@ -4,8 +4,15 @@ import { problemSchema } from '../../src/common/problem/problem.schema';
 import { createTestApp } from '../support/create-test-app';
 import { TEST_ENV } from '../support/test-env';
 
-/** Endpoints that work without a session (IAM-01): health, branding and login. */
-const PUBLIC_OPERATIONS = new Set(['getHealth', 'getHealthReady', 'getBranding', 'login']);
+/** Endpoints that work without a session: health, branding, login (IAM-01), password reset (IAM-02). */
+const PUBLIC_OPERATIONS = new Set([
+  'getHealth',
+  'getHealthReady',
+  'getBranding',
+  'login',
+  'requestPasswordReset',
+  'confirmPasswordReset',
+]);
 
 interface Operation {
   readonly method: string;

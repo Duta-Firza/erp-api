@@ -18,7 +18,7 @@ Commands:
       Creates the group's first Group Super Admin, or gives an existing user the role.
       --name is required when the user does not exist yet.
   user:set-password --email <email> [--password-stdin]
-      Sets a new password and revokes the user's sessions.
+      Sets a new password and revokes the user's sessions and unused account tokens.
   db:seed
       Creates development demo data. Refuses to run when NODE_ENV=production.
   email:test --to <email>

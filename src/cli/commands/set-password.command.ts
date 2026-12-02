@@ -5,7 +5,7 @@ import { UsersService } from '../../iam/users/users.service';
 import { CliError, type CliIo } from '../cli-io';
 
 /**
- * `pnpm cli user:set-password` (ORG-01): break-glass password reset until IAM-02 exists. Revokes the
+ * `pnpm cli user:set-password` (ORG-01): break-glass password reset for operators. Revokes the
  * user's sessions and audits `user · password_reset` with `actor_type = 'cli'`.
  */
 export async function runSetPassword(

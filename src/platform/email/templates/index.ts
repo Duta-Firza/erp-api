@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { emailTestTemplate } from './email-test.template';
+import { passwordResetTemplate } from './password-reset.template';
 
 /**
  * Every transactional email, by the name used in jobs. Each feature adds its own templates here
@@ -7,6 +8,7 @@ import { emailTestTemplate } from './email-test.template';
  */
 export const EMAIL_TEMPLATES = {
   email_test: emailTestTemplate,
+  password_reset: passwordResetTemplate,
 } as const;
 
 export type EmailTemplateName = keyof typeof EMAIL_TEMPLATES;

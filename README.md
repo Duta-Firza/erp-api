@@ -100,7 +100,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | Command | What it does |
 |---|---|
 | `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
-| `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset (until IAM-02). Revokes the user's sessions. |
+| `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli email:test --to <email>` | Queues the `email_test` template on the `email` queue and waits up to 30 seconds for the worker to send it. It goes through the same queue, renderer and SMTP transport as every email, but is tried once (no retries), so a wrong SMTP setting fails at once. Needs Redis and a running worker. |
 
@@ -124,7 +124,10 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET /api/health/ready` | Readiness. `select 1` as `erp_app` and Redis `PING`. `200` with per-check results, or `503` problem+json with the same `checks`. |
 | `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
+| `POST /api/v1/auth/password-reset/request` | Public (IAM-02). `{ email }` → always `202` with no body; the worker emails a 30-minute link `<APP_ORIGIN>/reset-password#token=…` to an active account. 3 requests per email and 20 per IP per hour are queued; more still answer `202`. `503` when Redis is down. |
+| `POST /api/v1/auth/password-reset/confirm` | Public (IAM-02). `{ token, newPassword }` → `204`: sets the password, uses the token, revokes every session and clears the cookie. `422 TOKEN_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
 | `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
+| `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
 | `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page. |
 | `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language (`org.group_settings.read` / `.update`). |
 | `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}`, `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
@@ -148,7 +151,8 @@ Business endpoints live under `/api/v1/...`: declare `@Controller({ path: 'emplo
 
 ### Authentication
 
-Every endpoint requires a session unless it is marked `@Public()` (health, branding and login). The
+Every endpoint requires a session unless it is marked `@Public()` (health, branding, login and the
+password reset). The
 global guards run in order: `OriginGuard` (state-changing requests must send `Origin: APP_ORIGIN`, or
 `Sec-Fetch-Site: same-origin` without an `Origin`), then `AuthGuard` (the `erp_session` cookie must
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
@@ -159,6 +163,18 @@ and closes employments whose end date has passed (`people.employments.close`, da
 company timezone: one schedule per timezone, one tenant transaction per company).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
+
+**Passwords (IAM-02).** The policy (`src/iam/passwords/password-policy.ts`) needs at least 10
+characters, refuses the bundled common passwords and the account's own email; API errors are
+`422 PASSWORD_POLICY_VIOLATED` with one `errors[]` entry per problem (`too_short`, `too_long`,
+`too_common`, `same_as_email`). Account tokens (`user_tokens`, group-scoped) are 256-bit random values
+sent only by email and stored as SHA-256 hashes; they are single use, and issuing one revokes the
+user's earlier unused tokens of the same purpose. A reset request only counts the request in Redis and
+queues `iam.password_reset.request`; the worker looks the email up, issues the token, audits
+`user · password_reset_requested` and queues the `password_reset` email, so the API's answer and its
+timing never depend on whether the account exists. Any password set (reset, change, the CLI) revokes
+the user's unused reset and activation tokens; a reset also activates an account that never had a
+password.
 
 ### Permissions
 
