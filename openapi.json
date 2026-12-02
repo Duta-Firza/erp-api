@@ -1890,6 +1890,256 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/files/uploads": {
+      "post": {
+        "description": "Checks the purpose, type, size and rights, and returns a presigned PUT URL (10 minutes) for the browser to upload to storage directly. The intent is kept for 15 minutes.",
+        "operationId": "createUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            },
+            "description": "Upload to `url`, then complete."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN: no right to upload this purpose. ORIGIN_NOT_ALLOWED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FILE_TYPE_NOT_ALLOWED (mimeType), FILE_TOO_LARGE (sizeBytes), COMPANY_REQUIRED or COMPANY_NOT_FOUND (companyId), VALIDATION_FAILED."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "STORAGE_UNAVAILABLE."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Start an upload",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/uploads/{uploadId}/complete": {
+      "post": {
+        "description": "Checks the stored object's size and first bytes against the declared type, moves it to its final key, records the file and returns its ID with a download URL (5 minutes). A mismatch deletes the object.",
+        "operationId": "completeUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uploadId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedFile"
+                }
+              }
+            },
+            "description": "The file."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN. ORIGIN_NOT_ALLOWED."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UPLOAD_NOT_FOUND: unknown, expired or not yours."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UPLOAD_INCOMPLETE (nothing uploaded yet), FILE_CONTENT_MISMATCH."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "STORAGE_UNAVAILABLE."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Complete an upload",
+        "tags": [
+          "files"
+        ]
+      }
+    },
+    "/api/v1/files/{id}/url": {
+      "get": {
+        "description": "A presigned GET URL valid for 5 minutes, with the original file name. Shared images: any signed-in user. Company files: members of the company.",
+        "operationId": "getFileUrl",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUrl"
+                }
+              }
+            },
+            "description": "The URL."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such file, or not readable for you."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "STORAGE_UNAVAILABLE."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get a download URL",
+        "tags": [
+          "files"
+        ]
+      }
+    },
     "/api/v1/group/audit-logs": {
       "get": {
         "description": "Newest first. Defaults to the last 30 days; `companyId=none` for group-level entries.",
@@ -2310,7 +2560,7 @@
         ]
       },
       "patch": {
-        "description": "Any field except the code.",
+        "description": "Any field except the code. `logoFileId` sets or (null) removes the logo; the previous logo is deleted.",
         "operationId": "updateCompany",
         "parameters": [
           {
@@ -2373,7 +2623,7 @@
                 }
               }
             },
-            "description": "COMPANY_CODE_IMMUTABLE (field code), COMPANY_PARENT_CYCLE or COMPANY_PARENT_NOT_FOUND (field parentCompanyId), COMPANY_TAX_ID_TAKEN (field taxId), or VALIDATION_FAILED."
+            "description": "COMPANY_CODE_IMMUTABLE (field code), COMPANY_PARENT_CYCLE or COMPANY_PARENT_NOT_FOUND (field parentCompanyId), COMPANY_TAX_ID_TAKEN (field taxId), FILE_NOT_FOUND (field logoFileId), or VALIDATION_FAILED."
           },
           "default": {
             "content": {
@@ -3057,7 +3307,7 @@
         ]
       },
       "patch": {
-        "description": "Changes the name, default timezone or default language. Existing companies keep their timezone. Audited with before and after values.",
+        "description": "Changes the name, default timezone, default language or logo. Existing companies keep their timezone. Audited with before and after values.",
         "operationId": "updateGroupSettings",
         "requestBody": {
           "content": {
@@ -3098,7 +3348,7 @@
                 }
               }
             },
-            "description": "VALIDATION_FAILED: invalid or unknown fields (logoFileId is not accepted yet)."
+            "description": "FILE_NOT_FOUND (logoFileId), or VALIDATION_FAILED: invalid or unknown fields."
           },
           "default": {
             "content": {
@@ -5470,7 +5720,7 @@
             "type": "string"
           },
           "logoUrl": {
-            "description": "Null until logos can be uploaded.",
+            "description": "Presigned image URL of the group logo, valid for 5 minutes. Null without one.",
             "nullable": true,
             "type": "string"
           }
@@ -5562,8 +5812,14 @@
           "legalName": {
             "type": "string"
           },
+          "logoFileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "logoUrl": {
-            "description": "Null until logos can be uploaded.",
+            "description": "Presigned image URL, valid for 5 minutes. Null without a logo.",
             "nullable": true,
             "type": "string"
           },
@@ -5611,6 +5867,7 @@
           "brandColor",
           "defaultTimezone",
           "status",
+          "logoFileId",
           "logoUrl",
           "address",
           "taxId",
@@ -5890,8 +6147,14 @@
           "legalName": {
             "type": "string"
           },
+          "logoFileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "logoUrl": {
-            "description": "Null until logos can be uploaded.",
+            "description": "Presigned image URL, valid for 5 minutes. Null without a logo.",
             "nullable": true,
             "type": "string"
           },
@@ -5923,6 +6186,7 @@
           "brandColor",
           "defaultTimezone",
           "status",
+          "logoFileId",
           "logoUrl"
         ],
         "type": "object"
@@ -6191,6 +6455,42 @@
         "required": [
           "title",
           "code"
+        ],
+        "type": "object"
+      },
+      "CreateUploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "companyId": {
+            "description": "Required for company_logo and attachment (COMPANY_REQUIRED).",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "fileName": {
+            "description": "The original file name.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "mimeType": {
+            "$ref": "#/components/schemas/FileMimeType"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/FilePurpose"
+          },
+          "sizeBytes": {
+            "description": "Must suit the purpose (FILE_TOO_LARGE).",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "fileName",
+          "mimeType",
+          "sizeBytes"
         ],
         "type": "object"
       },
@@ -7105,6 +7405,44 @@
         ],
         "type": "object"
       },
+      "FileMimeType": {
+        "description": "Must suit the purpose (FILE_TYPE_NOT_ALLOWED).",
+        "enum": [
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "application/pdf"
+        ],
+        "type": "string"
+      },
+      "FilePurpose": {
+        "description": "group_logo, company_logo and avatar: PNG, JPEG or WebP, at most 2 MB. attachment: PDF, PNG or JPEG, at most 10 MB.",
+        "enum": [
+          "group_logo",
+          "company_logo",
+          "avatar",
+          "attachment"
+        ],
+        "type": "string"
+      },
+      "FileUrl": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "url": {
+            "description": "Presigned GET URL with the original file name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "GroupRoleAssignment": {
         "properties": {
           "createdAt": {
@@ -7178,6 +7516,7 @@
             "type": "string"
           },
           "logoUrl": {
+            "description": "Presigned, valid for 5 minutes.",
             "nullable": true,
             "type": "string"
           },
@@ -7564,6 +7903,11 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "logoUrl": {
+            "description": "Presigned logo URL for the switcher, valid for 5 minutes. Null without one.",
+            "nullable": true,
+            "type": "string"
+          },
           "permissions": {
             "description": "Effective permissions there: its company roles plus group-granted ones.",
             "items": {
@@ -7592,6 +7936,7 @@
           "code",
           "displayName",
           "brandColor",
+          "logoUrl",
           "status",
           "roles",
           "permissions"
@@ -8147,6 +8492,13 @@
             "minLength": 2,
             "type": "string"
           },
+          "logoFileId": {
+            "description": "A completed company_logo upload of this company (FILE_NOT_FOUND), or null to remove the logo. The previous logo is deleted.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "parentCompanyId": {
             "format": "uuid",
             "nullable": true,
@@ -8285,13 +8637,20 @@
       },
       "UpdateGroupSettingsRequest": {
         "additionalProperties": false,
-        "description": "Only the fields to change. `logoFileId` is accepted once file storage exists.",
+        "description": "Only the fields to change.",
         "properties": {
           "defaultLocale": {
             "$ref": "#/components/schemas/Locale"
           },
           "defaultTimezone": {
             "$ref": "#/components/schemas/Timezone"
+          },
+          "logoFileId": {
+            "description": "A completed group_logo upload (FILE_NOT_FOUND), or null to remove the logo. The previous logo is deleted.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
           },
           "name": {
             "maxLength": 100,
@@ -8394,6 +8753,58 @@
             "$ref": "#/components/schemas/Timezone"
           }
         },
+        "type": "object"
+      },
+      "Upload": {
+        "description": "PUT the file to `url` with `headers`, then complete it.",
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers the PUT must send exactly (Content-Type).",
+            "type": "object"
+          },
+          "uploadId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "url": {
+            "description": "Presigned PUT URL, valid for 10 minutes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uploadId",
+          "url",
+          "headers",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "UploadedFile": {
+        "properties": {
+          "id": {
+            "description": "The file ID, for example the logoFileId to save.",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "url": {
+            "description": "Presigned GET URL, valid for 5 minutes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
         "type": "object"
       },
       "UserList": {

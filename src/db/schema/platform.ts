@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm';
-import { check, index, inet, jsonb, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  inet,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { timestamptz } from './columns';
 import { users } from './iam';
 import { companies } from './org';
@@ -46,3 +56,54 @@ export const auditLogs = pgTable(
 );
 
 export type AuditLogRow = typeof auditLogs.$inferSelect;
+
+export const FILE_PURPOSES = ['group_logo', 'company_logo', 'avatar', 'attachment'] as const;
+export type FilePurpose = (typeof FILE_PURPOSES)[number];
+
+/**
+ * Stored files (PLT-02). A mixed platform table (ADR 0009): shared images (`group_logo`, `avatar`)
+ * have no company; `company_logo` and `attachment` rows belong to a company. RLS is forced:
+ * `tenant_isolation` for company rows, `shared_read` for shared rows, `tenant_or_group_insert`, and
+ * `shared_update` (soft delete of shared rows by their owner or in the group context). Rows are
+ * never deleted: a soft-deleted file is purged from storage after 30 days (`purged_at`).
+ */
+export const files = pgTable(
+  'files',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid().references(() => companies.id),
+    /** Who uploaded it; for an avatar, the person. */
+    ownerUserId: uuid().references(() => users.id),
+    purpose: text().$type<FilePurpose>().notNull(),
+    /** `company/<companyId>/<purpose>/<id>` or `shared/<purpose>/<id>`: never the file name. */
+    storageKey: text().notNull(),
+    originalName: text().notNull(),
+    mimeType: text().notNull(),
+    sizeBytes: integer().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    deletedAt: timestamptz(),
+    /** When the object was removed from storage, 30 days after the soft delete. */
+    purgedAt: timestamptz(),
+  },
+  (t) => [
+    uniqueIndex('files_storage_key_key').on(t.storageKey),
+    index('files_company_purpose_idx').on(t.companyId, t.purpose),
+    index('files_deleted_at_idx')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`),
+    check(
+      'files_purpose',
+      sql`${t.purpose} in ('group_logo', 'company_logo', 'avatar', 'attachment')`,
+    ),
+    check(
+      'files_company_by_purpose',
+      sql`(${t.purpose} in ('group_logo', 'avatar')) = (${t.companyId} is null)`,
+    ),
+    check('files_original_name_length', sql`char_length(${t.originalName}) between 1 and 255`),
+    check('files_size_positive', sql`${t.sizeBytes} > 0`),
+    check('files_purged_after_delete', sql`${t.purgedAt} is null or ${t.deletedAt} is not null`),
+  ],
+);
+
+export type FileRow = typeof files.$inferSelect;

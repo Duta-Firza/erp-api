@@ -123,8 +123,21 @@ describe('/api/v1/group/settings', () => {
     expect(after).toHaveLength(1);
   });
 
+  it('refuses a logo that is not a group logo upload (PLT-02)', async () => {
+    const response = await asSession(app, adminToken, {
+      method: 'PATCH',
+      url: '/api/v1/group/settings',
+      payload: { logoFileId: '0190a6f0-0000-7000-8000-000000000000' },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({
+      code: 'FILE_NOT_FOUND',
+      errors: [{ path: 'logoFileId' }],
+    });
+  });
+
   it.each([
-    [{ logoFileId: '0190a6f0-0000-7000-8000-000000000000' }, 'logoFileId'],
+    [{ logoFileId: 'not-a-uuid' }, 'logoFileId'],
     [{ defaultTimezone: 'Asia/Singapore' }, 'defaultTimezone'],
     [{ defaultLocale: 'fr' }, 'defaultLocale'],
     [{ name: 'X' }, 'name'],

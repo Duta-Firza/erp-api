@@ -19,7 +19,9 @@ import { TenantGuard } from './org/tenant/tenant.guard';
 import { PeopleModule } from './people/people.module';
 import { AuditViewerModule } from './platform/audit-viewer.module';
 import { EmailModule } from './platform/email/email.module';
+import { FilesModule } from './platform/files/files.module';
 import { PlatformModule } from './platform/platform.module';
+import { StorageModule } from './platform/storage/storage.module';
 import { RedisModule } from './redis/redis.module';
 
 /** Root module of the API process. */
@@ -37,11 +39,13 @@ export class AppModule {
         queueRootModule(),
         PlatformModule,
         EmailModule,
+        StorageModule,
         HealthModule,
         IamModule,
         OrgModule,
         PeopleModule,
         AuditViewerModule,
+        FilesModule,
       ],
       providers: [
         LifecycleLogger,

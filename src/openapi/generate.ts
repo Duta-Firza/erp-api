@@ -30,6 +30,12 @@ const OFFLINE_ENV: AppEnv = {
   SMTP_HOST: '127.0.0.1',
   SMTP_PORT: 1,
   SMTP_SECURE: false,
+  S3_ENDPOINT: 'http://127.0.0.1:1',
+  S3_REGION: 'garage',
+  S3_BUCKET: 'erp',
+  S3_ACCESS_KEY_ID: 'GK000000000000000000000000',
+  S3_SECRET_ACCESS_KEY: 'test-secret-key',
+  S3_FORCE_PATH_STYLE: true,
   MAIL_FROM: 'no-reply@example.test',
 };
 

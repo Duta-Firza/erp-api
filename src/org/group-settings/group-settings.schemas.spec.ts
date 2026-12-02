@@ -16,9 +16,15 @@ describe('updateGroupSettingsSchema', () => {
     { defaultTimezone: 'UTC' },
     { defaultLocale: 'ms' },
     { name: ' x ' },
-    { logoFileId: '0190a6f0-0000-7000-8000-000000000000' },
+    { logoFileId: 'not-a-uuid' },
   ])('refuses %j', (input) => {
     expect(updateGroupSettingsSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('accepts a logo file ID or null (PLT-02)', () => {
+    for (const logoFileId of ['0190a6f0-0000-7000-8000-000000000000', null]) {
+      expect(updateGroupSettingsSchema.safeParse({ logoFileId }).success).toBe(true);
+    }
   });
 
   it('trims the name', () => {

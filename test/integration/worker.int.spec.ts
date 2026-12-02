@@ -17,6 +17,11 @@ import {
   PEOPLE_QUEUE,
   PeopleJob,
 } from '../../src/people/jobs/people.queue';
+import {
+  CLEANUP_FILES_SCHEDULE,
+  STORAGE_QUEUE,
+  StorageJob,
+} from '../../src/platform/storage/jobs/storage.queue';
 import { redisOptionsFromUrl } from '../../src/redis/redis-options';
 import { WorkerModule } from '../../src/worker.module';
 import { TEST_ENV } from '../support/test-env';
@@ -68,6 +73,15 @@ describe('worker', () => {
       name: IamJob.ExpireInvitations,
       pattern: EXPIRE_INVITATIONS_SCHEDULE.pattern,
       tz: EXPIRE_INVITATIONS_SCHEDULE.tz,
+    });
+  });
+
+  it('schedules the daily file cleanup', async () => {
+    const storageQueue = worker.get<Queue>(getQueueToken(STORAGE_QUEUE));
+    expect(await storageQueue.getJobScheduler(StorageJob.CleanupFiles)).toMatchObject({
+      name: StorageJob.CleanupFiles,
+      pattern: CLEANUP_FILES_SCHEDULE.pattern,
+      tz: CLEANUP_FILES_SCHEDULE.tz,
     });
   });
 

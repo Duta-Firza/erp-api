@@ -11,7 +11,7 @@ import {
   emailJobDataSchema,
   type FailedEmailJobData,
 } from './email.queue';
-import { EmailBranding } from './email-branding';
+import { EmailBranding, LOGO_CID } from './email-branding';
 import { EmailDataError, renderEmail } from './email-renderer';
 import { MailTransport } from './mail-transport';
 
@@ -49,9 +49,24 @@ export class EmailProcessor extends WorkerHost {
         locale: message.locale,
         appOrigin: this.env.APP_ORIGIN,
         groupName: brand.groupName,
-        logoCid: null,
+        logoCid: brand.logo === null ? null : LOGO_CID,
       });
-      const info = await this.transport.send({ to: message.to, ...rendered });
+      const info = await this.transport.send({
+        to: message.to,
+        ...rendered,
+        ...(brand.logo === null
+          ? {}
+          : {
+              attachments: [
+                {
+                  filename: `logo.${brand.logo.contentType.split('/')[1] ?? 'png'}`,
+                  content: brand.logo.content,
+                  contentType: brand.logo.contentType,
+                  cid: LOGO_CID,
+                },
+              ],
+            }),
+      });
       this.logger.log(
         `Sent ${message.template} (job ${job.id ?? '?'}${
           message.companyId === null ? '' : `, company ${message.companyId}`

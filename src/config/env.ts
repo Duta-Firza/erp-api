@@ -79,11 +79,26 @@ export const envSchema = z.object({
   SMTP_PASSWORD: z.string().min(1).optional(),
   /** Sender of every email, `Name <address>`. Has a development default outside production. */
   MAIL_FROM: mailFrom.optional(),
+  /**
+   * S3-compatible object storage (PLT-02, ADR 0008). Browsers upload and download with presigned
+   * URLs on this endpoint, so it must be reachable from them. Outside production it defaults to
+   * the local Garage.
+   */
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_REGION: z.string().trim().min(1).default('garage'),
+  S3_BUCKET: z.string().trim().min(3).max(63).default('erp'),
+  /** Keys of the bucket. Without them, uploads and logo URLs are unavailable. */
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** Path-style addressing (`<endpoint>/<bucket>/<key>`): true for Garage. */
+  S3_FORCE_PATH_STYLE: z.stringbool().default(true),
 });
 
 /** Outside production, emails go to the local Mailpit with this sender unless configured. */
 export const DEVELOPMENT_SMTP_HOST = 'localhost';
 export const DEVELOPMENT_MAIL_FROM = 'Duta Firza ERP <no-reply@example.test>';
+/** Outside production, object storage is the local Garage unless configured. */
+export const DEVELOPMENT_S3_ENDPOINT = 'http://localhost:3900';
 
 export const appEnvSchema = envSchema
   .superRefine((env, ctx) => {
@@ -114,11 +129,24 @@ export const appEnvSchema = envSchema
       });
     }
     if (env.NODE_ENV === 'production') {
-      for (const key of ['SMTP_HOST', 'MAIL_FROM'] as const) {
+      for (const key of [
+        'SMTP_HOST',
+        'MAIL_FROM',
+        'S3_ENDPOINT',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+      ] as const) {
         if (env[key] === undefined) {
           ctx.addIssue({ code: 'custom', path: [key], message: 'is required in production' });
         }
       }
+    }
+    if ((env.S3_ACCESS_KEY_ID === undefined) !== (env.S3_SECRET_ACCESS_KEY === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.S3_ACCESS_KEY_ID === undefined ? 'S3_ACCESS_KEY_ID' : 'S3_SECRET_ACCESS_KEY'],
+        message: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together',
+      });
     }
     if ((env.SMTP_USER === undefined) !== (env.SMTP_PASSWORD === undefined)) {
       ctx.addIssue({
@@ -132,6 +160,7 @@ export const appEnvSchema = envSchema
     ...env,
     SMTP_HOST: env.SMTP_HOST ?? DEVELOPMENT_SMTP_HOST,
     MAIL_FROM: env.MAIL_FROM ?? DEVELOPMENT_MAIL_FROM,
+    S3_ENDPOINT: env.S3_ENDPOINT ?? DEVELOPMENT_S3_ENDPOINT,
   }));
 
 export const migrationEnvSchema = envSchema

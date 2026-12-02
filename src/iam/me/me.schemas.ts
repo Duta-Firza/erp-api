@@ -10,6 +10,9 @@ export const meCompanySchema = z
     code: z.string().meta({ description: 'Upper case. Use it lower case in URLs.' }),
     displayName: z.string(),
     brandColor: z.string().nullable(),
+    logoUrl: z.string().nullable().meta({
+      description: 'Presigned logo URL for the switcher, valid for 5 minutes. Null without one.',
+    }),
     status: z
       .enum(COMPANY_STATUSES)
       .meta({ description: 'Archived only for a Group Super Admin.' }),

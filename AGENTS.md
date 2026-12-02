@@ -36,8 +36,11 @@ the worker's SMTP sender with retries, and `pnpm cli email:test`. Password reset
 `/api/v1/me/password`, and the `password_reset` email. PPL-01 follow-ups: `POST
 /api/v1/employees/email-lookup` and the `managerEmployeeId` list filter. Invitations (IAM-03):
 `invitations` (tenant and self policies), `/api/v1/invitations`, public `/api/v1/auth/activation`
-and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expire` job. Setup,
-environment and conventions are in [README.md](README.md).
+and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expire` job. File storage
+(PLT-02): `files` (mixed, forced RLS), `ObjectStorage` on the S3 API (Garage locally),
+`/api/v1/files/uploads` and `/complete`, `/api/v1/files/{id}/url`, group and company logos with
+presigned `logoUrl`, the inline email logo, `pnpm cli storage:setup` and the daily `files.cleanup`
+job. Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -52,7 +55,7 @@ environment and conventions are in [README.md](README.md).
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
-| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test` (README, "Command-line tasks"). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
 
 Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
@@ -75,7 +78,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/common/http/` | Request ID handling (`X-Request-Id`, UUIDv7). |
 | `src/common/context/` | Request context (actor, request ID, IP, user agent, tenant) in AsyncLocalStorage. |
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
-| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers; `email/`: `EmailModule` (`EmailService`) and `EmailWorkerModule` (rendering and SMTP). |
+| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers; `email/`: `EmailModule` (`EmailService`) and `EmailWorkerModule` (rendering and SMTP); `storage/`: `StorageModule` (global: `ObjectStorage`, `FilesService`) and `StorageWorkerModule`; `files/`: `FilesModule` (API endpoints). |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job). |
@@ -144,9 +147,13 @@ change is any change to a route, a zod request or response schema, a status code
   fragment (`appUrl(origin, path, { token })`), never in a query string. Public endpoints take tokens
   in the body and answer `422 TOKEN_INVALID` for every bad token. `withSelf({ userId })` is only for
   a user proven by such a token.
+- **Files.** Store files only through `FilesService` and `ObjectStorage` (plain S3 API, ADR 0008);
+  new purposes go in `src/platform/storage/file-purposes.ts` with their limits and in their spec.
+  Image URLs in responses are presigned for 5 minutes from the file ID (`FilesService.imageUrl()`).
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,
-  `tenant_or_group_insert`), in a hand-written migration. Each tenant table's tests call
+  `tenant_or_group_insert`, and for mixed tables `shared_read`, `shared_update`), in a hand-written
+  migration. Each tenant table's tests call
   `expectTenantIsolation()` (`test/support/tenant-isolation.ts`).
 - Integration tests read service URLs with `inject('databaseUrl' | 'migrationDatabaseUrl' |
   'redisUrl')`. Files that change or count group-wide state use `createIsolatedDatabase()` for a

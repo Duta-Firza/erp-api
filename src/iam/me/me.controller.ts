@@ -4,6 +4,7 @@ import { ZodResponse } from 'nestjs-zod';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { CompaniesService } from '../../org/companies/companies.service';
+import { FilesService } from '../../platform/storage/files.service';
 import { AccessService } from '../access/access.service';
 import { EmploymentDirectory } from '../access/employment-directory';
 import { resolvePermissions } from '../access/permission-resolution';
@@ -26,6 +27,7 @@ export class MeController {
     private readonly roles: RolesService,
     private readonly employments: EmploymentDirectory,
     private readonly passwords: PasswordsService,
+    private readonly files: FilesService,
   ) {}
 
   @Get()
@@ -65,26 +67,32 @@ export class MeController {
       user: this.users.toSummary(user),
       groupRoles: groupRoles.map((role) => role.code).sort(),
       groupPermissions: [...group].sort(),
-      companies: companies.map((company) => {
-        const companyRoles = own
-          .filter((row) => row.companyId === company.id)
-          .map((row) => ({ code: row.code, permissions: permissionsByRole.get(row.roleId) ?? [] }));
-        if (employeeRoleId !== null && employedIn.has(company.id)) {
-          companyRoles.push({
-            code: 'employee',
-            permissions: permissionsByRole.get(employeeRoleId) ?? [],
-          });
-        }
-        return {
-          id: company.id,
-          code: company.code,
-          displayName: company.displayName,
-          brandColor: company.brandColor,
-          status: company.status,
-          roles: [...new Set(companyRoles.map((role) => role.code))].sort(),
-          permissions: [...resolvePermissions(groupRoles, companyRoles).company].sort(),
-        };
-      }),
+      companies: await Promise.all(
+        companies.map(async (company) => {
+          const companyRoles = own
+            .filter((row) => row.companyId === company.id)
+            .map((row) => ({
+              code: row.code,
+              permissions: permissionsByRole.get(row.roleId) ?? [],
+            }));
+          if (employeeRoleId !== null && employedIn.has(company.id)) {
+            companyRoles.push({
+              code: 'employee',
+              permissions: permissionsByRole.get(employeeRoleId) ?? [],
+            });
+          }
+          return {
+            id: company.id,
+            code: company.code,
+            displayName: company.displayName,
+            brandColor: company.brandColor,
+            logoUrl: await this.files.imageUrl(company.logoFileId, 'company_logo', company.id),
+            status: company.status,
+            roles: [...new Set(companyRoles.map((role) => role.code))].sort(),
+            permissions: [...resolvePermissions(groupRoles, companyRoles).company].sort(),
+          };
+        }),
+      ),
     };
   }
 

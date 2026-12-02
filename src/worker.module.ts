@@ -12,6 +12,8 @@ import { loggingModule } from './logging/logging.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
 import { EmailWorkerModule } from './platform/email/email-worker.module';
 import { PlatformModule } from './platform/platform.module';
+import { StorageModule } from './platform/storage/storage.module';
+import { StorageWorkerModule } from './platform/storage/storage-worker.module';
 
 /** Root module of the worker process: BullMQ processors, no HTTP server. */
 @Module({})
@@ -24,9 +26,11 @@ export class WorkerModule {
         loggingModule('erp-worker'),
         DatabaseModule,
         PlatformModule,
+        StorageModule,
         queueRootModule(),
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
         EmailWorkerModule,
+        StorageWorkerModule,
         IamWorkerModule,
         PeopleWorkerModule,
       ],
