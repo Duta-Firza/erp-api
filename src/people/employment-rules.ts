@@ -111,14 +111,3 @@ export function canEditPersonData(input: {
   const others = input.activeEmploymentCount - (input.thisEmploymentActive ? 1 : 0);
   return input.lastLoginAt === null && others <= 0;
 }
-
-/**
- * Normalizes a phone number to E.164: spaces, dots, dashes and parentheses are dropped, and an
- * Indonesian national number (`08...`) becomes `+628...`. Returns `null` when the result is not
- * E.164.
- */
-export function normalizePhone(input: string): string | null {
-  const compact = input.replace(/[\s.\-()]/g, '');
-  const international = compact.startsWith('0') ? `+62${compact.slice(1)}` : compact;
-  return /^\+[1-9][0-9]{6,14}$/.test(international) ? international : null;
-}

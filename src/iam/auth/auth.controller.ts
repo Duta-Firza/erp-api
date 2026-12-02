@@ -52,7 +52,7 @@ export class AuthController {
   async login(@Body() body: LoginRequestDto, @Res({ passthrough: true }) reply: FastifyReply) {
     const { user, token } = await this.auth.login(body);
     setSessionCookie(reply, token, this.sessions.cookieMaxAgeSeconds, this.env);
-    return { user: this.users.toSummary(user) };
+    return { user: await this.users.summary(user) };
   }
 
   @Post('logout')

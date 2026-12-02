@@ -11,11 +11,11 @@ import {
 } from '../../db/schema';
 import { invitationStatusSchema } from '../../iam/invitations/invitation.schemas';
 import { ACCOUNT_STATUSES } from '../../iam/invitations/invitation-rules';
+import { fullNameInput, phoneInput } from '../../iam/users/person-data';
 import { departmentRefSchema } from '../../org/departments/department.schemas';
 import { positionRefSchema } from '../../org/positions/position.schemas';
 import { employeeRefSchema } from '../../org/structure/employee-lookup';
 import { workLocationRefSchema } from '../../org/work-locations/work-location.schemas';
-import { normalizePhone } from '../employment-rules';
 
 export const employmentTypeSchema = z.enum(EMPLOYMENT_TYPES).meta({
   id: 'EmploymentType',
@@ -30,28 +30,13 @@ export const employmentStatusSchema = z.enum(EMPLOYMENT_STATUSES).meta({ id: 'Em
 /** A calendar date, `YYYY-MM-DD`. */
 export const localDateSchema = z.iso.date().meta({ example: '2026-12-01' });
 
-const phoneInput = z
-  .string()
-  .max(32)
-  .transform((value, context) => {
-    if (value.trim() === '') {
-      return null;
-    }
-    const phone = normalizePhone(value);
-    if (phone === null) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Use an international (+62...) or 08... number',
-      });
-      return z.NEVER;
-    }
-    return phone;
-  })
-  .meta({ description: 'Stored as E.164; 08... becomes +628...', example: '+6281234567890' });
-
-const fullNameInput = z.string().trim().min(2).max(120);
 const employeeNoInput = z.string().trim().min(1).max(30).meta({
   description: 'Entered by HR. Unique among active employees of the company (EMPLOYEE_NO_TAKEN).',
+});
+
+/** The person's photo (PPL-05). */
+export const avatarUrlSchema = z.string().nullable().meta({
+  description: 'Presigned profile photo URL, valid for 5 minutes. Null: show initials.',
 });
 
 export const employeePersonSchema = z
@@ -60,6 +45,7 @@ export const employeePersonSchema = z
     email: z.string(),
     fullName: z.string(),
     phone: z.string().nullable(),
+    avatarUrl: avatarUrlSchema,
     accountStatus: z.enum(USER_STATUSES),
   })
   .meta({ id: 'EmployeePerson', description: 'Person data, shared by every company.' });
@@ -103,7 +89,7 @@ export const employeeSummarySchema = z
     employmentType: employmentTypeSchema,
     workArrangement: workArrangementSchema,
     person: z
-      .object({ id: z.uuid(), email: z.string(), fullName: z.string() })
+      .object({ id: z.uuid(), email: z.string(), fullName: z.string(), avatarUrl: avatarUrlSchema })
       .meta({ id: 'EmployeePersonSummary' }),
     department: departmentRefSchema.nullable(),
     primaryPosition: positionRefSchema.nullable(),

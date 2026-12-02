@@ -41,7 +41,10 @@ and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expir
 (PLT-02): `files` (mixed, forced RLS), `ObjectStorage` on the S3 API (Garage locally),
 `/api/v1/files/uploads` and `/complete`, `/api/v1/files/{id}/url`, group and company logos with
 presigned `logoUrl`, the inline email logo, `pnpm cli storage:setup` and the daily `files.cleanup`
-job. Setup, environment and conventions are in [README.md](README.md).
+job. My profile (PPL-05): `PATCH /api/v1/me` (name, phone, language, photo,
+`users.show_phone_in_directory`) and presigned `avatarUrl` on `/me` and employees; person-data
+validation lives in `src/iam/users/person-data.ts`. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
@@ -15,7 +15,7 @@ import { ChangePasswordDto } from '../auth/auth.schemas';
 import { CompanyRoleAssignmentsService } from '../roles/company-role-assignments.service';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
-import { MeResponseDto } from './me.schemas';
+import { MeResponseDto, MeUserDto, UpdateMeDto } from './me.schemas';
 
 @ApiTags('me')
 @Controller({ path: 'me', version: '1' })
@@ -66,7 +66,7 @@ export class MeController {
       : (await this.companies.findMany(memberOf)).filter((company) => company.status === 'active');
 
     return {
-      user: this.users.toSummary(user),
+      user: await this.users.profile(user),
       groupRoles: groupRoles.map((role) => role.code).sort(),
       groupPermissions: [...group].sort(),
       companies: await Promise.all(
@@ -96,6 +96,29 @@ export class MeController {
         }),
       ),
     };
+  }
+
+  @Patch()
+  @ApiOperation({
+    summary: 'Update my profile',
+    description:
+      'Name, phone, language, photo and the directory phone setting, shared by every company ' +
+      '(PPL-05). Returns the same user object as `GET /me`.',
+  })
+  @ZodResponse({ status: 200, type: MeUserDto, description: 'The updated profile.' })
+  @ApiProblems({
+    401: 'UNAUTHENTICATED: no valid session.',
+    403: 'ORIGIN_NOT_ALLOWED: wrong Origin.',
+    422:
+      'FILE_NOT_FOUND (avatarFileId: not a completed avatar upload of yours, or already used), ' +
+      'or VALIDATION_FAILED (also for an empty body).',
+  })
+  async updateMe(@Body() body: UpdateMeDto) {
+    const userId = currentUserId();
+    if (userId === null) {
+      throw unauthenticated();
+    }
+    return this.users.profile(await this.users.updateProfile(userId, body));
   }
 
   @Post('password')

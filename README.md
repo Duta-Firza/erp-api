@@ -138,7 +138,8 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/auth/activation/check` | Public (IAM-03). `{ token }` → `{ email, companyName }` only; `422 TOKEN_INVALID`. |
 | `POST /api/v1/auth/activation` | Public (IAM-03). `{ token, password }` → `200 { user, company: { id, code } }` and the `erp_session` cookie: sets the password, accepts the invitation in its company and signs in. `422 TOKEN_INVALID`, `422 PASSWORD_POLICY_VIOLATED` (`password`). |
 | `/api/v1/invitations` | Tenant (IAM-03, `iam.invitation.manage`): `POST` `{ userIds }` (≤ 100) → `{ sent, notified, skipped: [{ userId, reason }] }` (reasons `not_member`, `user_disabled`, `already_invited`, `rate_limited`); `GET` (`?status=&userId=&limit=&cursor=`, newest first); `POST /{id}/resend` (`409 INVITATION_NOT_PENDING`, `ACCOUNT_ALREADY_ACTIVE`, `USER_DISABLED`, `ALREADY_INVITED`; `429 RATE_LIMITED`); `POST /{id}/revoke` (`409 INVITATION_NOT_PENDING`). |
-| `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies (with `logoUrl`). |
+| `GET /api/v1/me` | The signed-in user (`user` with `phone`, a presigned `avatarUrl` and `showPhoneInDirectory`), group roles and permissions, and companies (with `logoUrl`). |
+| `PATCH /api/v1/me` | Session only (PPL-05). `{ fullName?, phone?, locale?, avatarFileId?, showPhoneInDirectory? }` (at least one) → the same `user` object as `GET /me`. The phone is normalized to E.164 (`null` clears it); `avatarFileId` must be a completed `avatar` upload of the same user that no account uses (`422 FILE_NOT_FOUND`), `null` removes the photo, and a replaced or removed photo is soft-deleted. Audited as `user · update` with the diff. |
 | `POST /api/v1/files/uploads` | Session (PLT-02). `{ purpose, fileName, mimeType, sizeBytes, companyId? }` → `201 { uploadId, url, headers, expiresAt }`: a presigned `PUT` (10 minutes) to `tmp/<uploadId>`. The right depends on the purpose: `group_logo` needs `org.group_settings.update`, `company_logo` `org.company.update` (group roles) and `companyId`, `attachment` membership of `companyId`, `avatar` a session. `422 FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `COMPANY_REQUIRED`, `COMPANY_NOT_FOUND`; `503 STORAGE_UNAVAILABLE`. |
 | `POST /api/v1/files/uploads/{uploadId}/complete` | Session. Checks the stored size and magic number, moves the object to its final key, inserts the `files` row and audits it → `201 { id, url }`. `404 UPLOAD_NOT_FOUND` (unknown, expired after 15 minutes, or not yours), `422 UPLOAD_INCOMPLETE`, `422 FILE_CONTENT_MISMATCH` (the object is deleted). |
 | `GET /api/v1/files/{id}/url` | Session. A presigned `GET` (5 minutes) with the original name: shared images for anyone signed in, company files for those who can open the company; `404` otherwise. |
@@ -388,9 +389,11 @@ in the right context. Upload intents live in Redis for 15 minutes.
   context). Rows are never deleted: a replaced logo is soft-deleted, and the daily `files.cleanup`
   job (`storage` queue, 02:00 Jakarta time) purges the objects of files deleted 30 days ago
   (`purged_at`) and temporary uploads older than 24 hours.
-- **Logo URLs** (`logoUrl` on branding, group settings, companies and `/me` companies) are presigned
-  for 5 minutes and built from the file ID alone (the key is deterministic), so no `files` read is
-  needed across tenants.
+- **Image URLs** (`logoUrl` on branding, group settings, companies and `/me` companies; `avatarUrl`
+  on `/me`, login, employees and the directory) are presigned for 5 minutes and built from the file
+  ID alone (the key is deterministic), so no `files` read is needed across tenants.
+- **Profile photos** (PPL-05): `PATCH /me` attaches an `avatar` upload in the self context, so the
+  owner can soft-delete the replaced photo through `shared_update`.
 - **Local setup:** the Garage of the superproject's infra; put its keys in `.env` and run
   `pnpm cli storage:setup` once so the browser may upload from `APP_ORIGIN`.
 

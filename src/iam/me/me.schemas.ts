@@ -1,8 +1,22 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { localeSchema } from '../../common/schemas/common.schemas';
 import { COMPANY_STATUSES } from '../../db/schema';
 import { permissionCodeSchema, roleCodeSchema } from '../access/access.schemas';
 import { userSummarySchema } from '../auth/auth.schemas';
+import { fullNameInput, phoneInput } from '../users/person-data';
+
+export const meUserSchema = userSummarySchema
+  .extend({
+    phone: z.string().nullable().meta({ description: 'E.164.' }),
+    showPhoneInDirectory: z.boolean().meta({
+      description: 'Whether the employee directory shows the phone (off by default).',
+    }),
+  })
+  .meta({
+    id: 'MeUser',
+    description: 'The signed-in user’s own profile, the same in every company (PPL-05).',
+  });
 
 export const meCompanySchema = z
   .object({
@@ -25,7 +39,7 @@ export const meCompanySchema = z
 
 export const meResponseSchema = z
   .object({
-    user: userSummarySchema,
+    user: meUserSchema,
     groupRoles: z.array(roleCodeSchema).meta({ description: 'Group role codes.' }),
     groupPermissions: z.array(permissionCodeSchema).meta({
       description:
@@ -36,4 +50,33 @@ export const meResponseSchema = z
   })
   .meta({ id: 'MeResponse', description: 'The signed-in user, their roles and their companies.' });
 
+export const updateMeSchema = z
+  .strictObject({
+    fullName: fullNameInput.optional().meta({ description: '2 to 120 characters.' }),
+    phone: phoneInput.nullable().optional().meta({
+      description: 'Stored as E.164 (08... becomes +628...). Null or an empty string clears it.',
+    }),
+    locale: localeSchema.optional().meta({
+      description: 'The UI and email language after sign-in.',
+    }),
+    avatarFileId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          'A completed avatar upload of yours, not used yet (FILE_NOT_FOUND otherwise). Null ' +
+          'removes the photo. A replaced or removed photo is deleted.',
+      }),
+    showPhoneInDirectory: z.boolean().optional().meta({
+      description: 'Show the phone in the employee directory.',
+    }),
+  })
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
+    message: 'Send at least one field',
+  })
+  .meta({ id: 'UpdateMeRequest', description: 'Only the fields to change; at least one.' });
+
 export class MeResponseDto extends createZodDto(meResponseSchema) {}
+export class MeUserDto extends createZodDto(meUserSchema) {}
+export class UpdateMeDto extends createZodDto(updateMeSchema) {}

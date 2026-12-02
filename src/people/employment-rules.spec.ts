@@ -7,7 +7,6 @@ import {
   isPositionActive,
   localDate,
   managerProblem,
-  normalizePhone,
   reassignmentProblem,
 } from './employment-rules';
 
@@ -119,20 +118,5 @@ describe('person-data edit rule (PPL-01)', () => {
         activeEmploymentCount: 3,
       }),
     ).toBe(true);
-  });
-});
-
-describe('normalizePhone', () => {
-  it.each([
-    ['+62 812-3456-7890', '+6281234567890'],
-    ['0812 3456 7890', '+6281234567890'],
-    ['(021) 555.1234', '+62215551234'],
-    ['+1 415 555 0100', '+14155550100'],
-  ])('normalizes %s', (input, expected) => {
-    expect(normalizePhone(input)).toBe(expected);
-  });
-
-  it.each(['12345', '+0812345678', 'phone', '+62 812 3456 7890 1234 5'])('refuses %s', (input) => {
-    expect(normalizePhone(input)).toBeNull();
   });
 });

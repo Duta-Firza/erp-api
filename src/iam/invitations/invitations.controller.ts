@@ -172,6 +172,9 @@ export class ActivationController {
       body.password,
     );
     setSessionCookie(reply, sessionToken, this.sessions.cookieMaxAgeSeconds, this.env);
-    return { user: this.users.toSummary(user), company: { id: company.id, code: company.code } };
+    return {
+      user: await this.users.summary(user),
+      company: { id: company.id, code: company.code },
+    };
   }
 }

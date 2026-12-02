@@ -37,6 +37,7 @@ import {
   type AccountStatus,
   effectiveInvitationStatus,
 } from '../../iam/invitations/invitation-rules';
+import { UsersService } from '../../iam/users/users.service';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { PositionsService } from '../../org/positions/positions.service';
 import type { EmployeeRef, StructureUse } from '../../org/structure/employee-lookup';
@@ -66,7 +67,7 @@ export interface InvitationRef {
 
 export interface EmployeeSummaryView {
   readonly employee: EmployeeRow;
-  readonly person: { id: string; email: string; fullName: string };
+  readonly person: { id: string; email: string; fullName: string; avatarUrl: string | null };
   readonly department: Ref | null;
   readonly primaryPosition: PositionRef | null;
   readonly accountStatus: AccountStatus;
@@ -86,6 +87,8 @@ export interface EmployeeDetailView {
     email: string;
     fullName: string;
     phone: string | null;
+    /** The presigned profile photo URL (PPL-05), or `null`. */
+    avatarUrl: string | null;
     accountStatus: UserStatus;
     lastLoginAt: Date | null;
     activeEmploymentCount: number;
@@ -131,6 +134,7 @@ export class EmployeeReader {
     private readonly db: DbContext,
     private readonly companies: CompaniesService,
     private readonly positionsService: PositionsService,
+    private readonly users: UsersService,
   ) {}
 
   /** Today's date in the company timezone. */
@@ -152,6 +156,7 @@ export class EmployeeReader {
           employee: employees,
           email: users.email,
           fullName: users.fullName,
+          avatarFileId: users.avatarFileId,
           accountStatus,
           departmentCode: departments.code,
           departmentName: departments.name,
@@ -209,10 +214,18 @@ export class EmployeeReader {
         companyId,
         page.data.map((row) => row.employee.userId),
       );
+      const avatarUrls = await Promise.all(
+        page.data.map((row) => this.users.avatarUrl(row.avatarFileId)),
+      );
       return {
-        data: page.data.map((row) => ({
+        data: page.data.map((row, index) => ({
           employee: row.employee,
-          person: { id: row.employee.userId, email: row.email, fullName: row.fullName },
+          person: {
+            id: row.employee.userId,
+            email: row.email,
+            fullName: row.fullName,
+            avatarUrl: avatarUrls[index] ?? null,
+          },
           accountStatus: row.accountStatus,
           invitation: latest.get(row.employee.userId) ?? null,
           department:
@@ -244,6 +257,7 @@ export class EmployeeReader {
             email: users.email,
             fullName: users.fullName,
             phone: users.phone,
+            avatarFileId: users.avatarFileId,
             accountStatus: users.status,
             lastLoginAt: users.lastLoginAt,
             activeEmploymentCount: users.activeEmploymentCount,
@@ -288,9 +302,10 @@ export class EmployeeReader {
         return undefined;
       }
       const { employee } = row;
+      const { avatarFileId, ...person } = row.person;
       return {
         employee,
-        person: row.person,
+        person: { ...person, avatarUrl: await this.users.avatarUrl(avatarFileId) },
         department:
           employee.departmentId === null ||
           row.departmentCode === null ||
