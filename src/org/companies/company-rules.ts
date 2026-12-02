@@ -36,28 +36,3 @@ export function normalizeTaxId(input: string): string {
 export function isValidTaxId(normalized: string): boolean {
   return /^\d{15,16}$/.test(normalized);
 }
-
-/**
- * True when making `parentId` the parent of `companyId` would create a cycle (including pointing a
- * company at itself). `parentOf` maps every company to its current parent.
- */
-export function wouldCreateCycle(
-  companyId: string,
-  parentId: string,
-  parentOf: ReadonlyMap<string, string | null>,
-): boolean {
-  const seen = new Set<string>();
-  let current: string | null | undefined = parentId;
-  while (current !== null && current !== undefined) {
-    if (current === companyId) {
-      return true;
-    }
-    if (seen.has(current)) {
-      // An existing cycle elsewhere: stop rather than loop forever.
-      return true;
-    }
-    seen.add(current);
-    current = parentOf.get(current);
-  }
-  return false;
-}

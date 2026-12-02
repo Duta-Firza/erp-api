@@ -25,7 +25,8 @@ password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`)
 company role endpoints. Audit viewer (PLT-01): `GET /api/v1/audit-logs` (tenant) and
 `GET /api/v1/group/audit-logs`. Company settings (ORG-07): `company_settings` (created with each
 company) and `/api/v1/company-settings`. Work locations (ORG-04): `work_locations` and
-`/api/v1/work-locations`. Setup, environment and conventions are in [README.md](README.md).
+`/api/v1/work-locations`. Departments (ORG-05): `departments` (a tree) and `/api/v1/departments`.
+Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -115,6 +116,9 @@ change is any change to a route, a zod request or response schema, a status code
   Foreign keys between tenant tables are composite `(company_id, id)` keys, so every referenced table
   has `UNIQUE (company_id, id)`. Use `fieldProblem()`, `notFoundProblem()` and `conflictProblem()`
   from `src/common/problem/problems.ts`, and `test/support/company-fixture.ts` in HTTP tests.
+  Organization services learn about employees only through `EmployeeLookup`
+  (`src/org/structure/employee-lookup.ts`), which the people module registers itself with, because
+  the people module depends on the organization core and not the other way round.
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,
   `tenant_or_group_insert`), in a hand-written migration. Each tenant table's tests call
