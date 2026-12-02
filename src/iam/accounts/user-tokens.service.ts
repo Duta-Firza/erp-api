@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import { DbContext } from '../../db/db-context';
 import { type UserTokenPurpose, type UserTokenRow, userTokens } from '../../db/schema';
+import { AuditService } from '../../platform/audit/audit.service';
 import {
   generateSessionToken,
   hashSessionToken,
@@ -12,6 +13,8 @@ import {
 export const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60_000;
 /** How long an invitation's activation link works (IAM-03). */
 export const ACTIVATION_TOKEN_TTL_MS = 7 * 24 * 3600_000;
+/** Tokens used, revoked or expired this long ago are deleted by the daily `iam.tokens.purge`. */
+export const TOKEN_PURGE_AFTER_MS = 30 * 24 * 3600_000;
 
 /** Why a token cannot be used. Callers answer `422 TOKEN_INVALID` for every one of them. */
 export type TokenRejection = 'unknown' | 'wrong_purpose' | 'used' | 'revoked' | 'expired';
@@ -31,7 +34,10 @@ export type TokenLookup =
  */
 @Injectable()
 export class UserTokensService {
-  constructor(private readonly db: DbContext) {}
+  constructor(
+    private readonly db: DbContext,
+    private readonly audit: AuditService,
+  ) {}
 
   /**
    * Issues a token and revokes the user's earlier unused tokens of the same purpose. Returns the raw
@@ -107,6 +113,35 @@ export class UserTokensService {
       .where(and(eq(userTokens.id, id), isNull(userTokens.usedAt), isNull(userTokens.revokedAt)))
       .returning({ id: userTokens.id });
     return revoked.length > 0;
+  }
+
+  /**
+   * Daily job `iam.tokens.purge`: deletes tokens used, revoked or expired more than 30 days ago
+   * (their invitations keep the history, with `activation_token_id` set to null) and audits the
+   * count. Needs a job context (`actor_type = 'system'`).
+   */
+  async purgeEnded(now: Date = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - TOKEN_PURGE_AFTER_MS);
+    return this.db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(userTokens)
+        .where(
+          or(
+            lt(userTokens.usedAt, cutoff),
+            lt(userTokens.revokedAt, cutoff),
+            lt(userTokens.expiresAt, cutoff),
+          ),
+        )
+        .returning({ id: userTokens.id });
+      if (deleted.length > 0) {
+        await this.audit.record({
+          entityType: 'user_token',
+          action: 'purge',
+          metadata: { deleted: deleted.length, cutoff: cutoff.toISOString() },
+        });
+      }
+      return deleted.length;
+    });
   }
 
   /** Revokes every unused token of these purposes for the user, and returns how many. */

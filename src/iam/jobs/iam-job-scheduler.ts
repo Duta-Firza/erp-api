@@ -11,6 +11,7 @@ import {
   IAM_QUEUE,
   IamJob,
   PURGE_SESSIONS_SCHEDULE,
+  PURGE_TOKENS_SCHEDULE,
 } from './iam.queue';
 
 const RETRY_MS = 30_000;
@@ -42,6 +43,10 @@ export class IamJobScheduler implements OnApplicationBootstrap, OnApplicationShu
       });
       await this.queue.upsertJobScheduler(IamJob.ExpireInvitations, EXPIRE_INVITATIONS_SCHEDULE, {
         name: IamJob.ExpireInvitations,
+        data: {},
+      });
+      await this.queue.upsertJobScheduler(IamJob.PurgeTokens, PURGE_TOKENS_SCHEDULE, {
+        name: IamJob.PurgeTokens,
         data: {},
       });
     } catch (error) {

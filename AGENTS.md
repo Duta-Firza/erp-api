@@ -33,8 +33,9 @@ with the implicit `employee` role, and the daily `people.employments.close` job.
 (PLT-03): `EmailService` on the BullMQ `email` queue, typed `id`/`en` templates in a shared layout,
 the worker's SMTP sender with retries, and `pnpm cli email:test`. Password reset and change (IAM-02):
 `user_tokens`, `/api/v1/auth/password-reset/request|confirm` (the lookup runs in the worker),
-`/api/v1/me/password`, and the `password_reset` email. PPL-01 follow-ups: `POST
-/api/v1/employees/email-lookup` and the `managerEmployeeId` list filter. Invitations (IAM-03):
+`/api/v1/me/password` (throttled per user), the `password_reset` email, and the daily
+`iam.tokens.purge` job. PPL-01 follow-ups: `POST /api/v1/employees/email-lookup` and the
+`managerEmployeeId` list filter. Invitations (IAM-03):
 `invitations` (tenant and self policies), `/api/v1/invitations`, public `/api/v1/auth/activation`
 and `/check`, `accountStatus` on employees, and the daily `iam.invitations.expire` job. File storage
 (PLT-02): `files` (mixed, forced RLS), `ObjectStorage` on the S3 API (Garage locally),
@@ -120,9 +121,9 @@ change is any change to a route, a zod request or response schema, a status code
   request ID automatically.
 - **Email.** Send through `EmailService.send()` (import `EmailModule`), never with nodemailer
   directly. Enqueue after the triggering transaction commits, or, inside a request's tenant
-  transaction, as its last step, so a queue failure rolls the change back. A new email is a typed template in
-  `src/platform/email/templates/` (zod data schema, `id` and `en` copy, links from `appUrl()`)
-  registered in `EMAIL_TEMPLATES`, with rendering tests in both locales.
+  transaction, as its last step, so a queue failure rolls the change back. A new email is a typed
+  template in `src/platform/email/templates/` (zod data schema, `id` and `en` copy, links from
+  `appUrl()`) registered in `EMAIL_TEMPLATES`, with rendering tests in both locales.
 - **Database contexts (ADR 0009).** Services inject `DbContext`, never `DATABASE` or `PG_POOL`. Run
   queries on `db.executor` (the active transaction, or the pool outside one). Open transactions with
   `transaction()` (group-scoped tables), `withTenant(companyId)`, `withSelf()` or `withGroupScope()`

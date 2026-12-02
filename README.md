@@ -173,7 +173,9 @@ global guards run in order: `OriginGuard` (state-changing requests must send `Or
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
 expiry at most once per five minutes, up to `SESSION_MAX_DAYS`. Passwords are argon2id with the OWASP
 parameters (`@node-rs/argon2`) and are rehashed on login when the parameters change. The worker
-deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time)
+deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time),
+deletes account tokens used, revoked or expired more than 30 days ago (`iam.tokens.purge`, 03:15;
+invitations keep their history with `activation_token_id` set to null)
 and closes employments whose end date has passed (`people.employments.close`, daily at 00:00 in each
 company timezone: one schedule per timezone, one tenant transaction per company).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and

@@ -8,6 +8,7 @@ import {
   IAM_QUEUE,
   IamJob,
   PURGE_SESSIONS_SCHEDULE,
+  PURGE_TOKENS_SCHEDULE,
 } from '../../src/iam/jobs/iam.queue';
 import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
 import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
@@ -64,6 +65,15 @@ describe('worker', () => {
       name: IamJob.PurgeSessions,
       pattern: PURGE_SESSIONS_SCHEDULE.pattern,
       tz: PURGE_SESSIONS_SCHEDULE.tz,
+    });
+  });
+
+  it('schedules the daily account token purge', async () => {
+    const iamQueue = worker.get<Queue>(getQueueToken(IAM_QUEUE));
+    expect(await iamQueue.getJobScheduler(IamJob.PurgeTokens)).toMatchObject({
+      name: IamJob.PurgeTokens,
+      pattern: PURGE_TOKENS_SCHEDULE.pattern,
+      tz: PURGE_TOKENS_SCHEDULE.tz,
     });
   });
 
