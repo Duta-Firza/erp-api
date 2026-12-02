@@ -142,7 +142,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/files/uploads` | Session (PLT-02). `{ purpose, fileName, mimeType, sizeBytes, companyId? }` → `201 { uploadId, url, headers, expiresAt }`: a presigned `PUT` (10 minutes) to `tmp/<uploadId>`. The right depends on the purpose: `group_logo` needs `org.group_settings.update`, `company_logo` `org.company.update` (group roles) and `companyId`, `attachment` membership of `companyId`, `avatar` a session. `422 FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `COMPANY_REQUIRED`, `COMPANY_NOT_FOUND`; `503 STORAGE_UNAVAILABLE`. |
 | `POST /api/v1/files/uploads/{uploadId}/complete` | Session. Checks the stored size and magic number, moves the object to its final key, inserts the `files` row and audits it → `201 { id, url }`. `404 UPLOAD_NOT_FOUND` (unknown, expired after 15 minutes, or not yours), `422 UPLOAD_INCOMPLETE`, `422 FILE_CONTENT_MISMATCH` (the object is deleted). |
 | `GET /api/v1/files/{id}/url` | Session. A presigned `GET` (5 minutes) with the original name: shared images for anyone signed in, company files for those who can open the company; `404` otherwise. |
-| `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`. |
+| `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`; after `LOGIN_MAX_FAILURES_PER_EMAIL` wrong current passwords within `LOGIN_FAILURE_WINDOW_MINUTES`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`) for `LOGIN_LOCKOUT_MINUTES`, audited as `user · password_change_locked`; `503` when Redis is down. |
 | `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page (`logoUrl` presigned, 5 minutes). |
 | `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language, and `logoFileId` (a `group_logo` upload, or `null`; the previous logo is soft-deleted; `422 FILE_NOT_FOUND`) (`org.group_settings.read` / `.update`). |
 | `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}` (`logoFileId`: a `company_logo` upload of that company, or `null`; responses carry `logoFileId` and a presigned `logoUrl`), `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
@@ -173,7 +173,9 @@ global guards run in order: `OriginGuard` (state-changing requests must send `Or
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
 expiry at most once per five minutes, up to `SESSION_MAX_DAYS`. Passwords are argon2id with the OWASP
 parameters (`@node-rs/argon2`) and are rehashed on login when the parameters change. The worker
-deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time)
+deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time),
+deletes account tokens used, revoked or expired more than 30 days ago (`iam.tokens.purge`, 03:15;
+invitations keep their history with `activation_token_id` set to null)
 and closes employments whose end date has passed (`people.employments.close`, daily at 00:00 in each
 company timezone: one schedule per timezone, one tenant transaction per company).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and

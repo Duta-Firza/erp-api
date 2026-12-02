@@ -8,6 +8,7 @@ import { FilesService } from '../../platform/storage/files.service';
 import { AccessService } from '../access/access.service';
 import { EmploymentDirectory } from '../access/employment-directory';
 import { resolvePermissions } from '../access/permission-resolution';
+import { PasswordChangeThrottle } from '../accounts/password-change-throttle';
 import { PasswordsService } from '../accounts/passwords.service';
 import { unauthenticated } from '../auth/auth.guard';
 import { ChangePasswordDto } from '../auth/auth.schemas';
@@ -27,6 +28,7 @@ export class MeController {
     private readonly roles: RolesService,
     private readonly employments: EmploymentDirectory,
     private readonly passwords: PasswordsService,
+    private readonly changeThrottle: PasswordChangeThrottle,
     private readonly files: FilesService,
   ) {}
 
@@ -102,7 +104,8 @@ export class MeController {
     summary: 'Change my password',
     description:
       'Checks the current password, sets the new one and signs out every **other** session. This ' +
-      'session stays signed in.',
+      'session stays signed in. After 5 wrong current passwords within 15 minutes, changes are ' +
+      'locked for 15 minutes.',
   })
   @ApiNoContentResponse({ description: 'Password changed.' })
   @ApiProblems({
@@ -111,17 +114,17 @@ export class MeController {
     422:
       'CURRENT_PASSWORD_INVALID (currentPassword), PASSWORD_POLICY_VIOLATED (newPassword), or ' +
       'VALIDATION_FAILED.',
+    429: 'TOO_MANY_ATTEMPTS: too many wrong current passwords. See Retry-After.',
+    503: 'SERVICE_UNAVAILABLE: the throttle cannot be reached.',
   })
   async changeMyPassword(@Body() body: ChangePasswordDto): Promise<void> {
     const actor = currentRequestContext()?.actor;
     if (actor?.type !== 'user' || actor.sessionId === null) {
       throw unauthenticated();
     }
-    await this.passwords.change(
-      actor.userId,
-      actor.sessionId,
-      body.currentPassword,
-      body.newPassword,
+    const { userId, sessionId } = actor;
+    await this.changeThrottle.guard(userId, () =>
+      this.passwords.change(userId, sessionId, body.currentPassword, body.newPassword),
     );
   }
 }

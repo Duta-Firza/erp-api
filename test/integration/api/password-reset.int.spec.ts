@@ -13,6 +13,7 @@ import {
   APP_ORIGIN,
   asSession,
   createApiTestApp,
+  exhaustedIp,
   type InjectResponse,
   insertUserWithPassword,
   postLogin,
@@ -316,7 +317,7 @@ describe('password reset rate limits (IAM-02)', () => {
   });
 
   it('queues at most 20 requests per IP per hour', async () => {
-    const ip = randomIp();
+    const ip = exhaustedIp();
     const emails = Array.from({ length: 21 }, () => uniqueEmail('ip'));
     for (const email of emails) {
       expect((await requestReset(app, email, ip)).statusCode).toBe(202);
@@ -328,11 +329,11 @@ describe('password reset rate limits (IAM-02)', () => {
 
   it('keeps only the request data the worker needs', async () => {
     const email = uniqueEmail('payload');
-    await requestReset(app, email, '198.18.0.9');
+    await requestReset(app, email, '192.0.2.9');
     const job = (await queue.getJobs(['waiting'])).find((item) => item.data.email === email);
     expect(job?.data).toEqual({
       email,
-      ip: '198.18.0.9',
+      ip: '192.0.2.9',
       requestId: expect.any(String),
       userAgent: 'lightMyRequest',
     });
@@ -420,6 +421,80 @@ describe('POST /api/v1/me/password (IAM-02)', () => {
       actorUserId: user.id,
       metadata: { revokedSessions: 1 },
     });
+  });
+
+  it('locks password changes after 5 wrong current passwords (429, audited once)', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const wrong = await change(session, {
+        currentPassword: `wrong-password-${attempt}`,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(codeOf(wrong)).toBe('CURRENT_PASSWORD_INVALID');
+    }
+    // Locked: even the right current password is refused, and nothing changes.
+    const locked = await change(session, {
+      currentPassword: TEST_PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+    expect(locked.statusCode).toBe(429);
+    expect(codeOf(locked)).toBe('TOO_MANY_ATTEMPTS');
+    expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await postLogin(app, user.email, TEST_PASSWORD)).statusCode).toBe(200);
+    const audit = await userAudit(user.id);
+    expect(audit.filter((entry) => entry.action === 'password_change_locked')).toEqual([
+      expect.objectContaining({ actorUserId: user.id, metadata: { lockoutMinutes: 15 } }),
+    ]);
+    expect(audit.some((entry) => entry.action === 'password_change')).toBe(false);
+  });
+
+  it('resets the count after a successful change', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    const wrongTimes = async (times: number) => {
+      for (let attempt = 0; attempt < times; attempt++) {
+        const response = await change(session, {
+          currentPassword: 'not-my-password',
+          newPassword: 'Another-long-passphrase',
+        });
+        expect(codeOf(response)).toBe('CURRENT_PASSWORD_INVALID');
+      }
+    };
+    await wrongTimes(4);
+    expect(
+      (await change(session, { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD }))
+        .statusCode,
+    ).toBe(204);
+    await wrongTimes(4);
+    expect(
+      (
+        await change(session, {
+          currentPassword: NEW_PASSWORD,
+          newPassword: 'Third-long-passphrase',
+        })
+      ).statusCode,
+    ).toBe(204);
+  });
+
+  it('fails closed with 503 when Redis is down', async () => {
+    const user = await insertUserWithPassword(testDb.db);
+    const session = await signIn(app, user.email);
+    const down = await createApiTestApp({
+      env: { REDIS_URL: `redis://127.0.0.1:${await closedPort()}` },
+    });
+    try {
+      const response = await asSession(down, session, {
+        method: 'POST',
+        url: '/api/v1/me/password',
+        payload: { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD },
+      });
+      expect(response.statusCode).toBe(503);
+      expect(codeOf(response)).toBe('SERVICE_UNAVAILABLE');
+    } finally {
+      await down.close();
+    }
+    expect((await postLogin(app, user.email, TEST_PASSWORD)).statusCode).toBe(200);
   });
 
   it('needs a session and the app origin', async () => {

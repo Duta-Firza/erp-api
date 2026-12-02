@@ -4,6 +4,7 @@ import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { PasswordResetIssuer } from '../accounts/password-reset-issuer';
+import { UserTokensService } from '../accounts/user-tokens.service';
 import { InvitationExpiry } from '../invitations/invitation-expiry';
 import { SessionsService } from '../sessions/sessions.service';
 import {
@@ -13,6 +14,7 @@ import {
   type PasswordResetRequestData,
   type PasswordResetRequestResult,
   type PurgeSessionsResult,
+  type PurgeTokensResult,
 } from './iam.queue';
 
 type IamJobRecord = Job<Partial<PasswordResetRequestData>>;
@@ -26,13 +28,16 @@ export class IamProcessor extends WorkerHost {
     private readonly passwordResets: PasswordResetIssuer,
     private readonly invitations: InvitationExpiry,
     private readonly companies: CompaniesService,
+    private readonly tokens: UserTokensService,
   ) {
     super();
   }
 
   async process(
     job: IamJobRecord,
-  ): Promise<PurgeSessionsResult | PasswordResetRequestResult | ExpireInvitationsResult> {
+  ): Promise<
+    PurgeSessionsResult | PasswordResetRequestResult | ExpireInvitationsResult | PurgeTokensResult
+  > {
     switch (job.name) {
       case IamJob.PurgeSessions: {
         const deleted = await runWithContext(systemContext(job.name), () =>
@@ -45,6 +50,13 @@ export class IamProcessor extends WorkerHost {
         return this.requestPasswordReset(job);
       case IamJob.ExpireInvitations:
         return runWithContext(systemContext(job.name), () => this.expireInvitations());
+      case IamJob.PurgeTokens: {
+        const deleted = await runWithContext(systemContext(job.name), () =>
+          this.tokens.purgeEnded(),
+        );
+        this.logger.log(`Purged ${deleted} ended account tokens`);
+        return { deleted };
+      }
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue "${IAM_QUEUE}"`);
     }

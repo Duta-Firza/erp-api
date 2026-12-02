@@ -11,6 +11,8 @@ export const IamJob = {
   RequestPasswordReset: 'iam.password_reset.request',
   /** Daily: marks pending invitations whose activation link expired as `expired` (IAM-03). */
   ExpireInvitations: 'iam.invitations.expire',
+  /** Daily: deletes account tokens used, revoked or expired more than 30 days ago (IAM-02/03). */
+  PurgeTokens: 'iam.tokens.purge',
 } as const;
 
 /** Job data of {@link IamJob.RequestPasswordReset}: the input and the request it came from. */
@@ -33,6 +35,13 @@ export type PasswordResetRequestOutcome = 'sent' | 'no_account' | 'user_disabled
 
 /** 03:00 every day, Jakarta time. */
 export const PURGE_SESSIONS_SCHEDULE = { pattern: '0 3 * * *', tz: 'Asia/Jakarta' } as const;
+
+/** 03:15 every day, Jakarta time, after the session purge. */
+export const PURGE_TOKENS_SCHEDULE = { pattern: '15 3 * * *', tz: 'Asia/Jakarta' } as const;
+
+export interface PurgeTokensResult {
+  readonly deleted: number;
+}
 
 /** 01:00 every day, Jakarta time. Expiry is an instant, so one run covers every timezone. */
 export const EXPIRE_INVITATIONS_SCHEDULE = { pattern: '0 1 * * *', tz: 'Asia/Jakarta' } as const;

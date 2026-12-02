@@ -273,8 +273,11 @@ export const invitations = pgTable(
     /** The address the invitation was sent to. */
     email: citext().notNull(),
     status: text().$type<InvitationStatus>().notNull(),
-    /** Null for `notified`. */
-    activationTokenId: uuid().references(() => userTokens.id),
+    /**
+     * Null for `notified`, and once the daily purge deleted the token (30 days after it was used,
+     * revoked or expired).
+     */
+    activationTokenId: uuid().references(() => userTokens.id, { onDelete: 'set null' }),
     /** When the activation link stops working. Null for `notified`. */
     expiresAt: timestamptz(),
     /** Null when sent by the CLI or a job. */
@@ -298,7 +301,7 @@ export const invitations = pgTable(
     ),
     check(
       'invitations_token_consistency',
-      sql`(${t.status} = 'notified') = (${t.activationTokenId} is null) and (${t.activationTokenId} is null) = (${t.expiresAt} is null)`,
+      sql`(${t.status} = 'notified') = (${t.expiresAt} is null) and (${t.status} <> 'notified' or ${t.activationTokenId} is null)`,
     ),
     check(
       'invitations_accepted_at',
