@@ -15,7 +15,9 @@ validation, Drizzle with migrations, BullMQ worker, OpenAPI at `/api/docs`. The 
 Platform core (PLT-01): the database contexts of ADR 0009, the request context, and the audit log
 service with the `users`, `companies` and `audit_logs` tables. Login and sessions (IAM-01): cookie
 sessions, the global `OriginGuard` and `AuthGuard`, login rate limits in Redis, `/api/v1/me`, and the
-daily session purge job. Setup, environment and conventions are in [README.md](README.md).
+daily session purge job. Roles and permissions (IAM-05): the permission catalog in code, synced at
+startup, `@RequirePermission()` with the global `PermissionGuard`, group role assignments. Setup,
+environment and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -72,6 +74,11 @@ change is any change to a route, a zod request or response schema, a status code
   `application/problem+json`; the generic `default` problem response is added automatically.
 - Expected errors: `throw new ProblemException({ status, code: 'UPPER_SNAKE_CASE', detail })`. Never put
   internals in `detail` or extension members. Document them with `@ApiProblems({ 409: 'CODE: ...' })`.
+- **Permissions.** Add new permission codes and role mappings to
+  `src/iam/access/permission-catalog.ts` (it syncs at startup) and guard every endpoint with
+  `@RequirePermission('<module>.<resource>.<action>')`. Only endpoints that act on the signed-in user's
+  own data may skip it (`SESSION_ONLY` in `test/http/route-access.http.spec.ts`). Lists use the cursor
+  helpers in `src/common/pagination/cursor.ts`.
 - **Authentication.** Every endpoint needs a session; mark the rare public one `@Public()`. Read the
   signed-in user with `currentUserId()` or `currentRequestContext()`. HTTP tests that need a session
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).

@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm';
-import { check, index, inet, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  inet,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { bytea, citext, type Locale, timestamptz } from './columns';
 
 export const USER_STATUSES = ['active', 'disabled'] as const;
@@ -81,3 +91,88 @@ export const sessions = pgTable(
 );
 
 export type SessionRow = typeof sessions.$inferSelect;
+
+/** Permission catalog, synced from `src/iam/access/permission-catalog.ts` (IAM-05). Group-scoped. */
+export const permissions = pgTable(
+  'permissions',
+  {
+    /** `<module>.<resource>.<action>` */
+    code: text().primaryKey(),
+    module: text().notNull(),
+    /** `group`: only group roles grant it. `company`: evaluated against the active company. */
+    scope: text().$type<'group' | 'company'>().notNull(),
+    description: text().notNull(),
+    /** Set when the code disappears from the catalog. Never deleted. */
+    deprecatedAt: timestamptz(),
+  },
+  (t) => [
+    check(
+      'permissions_code_format',
+      sql`${t.code} ~ '^[a-z][a-z_]*[.][a-z][a-z_]*[.][a-z][a-z_]*$'`,
+    ),
+    check(
+      'permissions_module',
+      sql`${t.module} in ('iam', 'org', 'people', 'platform', 'attendance', 'approvals', 'leave')`,
+    ),
+    check('permissions_scope', sql`${t.scope} in ('group', 'company')`),
+  ],
+);
+
+/** Roles (IAM-05). The MVP has system roles only, synced from code. Group-scoped. */
+export const roles = pgTable(
+  'roles',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    code: text().notNull().unique('roles_code_key'),
+    scope: text().$type<'group' | 'company'>().notNull(),
+    isSystem: boolean().notNull().default(true),
+    createdAt: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check('roles_code_format', sql`${t.code} ~ '^[a-z][a-z_]*$'`),
+    check('roles_scope', sql`${t.scope} in ('group', 'company')`),
+  ],
+);
+
+/** Which permissions each role grants, synced from code. The super admin wildcard has no rows. */
+export const rolePermissions = pgTable(
+  'role_permissions',
+  {
+    roleId: uuid()
+      .notNull()
+      .references(() => roles.id),
+    permissionCode: text()
+      .notNull()
+      .references(() => permissions.code),
+  },
+  (t) => [
+    primaryKey({ name: 'role_permissions_pkey', columns: [t.roleId, t.permissionCode] }),
+    index('role_permissions_permission_code_idx').on(t.permissionCode),
+  ],
+);
+
+/** Group-scope role assignments (IAM-05). Group-scoped. */
+export const groupRoleAssignments = pgTable(
+  'group_role_assignments',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    /** Must be a group-scope role (checked by the service). */
+    roleId: uuid()
+      .notNull()
+      .references(() => roles.id),
+    createdAt: timestamptz().notNull().defaultNow(),
+    /** Null when assigned by the CLI. */
+    createdBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('group_role_assignments_user_role_key').on(t.userId, t.roleId),
+    index('group_role_assignments_role_id_idx').on(t.roleId),
+  ],
+);
+
+export type PermissionRow = typeof permissions.$inferSelect;
+export type RoleRow = typeof roles.$inferSelect;
+export type GroupRoleAssignmentRow = typeof groupRoleAssignments.$inferSelect;

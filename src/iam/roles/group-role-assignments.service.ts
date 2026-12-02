@@ -1,0 +1,204 @@
+import { Injectable } from '@nestjs/common';
+import { and, asc, eq, gt } from 'drizzle-orm';
+import { currentUserId } from '../../common/context/request-context';
+import { decodeCursor, toPage } from '../../common/pagination/cursor';
+import { ProblemException } from '../../common/problem/problem.exception';
+import { DbContext } from '../../db/db-context';
+import { groupRoleAssignments, roles, type UserStatus, users } from '../../db/schema';
+import { AuditService } from '../../platform/audit/audit.service';
+import { createdValues } from '../../platform/audit/audit-changes';
+import { GROUP_SUPER_ADMIN, type GroupRoleCode } from '../access/permission-catalog';
+import { removesLastHolder } from './last-admin';
+import { RolesService } from './roles.service';
+
+export interface GroupRoleAssignmentView {
+  readonly id: string;
+  readonly roleCode: GroupRoleCode;
+  readonly user: { id: string; email: string; fullName: string; status: UserStatus };
+  readonly createdAt: string;
+  readonly createdBy: string | null;
+}
+
+/** Group roles and their holders (IAM-05). Group-scoped tables: no database context needed. */
+@Injectable()
+export class GroupRoleAssignmentsService {
+  constructor(
+    private readonly db: DbContext,
+    private readonly roles: RolesService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(query: {
+    roleCode?: GroupRoleCode | undefined;
+    limit: number;
+    cursor?: string | undefined;
+  }): Promise<{ data: GroupRoleAssignmentView[]; nextCursor: string | null }> {
+    const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 1)[0];
+    const rows = await this.selectViews()
+      .where(
+        and(
+          eq(roles.scope, 'group'),
+          query.roleCode === undefined ? undefined : eq(roles.code, query.roleCode),
+          after === undefined ? undefined : gt(groupRoleAssignments.id, after),
+        ),
+      )
+      .orderBy(asc(groupRoleAssignments.id))
+      .limit(query.limit + 1);
+    return toPage(rows.map(toView), query.limit, (row) => [row.id]);
+  }
+
+  /** Assigns a group role and audits it. `422 USER_NOT_FOUND`, `409 ROLE_ALREADY_ASSIGNED`. */
+  async assign(userId: string, roleCode: GroupRoleCode): Promise<GroupRoleAssignmentView> {
+    const result = await this.ensureAssigned(userId, roleCode);
+    if (!result.created) {
+      throw new ProblemException({
+        status: 409,
+        code: 'ROLE_ALREADY_ASSIGNED',
+        detail: 'The user already holds this role.',
+      });
+    }
+    return result.assignment;
+  }
+
+  /**
+   * Assigns the role unless the user already holds it (idempotent; the CLI uses it). Only a new
+   * assignment is audited.
+   */
+  async ensureAssigned(
+    userId: string,
+    roleCode: GroupRoleCode,
+  ): Promise<{ created: boolean; assignment: GroupRoleAssignmentView }> {
+    return this.db.transaction(async (tx) => {
+      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId));
+      if (user === undefined) {
+        throw new ProblemException({
+          status: 422,
+          code: 'USER_NOT_FOUND',
+          detail: 'The user does not exist.',
+          errors: [{ path: 'userId', code: 'USER_NOT_FOUND', message: 'Unknown user' }],
+        });
+      }
+      const roleId = await this.roles.idOf(roleCode);
+      const inserted = await tx
+        .insert(groupRoleAssignments)
+        .values({ userId, roleId, createdBy: currentUserId() })
+        .onConflictDoNothing()
+        .returning({ id: groupRoleAssignments.id });
+      const created = inserted[0];
+      if (created !== undefined) {
+        await this.audit.record({
+          entityType: 'role_assignment',
+          entityId: created.id,
+          action: 'create',
+          companyId: null,
+          changes: createdValues({ scope: 'group', userId, roleCode }),
+        });
+      }
+      const [row] = await this.selectViews().where(
+        and(eq(groupRoleAssignments.userId, userId), eq(groupRoleAssignments.roleId, roleId)),
+      );
+      if (row === undefined) {
+        throw new Error('group role assignment vanished inside its transaction');
+      }
+      return { created: created !== undefined, assignment: toView(row) };
+    });
+  }
+
+  /** Removes an assignment and audits it. `404`, or `409 LAST_SUPER_ADMIN` for the last one. */
+  async remove(id: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({
+          id: groupRoleAssignments.id,
+          userId: groupRoleAssignments.userId,
+          roleId: groupRoleAssignments.roleId,
+          roleCode: roles.code,
+        })
+        .from(groupRoleAssignments)
+        .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+        .where(eq(groupRoleAssignments.id, id));
+      if (target === undefined) {
+        throw new ProblemException({
+          status: 404,
+          code: 'NOT_FOUND',
+          detail: 'The role assignment does not exist.',
+        });
+      }
+      if (target.roleCode === GROUP_SUPER_ADMIN) {
+        // Lock every holder in a fixed order, so concurrent removals cannot both pass the check.
+        const holders = await tx
+          .select({ id: groupRoleAssignments.id })
+          .from(groupRoleAssignments)
+          .where(eq(groupRoleAssignments.roleId, target.roleId))
+          .orderBy(asc(groupRoleAssignments.id))
+          .for('update');
+        if (
+          removesLastHolder(
+            holders.map((holder) => holder.id),
+            id,
+          )
+        ) {
+          throw new ProblemException({
+            status: 409,
+            code: 'LAST_SUPER_ADMIN',
+            detail: 'The last Group Super Admin cannot be removed.',
+          });
+        }
+      }
+      const deleted = await tx
+        .delete(groupRoleAssignments)
+        .where(eq(groupRoleAssignments.id, id))
+        .returning({ id: groupRoleAssignments.id });
+      if (deleted.length === 0) {
+        throw new ProblemException({
+          status: 404,
+          code: 'NOT_FOUND',
+          detail: 'The role assignment does not exist.',
+        });
+      }
+      await this.audit.record({
+        entityType: 'role_assignment',
+        entityId: id,
+        action: 'delete',
+        companyId: null,
+        metadata: { scope: 'group', userId: target.userId, roleCode: target.roleCode },
+      });
+    });
+  }
+
+  private selectViews() {
+    return this.db.executor
+      .select({
+        id: groupRoleAssignments.id,
+        roleCode: roles.code,
+        createdAt: groupRoleAssignments.createdAt,
+        createdBy: groupRoleAssignments.createdBy,
+        userId: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        status: users.status,
+      })
+      .from(groupRoleAssignments)
+      .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+      .innerJoin(users, eq(users.id, groupRoleAssignments.userId));
+  }
+}
+
+function toView(row: {
+  id: string;
+  roleCode: string;
+  createdAt: Date;
+  createdBy: string | null;
+  userId: string;
+  email: string;
+  fullName: string;
+  status: UserStatus;
+}): GroupRoleAssignmentView {
+  return {
+    id: row.id,
+    roleCode: row.roleCode as GroupRoleCode,
+    user: { id: row.userId, email: row.email, fullName: row.fullName, status: row.status },
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy,
+  };
+}

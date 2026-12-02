@@ -1,0 +1,127 @@
+/**
+ * The permission catalog and the system roles (IAM-05). This file is the source of truth: at startup
+ * the API syncs the `permissions`, `roles` and `role_permissions` tables to it. Later features add
+ * their permissions here, each in its own spec.
+ *
+ * Codes are `<module>.<resource>.<action>`. A `group` permission can only come from a group role. A
+ * `company` permission comes from a company role in the active company, or from a group role (then it
+ * applies in every company).
+ */
+export const PERMISSION_SCOPES = ['group', 'company'] as const;
+export type PermissionScope = (typeof PERMISSION_SCOPES)[number];
+
+export const PERMISSION_MODULES = [
+  'iam',
+  'org',
+  'people',
+  'platform',
+  'attendance',
+  'approvals',
+  'leave',
+] as const;
+export type PermissionModule = (typeof PERMISSION_MODULES)[number];
+
+export interface PermissionDefinition {
+  readonly scope: PermissionScope;
+  readonly description: string;
+}
+
+export const PERMISSIONS = {
+  'org.group_settings.read': { scope: 'group', description: 'Read group settings' },
+  'org.group_settings.update': { scope: 'group', description: 'Update group settings' },
+  'org.company.read': { scope: 'company', description: 'Read company profiles' },
+  'org.company.create': { scope: 'group', description: 'Create companies' },
+  'org.company.update': { scope: 'group', description: 'Update companies' },
+  'org.company.archive': { scope: 'group', description: 'Archive and unarchive companies' },
+  'org.company.access_any': {
+    scope: 'group',
+    description: "Open any company's tenant context (audited)",
+  },
+  'iam.user.read': { scope: 'group', description: 'Search users across the group' },
+  'iam.role.read': { scope: 'company', description: 'View roles and their permissions' },
+  'iam.role_assignment.read': {
+    scope: 'company',
+    description: 'View who holds which role in the company',
+  },
+  'iam.role_assignment.manage': {
+    scope: 'company',
+    description: 'Assign and remove company roles',
+  },
+  'iam.group_role_assignment.manage': {
+    scope: 'group',
+    description: 'Assign and remove group roles',
+  },
+  'platform.audit_log.read': { scope: 'company', description: 'View the audit log' },
+} as const satisfies Record<string, PermissionDefinition>;
+
+export type PermissionCode = keyof typeof PERMISSIONS;
+export const PERMISSION_CODES = Object.keys(PERMISSIONS).sort() as [
+  PermissionCode,
+  ...PermissionCode[],
+];
+
+export interface RoleDefinition {
+  readonly scope: PermissionScope;
+  /** `'all'`: every permission, including future ones (the Group Super Admin wildcard). */
+  readonly permissions: 'all' | readonly PermissionCode[];
+  /** Implicit roles are never stored as assignments (`employee` comes from employment, PPL-01). */
+  readonly implicit?: true;
+}
+
+export const SYSTEM_ROLES = {
+  group_super_admin: { scope: 'group', permissions: 'all' },
+  company_admin: {
+    scope: 'company',
+    permissions: [
+      'org.company.read',
+      'iam.role.read',
+      'iam.role_assignment.read',
+      'iam.role_assignment.manage',
+      'platform.audit_log.read',
+    ],
+  },
+  hr_admin: {
+    scope: 'company',
+    permissions: ['org.company.read', 'iam.role.read', 'iam.role_assignment.read'],
+  },
+  employee: { scope: 'company', permissions: [], implicit: true },
+} as const satisfies Record<string, RoleDefinition>;
+
+export type RoleCode = keyof typeof SYSTEM_ROLES;
+export const ROLE_CODES = Object.keys(SYSTEM_ROLES) as [RoleCode, ...RoleCode[]];
+
+export const GROUP_SUPER_ADMIN: RoleCode = 'group_super_admin';
+export const COMPANY_ADMIN: RoleCode = 'company_admin';
+
+/** Group roles that can be assigned (`group_role_assignments`). */
+export const GROUP_ROLE_CODES = ['group_super_admin'] as const satisfies readonly RoleCode[];
+export type GroupRoleCode = (typeof GROUP_ROLE_CODES)[number];
+
+/** Company roles that can be assigned (`company_role_assignments`). `employee` is implicit. */
+export const ASSIGNABLE_COMPANY_ROLE_CODES = [
+  'company_admin',
+  'hr_admin',
+] as const satisfies readonly RoleCode[];
+export type AssignableCompanyRoleCode = (typeof ASSIGNABLE_COMPANY_ROLE_CODES)[number];
+
+export function isPermissionCode(value: string): value is PermissionCode {
+  return Object.hasOwn(PERMISSIONS, value);
+}
+
+export function isRoleCode(value: string): value is RoleCode {
+  return Object.hasOwn(SYSTEM_ROLES, value);
+}
+
+export function permissionScope(code: PermissionCode): PermissionScope {
+  return PERMISSIONS[code].scope;
+}
+
+export function permissionModule(code: PermissionCode): PermissionModule {
+  return code.slice(0, code.indexOf('.')) as PermissionModule;
+}
+
+/** The permissions a role grants, with the wildcard expanded to the current catalog. */
+export function rolePermissions(code: RoleCode): readonly PermissionCode[] {
+  const permissions: RoleDefinition['permissions'] = SYSTEM_ROLES[code].permissions;
+  return permissions === 'all' ? PERMISSION_CODES : permissions;
+}

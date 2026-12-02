@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isIP } from 'node:net';
 import type { FastifyRequest } from 'fastify';
+import type { EffectivePermissions } from '../../iam/access/permission-resolution';
 
 /** Longest user agent kept in sessions and audit entries. */
 export const USER_AGENT_MAX_LENGTH = 500;
@@ -14,6 +15,8 @@ export type Actor =
 
 export interface TenantContext {
   readonly companyId: string;
+  /** The user's effective permissions in this company, resolved by the tenant guard. */
+  readonly permissions: EffectivePermissions;
 }
 
 /**

@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { currentUserId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
+import { AccessService } from '../access/access.service';
 import { unauthenticated } from '../auth/auth.guard';
 import { UsersService } from '../users/users.service';
 import { MeResponseDto } from './me.schemas';
@@ -10,7 +11,10 @@ import { MeResponseDto } from './me.schemas';
 @ApiTags('me')
 @Controller({ path: 'me', version: '1' })
 export class MeController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly access: AccessService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -27,11 +31,13 @@ export class MeController {
     if (user === undefined) {
       throw unauthenticated();
     }
-    // Group roles and permissions arrive with IAM-05, companies with ORG-03.
+    const groupRoles = await this.access.groupRoles(user.id);
+    const { group } = await this.access.groupPermissions(user.id);
+    // Companies arrive with ORG-03.
     return {
       user: this.users.toSummary(user),
-      groupRoles: [],
-      groupPermissions: [],
+      groupRoles: groupRoles.map((role) => role.code).sort(),
+      groupPermissions: [...group].sort(),
       companies: [],
     };
   }
