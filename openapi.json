@@ -4254,6 +4254,113 @@
         ]
       }
     },
+    "/api/v1/me/companies": {
+      "get": {
+        "description": "The companies of `GET /me` (ordered by code), each with the roles held there, the active employment summary and the ended employments (\"Riwayat\"). Nothing about companies the user cannot open.",
+        "operationId": "listMyCompanies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCompanyList"
+                }
+              }
+            },
+            "description": "The companies."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My companies",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/default-company": {
+      "put": {
+        "description": "The company `/` opens on a device without a last-used company (PPL-02). Only a company of `GET /me` `companies`; null clears it.",
+        "operationId": "setMyDefaultCompany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultCompanyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "COMPANY_NOT_AVAILABLE (companyId): you cannot open this company. VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Set my default company",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/employment": {
       "get": {
         "description": "Read-only: the active record, or the latest ended one. Needs X-Company-Id.",
@@ -8054,6 +8161,13 @@
             },
             "type": "array"
           },
+          "defaultCompanyId": {
+            "description": "The default company (PPL-02): `/` opens it on a device without a last-used company. Always one of `companies`; a default the user can no longer open is cleared.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "groupPermissions": {
             "description": "Permissions from group roles (every permission for a Group Super Admin). Company permissions here apply in every company.",
             "items": {
@@ -8076,6 +8190,7 @@
           "user",
           "groupRoles",
           "groupPermissions",
+          "defaultCompanyId",
           "companies"
         ],
         "type": "object"
@@ -8120,6 +8235,166 @@
           "avatarUrl",
           "phone",
           "showPhoneInDirectory"
+        ],
+        "type": "object"
+      },
+      "MyCompany": {
+        "description": "A company the user can open, with their place in it.",
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/MyCompanyRef"
+          },
+          "employment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MyEmploymentSummary"
+              }
+            ],
+            "description": "The active employment there; null for role-only members.",
+            "nullable": true
+          },
+          "endedEmployments": {
+            "description": "Ended employments there (\"Riwayat\"), newest first.",
+            "items": {
+              "$ref": "#/components/schemas/MyEmploymentSummary"
+            },
+            "type": "array"
+          },
+          "isDefault": {
+            "description": "The default company (\"Utama\").",
+            "type": "boolean"
+          },
+          "roles": {
+            "description": "The role codes held there, as on `/me` (employee for an active employment).",
+            "items": {
+              "$ref": "#/components/schemas/RoleCode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "company",
+          "roles",
+          "isDefault",
+          "employment",
+          "endedEmployments"
+        ],
+        "type": "object"
+      },
+      "MyCompanyList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MyCompany"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "MyCompanyRef": {
+        "properties": {
+          "brandColor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "Upper case. Use it lower case in URLs.",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "logoUrl": {
+            "description": "Presigned logo URL, valid for 5 minutes. Null without one: show initials.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "displayName",
+          "brandColor",
+          "logoUrl"
+        ],
+        "type": "object"
+      },
+      "MyEmploymentSummary": {
+        "description": "One employment of the signed-in user.",
+        "properties": {
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRef"
+              }
+            ],
+            "nullable": true
+          },
+          "employeeNo": {
+            "type": "string"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "endDate": {
+            "description": "The last working day: set when ended, or pending on an active employment.",
+            "example": "2026-12-01",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "endReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmploymentEndReason"
+              }
+            ],
+            "nullable": true
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "joinDate": {
+            "example": "2026-12-01",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "primaryPosition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PositionRef"
+              }
+            ],
+            "description": "The active primary position, else the latest one.",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmploymentStatus"
+          }
+        },
+        "required": [
+          "id",
+          "employeeNo",
+          "status",
+          "employmentType",
+          "department",
+          "primaryPosition",
+          "joinDate",
+          "endDate",
+          "endReason"
         ],
         "type": "object"
       },
@@ -8579,6 +8854,22 @@
           "sent",
           "notified",
           "skipped"
+        ],
+        "type": "object"
+      },
+      "SetDefaultCompanyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "companyId": {
+            "description": "A company of `GET /me` `companies` (COMPANY_NOT_AVAILABLE), or null to clear.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId"
         ],
         "type": "object"
       },

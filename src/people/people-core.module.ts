@@ -3,6 +3,7 @@ import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { EmployeeReader } from './employees/employee-reader';
 import { EmployeesService } from './employees/employees.service';
+import { MyCompaniesService } from './my-companies/my-companies.service';
 import { PeopleLookups } from './people-lookups';
 
 /**
@@ -11,7 +12,7 @@ import { PeopleLookups } from './people-lookups';
  */
 @Module({
   imports: [IamCoreModule, OrgCoreModule],
-  providers: [EmployeeReader, EmployeesService, PeopleLookups],
-  exports: [EmployeeReader, EmployeesService],
+  providers: [EmployeeReader, EmployeesService, PeopleLookups, MyCompaniesService],
+  exports: [EmployeeReader, EmployeesService, MyCompaniesService],
 })
 export class PeopleCoreModule {}

@@ -46,6 +46,14 @@ export const meResponseSchema = z
         'Permissions from group roles (every permission for a Group Super Admin). Company ' +
         'permissions here apply in every company.',
     }),
+    defaultCompanyId: z
+      .uuid()
+      .nullable()
+      .meta({
+        description:
+          'The default company (PPL-02): `/` opens it on a device without a last-used company. ' +
+          'Always one of `companies`; a default the user can no longer open is cleared.',
+      }),
     companies: z.array(meCompanySchema),
   })
   .meta({ id: 'MeResponse', description: 'The signed-in user, their roles and their companies.' });
@@ -77,6 +85,15 @@ export const updateMeSchema = z
   })
   .meta({ id: 'UpdateMeRequest', description: 'Only the fields to change; at least one.' });
 
+export const setDefaultCompanySchema = z
+  .strictObject({
+    companyId: z.uuid().nullable().meta({
+      description: 'A company of `GET /me` `companies` (COMPANY_NOT_AVAILABLE), or null to clear.',
+    }),
+  })
+  .meta({ id: 'SetDefaultCompanyRequest' });
+
 export class MeResponseDto extends createZodDto(meResponseSchema) {}
+export class SetDefaultCompanyDto extends createZodDto(setDefaultCompanySchema) {}
 export class MeUserDto extends createZodDto(meUserSchema) {}
 export class UpdateMeDto extends createZodDto(updateMeSchema) {}

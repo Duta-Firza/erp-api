@@ -17,7 +17,9 @@ const SESSION_ONLY = [
   'getFileUrl',
   'getMe',
   'getMyEmployment',
+  'listMyCompanies',
   'logout',
+  'setMyDefaultCompany',
   'updateMe',
 ];
 /** Routes that need no session (IAM-01). */

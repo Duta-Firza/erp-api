@@ -399,6 +399,41 @@ export class UsersService {
     });
   }
 
+  /**
+   * Sets or clears the default company (PPL-02) and audits `user · update` with
+   * `defaultCompanyId` (and `metadata.reason`, for example `default_company_unavailable` when
+   * `GET /me` clears a company the user can no longer open). The caller checks that the user can
+   * open the company. Writes nothing when the value does not change.
+   */
+  async setDefaultCompany(
+    userId: string,
+    companyId: string | null,
+    options: { reason?: string } = {},
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ defaultCompanyId: users.defaultCompanyId })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update');
+      if (before === undefined || before.defaultCompanyId === companyId) {
+        return;
+      }
+      await tx
+        .update(users)
+        .set({ defaultCompanyId: companyId, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+      await this.audit.record({
+        entityType: 'user',
+        entityId: userId,
+        action: 'update',
+        companyId: null,
+        changes: diffChanges(before, { defaultCompanyId: companyId }),
+        ...(options.reason === undefined ? {} : { metadata: { reason: options.reason } }),
+      });
+    });
+  }
+
   /** A completed `avatar` upload of this user that no account uses, or `422 FILE_NOT_FOUND`. */
   private async requireUnusedAvatar(userId: string, fileId: string): Promise<void> {
     const file = await this.files.findUsable(fileId, 'avatar');
