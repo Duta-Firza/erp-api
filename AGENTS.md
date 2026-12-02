@@ -23,7 +23,9 @@ password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`)
 `company_role_assignments` tenant table. Tenant context (ORG-03): `@TenantScoped()`, the global
 `TenantGuard`, handlers in a `withTenant` transaction, `/me` companies, `GET /api/v1/company`, and the
 company role endpoints. Audit viewer (PLT-01): `GET /api/v1/audit-logs` (tenant) and
-`GET /api/v1/group/audit-logs`. Setup, environment and conventions are in [README.md](README.md).
+`GET /api/v1/group/audit-logs`. Company settings (ORG-07): `company_settings` (created with each
+company) and `/api/v1/company-settings`. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 
@@ -91,7 +93,7 @@ change is any change to a route, a zod request or response schema, a status code
 - **Core and HTTP modules.** Each domain has a `<Domain>CoreModule` with its services (shared by the
   API, the worker and the CLI) and a `<Domain>Module` with controllers that imports it. Put new
   services in the core module.
-- **Tenant endpoints.** Mark them `@TenantScoped()`; read the company with
+- **Tenant endpoints.** Mark them `@TenantScoped()`; read the company with `activeCompanyId()` or
   `currentRequestContext().tenant` (never from the request directly). The handler already runs in the
   company's tenant transaction, so services just use `db.executor` and still filter by `company_id`
   explicitly. Test them with the ORG-03 error matrix (`test/integration/api/tenant.int.spec.ts`).

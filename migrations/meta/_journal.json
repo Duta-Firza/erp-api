@@ -71,6 +71,20 @@
       "when": 1796200517208,
       "tag": "0009_platform_audit_group_insert",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796200712040,
+      "tag": "0010_org_company_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796200718967,
+      "tag": "0011_org_company_settings_rls",
+      "breakpoints": true
     }
   ]
 }

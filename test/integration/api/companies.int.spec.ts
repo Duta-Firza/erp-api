@@ -74,7 +74,7 @@ function groupEntries(entityId: string) {
       tx
         .select()
         .from(auditLogs)
-        .where(eq(auditLogs.entityId, entityId))
+        .where(and(eq(auditLogs.entityType, 'company'), eq(auditLogs.entityId, entityId)))
         .orderBy(auditLogs.occurredAt, auditLogs.id),
     ),
   );

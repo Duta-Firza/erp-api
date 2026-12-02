@@ -1,7 +1,11 @@
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { auditLogs, permissions, rolePermissions, roles } from '../../src/db/schema';
-import { PERMISSION_CODES, ROLE_CODES } from '../../src/iam/access/permission-catalog';
+import {
+  PERMISSION_CODES,
+  rolePermissions as permissionsOfRole,
+  ROLE_CODES,
+} from '../../src/iam/access/permission-catalog';
 import { PermissionCatalogSync } from '../../src/iam/access/permission-catalog-sync';
 import { AuditService } from '../../src/platform/audit/audit.service';
 import { asSystem, createTestDb, type TestDb } from '../support/db';
@@ -75,12 +79,9 @@ describe('permission catalog sync (IAM-05)', () => {
         .map((row) => row.permission)
         .sort();
     expect(byRole('group_super_admin')).toEqual([]);
-    expect(byRole('hr_admin')).toEqual([
-      'iam.role.read',
-      'iam.role_assignment.read',
-      'org.company.read',
-    ]);
-    expect(byRole('company_admin')).toHaveLength(5);
+    expect(byRole('hr_admin')).toEqual([...permissionsOfRole('hr_admin')].sort());
+    expect(byRole('company_admin')).toEqual([...permissionsOfRole('company_admin')].sort());
+    expect(byRole('employee')).toEqual([...permissionsOfRole('employee')].sort());
   });
 
   it('changes nothing and audits nothing when the tables already match', async () => {
