@@ -1,0 +1,30 @@
+import { resolve } from 'node:path';
+import type { OpenAPIObject } from '@nestjs/swagger';
+import { createApp } from '../bootstrap/create-app';
+import type { AppEnv } from '../config/env';
+import { buildOpenApiDocument } from './openapi';
+
+/** The committed contract file that erp-web generates its client from (ADR 0007). */
+export const OPENAPI_FILE = resolve(__dirname, '../../openapi.json');
+
+/**
+ * Settings for building the document offline. The URLs are never contacted: the database pool and
+ * the Redis client connect lazily, and nothing here sends a query.
+ */
+const OFFLINE_ENV: AppEnv = {
+  NODE_ENV: 'test',
+  PORT: 3000,
+  LOG_LEVEL: 'silent',
+  DATABASE_URL: 'postgres://erp_app:offline@127.0.0.1:1/erp',
+  REDIS_URL: 'redis://127.0.0.1:1',
+};
+
+/** Builds the API's OpenAPI document without a port, a database or Redis. */
+export async function generateOpenApiDocument(): Promise<OpenAPIObject> {
+  const app = await createApp(OFFLINE_ENV);
+  try {
+    return buildOpenApiDocument(app);
+  } finally {
+    await app.close();
+  }
+}

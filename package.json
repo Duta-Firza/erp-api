@@ -23,7 +23,9 @@
     "test:integration": "vitest run --project integration",
     "test:watch": "vitest --project unit --project http",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=.env --require @swc-node/register src/db/migrate.ts"
+    "db:migrate": "node --env-file-if-exists=.env --require @swc-node/register src/db/migrate.ts",
+    "openapi": "node --require @swc-node/register src/openapi/emit.ts",
+    "openapi:check": "node --require @swc-node/register src/openapi/emit.ts --check"
   },
   "dependencies": {
     "@fastify/static": "^10.1.12",

@@ -1,3 +1,4 @@
+import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 /** Stable, machine-readable error code. The web app maps codes to i18n messages. */
@@ -53,3 +54,6 @@ export type Problem = z.output<typeof problemSchema>;
 export type ProblemBody = Problem & { readonly [extension: string]: unknown };
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+
+/** Registers `Problem` as an OpenAPI component (see `buildOpenApiDocument`). */
+export class ProblemDto extends createZodDto(problemSchema) {}
