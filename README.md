@@ -140,6 +140,41 @@ Schema files live in `src/db/schema/` and are re-exported from `src/db/schema/in
 Never edit a migration that has been applied anywhere. The baseline migration `0000_baseline.sql`
 creates the `citext` extension.
 
+### Database contexts and Row-Level Security
+
+Every transaction runs in one of the four contexts of
+[ADR 0009](https://github.com/Duta-Firza/erp/blob/main/docs/adr/0009-rls-session-contexts.md), opened
+by `DbContext` (`src/db/db-context.ts`) with transaction-local settings:
+
+| Helper | Settings | Sees |
+|---|---|---|
+| `transaction(fn)` | none | Group-scoped tables only. Tenant and mixed tables return nothing. |
+| `withTenant(companyId, fn)` | `app.company_id`, `app.user_id` | Rows of that company. |
+| `withSelf(fn)` | `app.user_id` | The signed-in user's own rows, read-only, on tables with a self policy. |
+| `withGroupScope(fn)` | `app.scope = 'group'`, `app.user_id` | Every row of mixed platform tables (`audit_logs`). Only after a group permission check. |
+
+Inside a transaction, `transaction()` and the helper for the same context join it; any other helper
+throws. `db.executor` is the active transaction. Nothing outside `db-context.ts` calls `set_config`.
+
+RLS lives in hand-written migrations (`pnpm db:generate --custom --name=<name>`). Policy names follow
+a fixed convention, checked by `test/integration/rls-guard.int.spec.ts`:
+
+| Policy | Command | Reads | Allowed on |
+|---|---|---|---|
+| `tenant_isolation` | ALL | `app.company_id` | tenant tables (`company_id NOT NULL`) |
+| `tenant_read` | SELECT | `app.company_id` | any table with `company_id` |
+| `self_read` | SELECT | `app.user_id` | tables with `company_id` and `user_id` |
+| `group_read` | SELECT | `app.scope` | mixed platform tables (nullable `company_id`) |
+| `tenant_or_group_insert` | INSERT | `app.company_id` | mixed platform tables |
+
+### Audit log
+
+`AuditService.record()` (`src/platform/audit/`) writes one `audit_logs` row inside the caller's
+transaction, with the actor, request ID, IP and user agent from the request context. Jobs record
+`actor_type = 'system'` and the CLI `cli`. `diffChanges()` and `createdValues()` build `changes` and
+replace passwords, hashes, tokens and secrets with `"[redacted]"`. `audit_logs` is append-only: the
+migration revokes `UPDATE` and `DELETE` from `erp_app`.
+
 ## Tests
 
 | Level | Location | Tooling |
@@ -150,9 +185,14 @@ creates the `citext` extension.
 
 The integration setup (`test/integration/global-setup.ts`) creates `erp_owner` and `erp_app` the same
 way as the superproject's `infra/postgres/init/10-erp-roles.sh` (mirrored in
-`test/support/erp-roles.ts`; keep them in sync), then applies the migrations as the owner. The global
-RLS guard (`test/integration/rls-guard.int.spec.ts`) fails if any table in `public` with a
-`company_id` column lacks enabled and forced Row-Level Security.
+`test/support/erp-roles.ts`; keep them in sync), then applies the migrations as the owner and copies
+the result to a template database. Test files that change or count group-wide state call
+`createIsolatedDatabase()` (`test/support/isolated-database.ts`) to get a fresh copy of their own.
+The global RLS guard (`test/integration/rls-guard.int.spec.ts`) fails if any table in `public` with a
+`company_id` column lacks enabled and forced Row-Level Security, or if a policy breaks the naming
+convention. Every tenant table's tests call `expectTenantIsolation()`
+(`test/support/tenant-isolation.ts`), which checks that company B and no context can neither read,
+change, delete nor create company A's rows.
 
 ## Continuous integration
 
@@ -175,11 +215,13 @@ src/
   worker.module.ts      root module of the worker
   bootstrap/            Fastify adapter, app configuration, createApp()
   config/               env schema, validation, ConfigModule (APP_ENV token)
+  common/context/       request context (AsyncLocalStorage) and its interceptor
   common/http/          request IDs
   common/problem/       problem+json schema, ProblemException, mapper, global filter
   common/lifecycle/     shutdown logging
   logging/              pino and nestjs-pino options
-  db/                   DatabaseModule (pg pool as erp_app, Drizzle), migrator, schema/
+  db/                   DatabaseModule (pg pool as erp_app, Drizzle, DbContext), migrator, schema/
+  platform/             PlatformModule: audit log service and change-diff builder
   redis/                RedisModule (ioredis), URL parsing
   health/               /api/health and /api/health/ready
   jobs/                 BullMQ connection and queues (system queue, ping processor)

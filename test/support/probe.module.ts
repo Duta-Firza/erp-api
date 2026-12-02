@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Module, Post, Query } from '@nestjs/common';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { z } from 'zod';
+import { currentRequestContext } from '../../src/common/context/request-context';
 import { ProblemException } from '../../src/common/problem/problem.exception';
 
 /**
@@ -42,6 +43,19 @@ class ProbeController {
   @Get('problem')
   problem(): never {
     throw new ProblemException({ status: 409, code: 'PROBE_CONFLICT', detail: 'Probe conflict.' });
+  }
+
+  @Get('context')
+  async context() {
+    // Read after an await, as a service deep in a handler would.
+    await new Promise((resolve) => setImmediate(resolve));
+    const context = currentRequestContext();
+    return {
+      requestId: context?.requestId,
+      ip: context?.ip,
+      userAgent: context?.userAgent,
+      actor: context?.actor.type,
+    };
   }
 
   @Get('serialized')

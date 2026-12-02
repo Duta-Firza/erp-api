@@ -3,12 +3,11 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { APP_ENV } from '../config/config.module';
 import type { AppEnv } from '../config/env';
+import { DbContext } from './db-context';
 import * as schema from './schema';
+import { DATABASE, PG_POOL } from './tokens';
 
-/** The runtime `pg` pool. It connects as the runtime role (erp_app), never as the owner. */
-export const PG_POOL = Symbol('PG_POOL');
-/** The Drizzle database bound to {@link PG_POOL}. */
-export const DATABASE = Symbol('DATABASE');
+export { DATABASE, PG_POOL };
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -30,11 +29,16 @@ export function createPool(connectionString: string, applicationName: string): P
   return pool;
 }
 
+export function createDatabase(pool: Pool): Database {
+  return drizzle({ client: pool, schema, casing: 'snake_case' });
+}
+
 /**
  * Drizzle on a lazy `pg` pool: no connection is opened until the first query, so the app starts
  * (and `/api/health` answers) even while PostgreSQL is still coming up.
  *
- * Tenant-scoped queries must run inside the tenant transaction (ORG-03), never on this pool
+ * Services use {@link DbContext}: it opens transactions in the tenant, self or group context
+ * (ADR 0009) and hands out the active transaction. Tenant-scoped queries never run on this pool
  * directly. See the superproject's docs/01-architecture/multi-tenancy.md.
  */
 @Global()
@@ -48,10 +52,11 @@ export function createPool(connectionString: string, applicationName: string): P
     {
       provide: DATABASE,
       inject: [PG_POOL],
-      useFactory: (pool: Pool): Database => drizzle({ client: pool, schema, casing: 'snake_case' }),
+      useFactory: (pool: Pool): Database => createDatabase(pool),
     },
+    DbContext,
   ],
-  exports: [PG_POOL, DATABASE],
+  exports: [PG_POOL, DATABASE, DbContext],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}

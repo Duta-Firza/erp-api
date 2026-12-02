@@ -8,6 +8,20 @@
       "when": 1796185430663,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796187843916,
+      "tag": "0001_platform_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796187844266,
+      "tag": "0002_platform_core_rls",
+      "breakpoints": true
     }
   ]
 }
