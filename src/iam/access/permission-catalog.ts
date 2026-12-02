@@ -69,6 +69,11 @@ export const PERMISSIONS = {
   },
   'org.position.read': { scope: 'company', description: 'View positions and job levels' },
   'org.position.manage': { scope: 'company', description: 'Manage positions and job levels' },
+  'people.employee.read': { scope: 'company', description: 'List and view employees' },
+  'people.employee.manage': {
+    scope: 'company',
+    description: 'Create and update employees, change their positions and end employments',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -103,6 +108,8 @@ export const SYSTEM_ROLES = {
       'org.department.manage',
       'org.position.read',
       'org.position.manage',
+      'people.employee.read',
+      'people.employee.manage',
     ],
   },
   hr_admin: {
@@ -116,6 +123,8 @@ export const SYSTEM_ROLES = {
       'org.department.read',
       'org.position.read',
       'org.position.manage',
+      'people.employee.read',
+      'people.employee.manage',
     ],
   },
   /**

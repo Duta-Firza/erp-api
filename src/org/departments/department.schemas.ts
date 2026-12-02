@@ -1,6 +1,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { booleanQuerySchema, instantSchema } from '../../common/schemas/common.schemas';
+import { employeeRefSchema } from '../structure/employee-lookup';
 import { structureCodeInputSchema, structureNameInputSchema } from '../structure/structure.schemas';
 
 export const departmentSchema = z
@@ -9,6 +10,8 @@ export const departmentSchema = z
     name: z.string(),
     code: z.string(),
     parentId: z.uuid().nullable().meta({ description: 'Null for a top-level department.' }),
+    headEmployeeId: z.uuid().nullable(),
+    head: employeeRefSchema.nullable().meta({ description: 'Informational department head.' }),
     archivedAt: instantSchema.nullable().meta({ description: 'Set while archived.' }),
     createdAt: instantSchema,
     createdBy: z.uuid().nullable(),
@@ -59,6 +62,9 @@ export const updateDepartmentSchema = z
           'Moves the department; null makes it top-level. DEPARTMENT_PARENT_CYCLE when ' +
           'the new parent is the department itself or one of its descendants.',
       }),
+    headEmployeeId: z.uuid().nullable().optional().meta({
+      description: 'An active employee of the company (DEPARTMENT_HEAD_INVALID), or null.',
+    }),
   })
   .meta({ id: 'UpdateDepartmentRequest', description: 'Only the fields to change.' });
 

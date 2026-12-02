@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, ilike, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, inArray, isNull, or } from 'drizzle-orm';
 import { currentUserId } from '../../common/context/request-context';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { conflictProblem, fieldProblem, notFoundProblem } from '../../common/problem/problems';
@@ -89,6 +89,60 @@ export class PositionsService {
         .from(positions)
         .where(and(eq(positions.companyId, companyId), eq(positions.id, id)));
       return row;
+    });
+  }
+
+  /**
+   * An active position of the company for a new reference (a position an employee takes), locked
+   * against a concurrent archive. Field errors on `path`: `POSITION_NOT_FOUND`, `POSITION_ARCHIVED`.
+   */
+  async requireActive(companyId: string, id: string, path: string): Promise<PositionRow> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(positions)
+        .where(and(eq(positions.companyId, companyId), eq(positions.id, id)))
+        .for('share');
+      if (row === undefined) {
+        throw fieldProblem('POSITION_NOT_FOUND', path, 'No such position in this company.');
+      }
+      if (row.archivedAt !== null) {
+        throw fieldProblem('POSITION_ARCHIVED', path, 'The position is archived.');
+      }
+      return row;
+    });
+  }
+
+  /** IDs of the company's positions at the job level (archived ones included). */
+  async idsByJobLevel(companyId: string, jobLevelId: string): Promise<string[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .select({ id: positions.id })
+        .from(positions)
+        .where(and(eq(positions.companyId, companyId), eq(positions.jobLevelId, jobLevelId)));
+      return rows.map((row) => row.id);
+    });
+  }
+
+  /** Summaries of the given positions of the company. */
+  async refs(
+    companyId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, { id: string; code: string; title: string; archived: boolean }>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(positions)
+        .where(and(eq(positions.companyId, companyId), inArray(positions.id, [...ids])));
+      return new Map(
+        rows.map((row) => [
+          row.id,
+          { id: row.id, code: row.code, title: row.title, archived: row.archivedAt !== null },
+        ]),
+      );
     });
   }
 

@@ -7,7 +7,7 @@ import { REQUIRED_PERMISSION } from '../../src/iam/access/require-permission.dec
 import { createTestApp } from '../support/create-test-app';
 
 /** Routes that need only a session: they act on the signed-in user's own data. */
-const SESSION_ONLY = ['getMe', 'logout'];
+const SESSION_ONLY = ['getMe', 'getMyEmployment', 'logout'];
 /** Routes that need no session (IAM-01). */
 const PUBLIC = ['getBranding', 'getHealth', 'getHealthReady', 'login'];
 

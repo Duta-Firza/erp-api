@@ -4,6 +4,7 @@ import type { AppEnv } from '../config/env';
 import { DatabaseModule } from '../db/database.module';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
+import { PeopleCoreModule } from '../people/people-core.module';
 import { PlatformModule } from '../platform/platform.module';
 
 /**
@@ -21,6 +22,7 @@ export class CliModule {
         PlatformModule,
         IamCoreModule,
         OrgCoreModule,
+        PeopleCoreModule,
       ],
     };
   }

@@ -6,6 +6,7 @@ import {
   index,
   integer,
   numeric,
+  type PgTableExtraConfigValue,
   pgTable,
   smallint,
   text,
@@ -15,6 +16,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { type Locale, type Timezone, timestamptz } from './columns';
 import { users } from './iam';
+import { employees } from './people';
 
 export const COMPANY_STATUSES = ['active', 'archived'] as const;
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
@@ -199,14 +201,22 @@ export const departments = pgTable(
     /** Upper case, unique per company (archived ones included). */
     code: text().notNull(),
     parentId: uuid(),
+    /** Informational (ORG-05): an active employee of the company. Cleared when they leave. */
+    headEmployeeId: uuid(),
     archivedAt: timestamptz(),
     createdAt: timestamptz().notNull().defaultNow(),
     createdBy: uuid().references(() => users.id),
     updatedAt: timestamptz().notNull().defaultNow(),
     updatedBy: uuid().references(() => users.id),
   },
-  (t) => [
+  (t): PgTableExtraConfigValue[] => [
     unique('departments_company_id_id_key').on(t.companyId, t.id),
+    foreignKey({
+      name: 'departments_head_employee_fk',
+      columns: [t.companyId, t.headEmployeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    index('departments_company_head_idx').on(t.companyId, t.headEmployeeId),
     unique('departments_company_code_key').on(t.companyId, t.code),
     foreignKey({
       name: 'departments_parent_fk',

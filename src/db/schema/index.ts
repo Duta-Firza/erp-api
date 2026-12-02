@@ -3,4 +3,5 @@
 export * from './columns';
 export * from './iam';
 export * from './org';
+export * from './people';
 export * from './platform';

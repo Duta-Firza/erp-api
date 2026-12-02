@@ -89,7 +89,7 @@ describe('creating the tree', () => {
         action: 'create',
         companyId: a.companyId,
         actorUserId: a.admin.id,
-        changes: { code: child.code, name: child.name, parentId: top.id },
+        changes: { code: child.code, headEmployeeId: null, name: child.name, parentId: top.id },
       }),
     ]);
   });

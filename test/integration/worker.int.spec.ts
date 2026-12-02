@@ -6,6 +6,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { IAM_QUEUE, IamJob, PURGE_SESSIONS_SCHEDULE } from '../../src/iam/jobs/iam.queue';
 import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
 import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
+import {
+  CLOSE_EMPLOYMENTS_TIMEZONES,
+  closeEmploymentsSchedule,
+  PEOPLE_QUEUE,
+  PeopleJob,
+} from '../../src/people/jobs/people.queue';
 import { redisOptionsFromUrl } from '../../src/redis/redis-options';
 import { WorkerModule } from '../../src/worker.module';
 import { TEST_ENV } from '../support/test-env';
@@ -49,6 +55,18 @@ describe('worker', () => {
       pattern: PURGE_SESSIONS_SCHEDULE.pattern,
       tz: PURGE_SESSIONS_SCHEDULE.tz,
     });
+  });
+
+  it('schedules the daily employment closing at midnight in each company timezone', async () => {
+    const peopleQueue = worker.get<Queue>(getQueueToken(PEOPLE_QUEUE));
+    for (const timeZone of CLOSE_EMPLOYMENTS_TIMEZONES) {
+      const schedule = closeEmploymentsSchedule(timeZone);
+      expect(await peopleQueue.getJobScheduler(schedule.id)).toMatchObject({
+        name: PeopleJob.CloseEmployments,
+        pattern: '0 0 * * *',
+        tz: timeZone,
+      });
+    }
   });
 
   it('fails an unknown job without retrying it', async () => {

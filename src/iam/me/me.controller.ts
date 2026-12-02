@@ -5,9 +5,11 @@ import { currentUserId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { AccessService } from '../access/access.service';
+import { EmploymentDirectory } from '../access/employment-directory';
 import { resolvePermissions } from '../access/permission-resolution';
 import { unauthenticated } from '../auth/auth.guard';
 import { CompanyRoleAssignmentsService } from '../roles/company-role-assignments.service';
+import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
 import { MeResponseDto } from './me.schemas';
 
@@ -19,6 +21,8 @@ export class MeController {
     private readonly access: AccessService,
     private readonly companyRoles: CompanyRoleAssignmentsService,
     private readonly companies: CompaniesService,
+    private readonly roles: RolesService,
+    private readonly employments: EmploymentDirectory,
   ) {}
 
   @Get()
@@ -39,12 +43,17 @@ export class MeController {
     const groupRoles = await this.access.groupRoles(user.id);
     const { group } = resolvePermissions(groupRoles);
 
-    // The user's own company roles, read across companies in the self context (ADR 0009).
-    // PPL-01 adds the companies where the user has an active employment.
+    // The user's own company roles and active employments, read across companies in the self
+    // context (ADR 0009). An active employment adds the implicit employee role (PPL-01).
     const own = await this.companyRoles.ownAssignments();
-    const permissionsByRole = await this.access.permissionsByRole(own.map((row) => row.roleId));
+    const employedIn = new Set(await this.employments.ownActiveEmploymentCompanyIds());
+    const employeeRoleId = employedIn.size > 0 ? await this.roles.idOf('employee') : null;
+    const permissionsByRole = await this.access.permissionsByRole([
+      ...own.map((row) => row.roleId),
+      ...(employeeRoleId === null ? [] : [employeeRoleId]),
+    ]);
     const accessAny = group.has('org.company.access_any');
-    const memberOf = [...new Set(own.map((row) => row.companyId))];
+    const memberOf = [...new Set([...own.map((row) => row.companyId), ...employedIn])];
     const companies = accessAny
       ? await this.companies.all({ activeOnly: false })
       : (await this.companies.findMany(memberOf)).filter((company) => company.status === 'active');
@@ -57,6 +66,12 @@ export class MeController {
         const companyRoles = own
           .filter((row) => row.companyId === company.id)
           .map((row) => ({ code: row.code, permissions: permissionsByRole.get(row.roleId) ?? [] }));
+        if (employeeRoleId !== null && employedIn.has(company.id)) {
+          companyRoles.push({
+            code: 'employee',
+            permissions: permissionsByRole.get(employeeRoleId) ?? [],
+          });
+        }
         return {
           id: company.id,
           code: company.code,

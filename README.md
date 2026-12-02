@@ -100,8 +100,11 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 
 Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.test`; the companies
 DF, DF18 and DFT (DFT's parent is DF; timezones Asia/Jakarta, Asia/Jakarta, Asia/Makassar; the legal
-and display names are placeholders until the owner supplies the real ones); and
-`df18.admin@example.test`, Company Admin of DF18 and HR Admin of DF.
+and display names are placeholders until the owner supplies the real ones);
+`df18.admin@example.test`, Company Admin of DF18 and HR Admin of DF; and, per company, departments,
+job levels, positions and work locations with twelve employments (DF 5, DF18 4, DFT 3) and their
+managers. `rina.wijaya@example.test` is employed by both DF and DF18. Every employee signs in as
+`<first>.<last>@example.test` (for example `andi.pratama@example.test`, manager of DF operations).
 
 ```bash
 printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.example --name "Ayu Lestari" --password-stdin
@@ -125,6 +128,8 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `/api/v1/work-locations` | Tenant (ORG-04): list (`?query=&includeArchived=&limit=&cursor=`), create, `GET`/`PATCH /{id}`, `POST /{id}/archive`, `POST /{id}/restore` (`org.work_location.read` / `.manage`). `422 WORK_LOCATION_CODE_TAKEN`. |
 | `/api/v1/departments` | Tenant (ORG-05): flat list with `parentId` (`?includeArchived=`), create, `PATCH /{id}` (rename, move), `POST /{id}/archive`, `POST /{id}/restore` (`org.department.read` / `.manage`). `422 DEPARTMENT_CODE_TAKEN`, `DEPARTMENT_PARENT_CYCLE`; `409 DEPARTMENT_IN_USE` with `activeChildren` and `activeEmployees`. |
 | `/api/v1/job-levels`, `/api/v1/positions` | Tenant (ORG-06): job levels sorted by rank (`?includeArchived=`) and positions (`?departmentId=&query=&includeArchived=&limit=&cursor=`): list, create, `PATCH /{id}`, `POST /{id}/archive`, `POST /{id}/restore` (`org.position.read` / `.manage`). `422 JOB_LEVEL_NAME_TAKEN`, `POSITION_CODE_TAKEN`; `409 POSITION_IN_USE`, `JOB_LEVEL_IN_USE`. |
+| `/api/v1/employees` | Tenant (PPL-01): list (`?query=&status=&departmentId=&employmentType=&limit=&cursor=`), create (links an existing account by email: `linkedExistingAccount`), `GET`/`PATCH /{id}`, `POST /{id}/positions`, `POST /{id}/positions/{employeePositionId}/end`, `POST /{id}/end` (`people.employee.read` / `.manage`). |
+| `GET /api/v1/me/employment` | Tenant, session only: the signed-in user's own employee record in the active company. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
 | `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
 | `GET /api/v1/group/audit-logs`, `GET .../{id}` | The group audit log (group role with `platform.audit_log.read`); the same filters plus `companyId` (an ID or `none`). |
@@ -143,7 +148,9 @@ global guards run in order: `OriginGuard` (state-changing requests must send `Or
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
 expiry at most once per five minutes, up to `SESSION_MAX_DAYS`. Passwords are argon2id with the OWASP
 parameters (`@node-rs/argon2`) and are rehashed on login when the parameters change. The worker
-deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time).
+deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time)
+and closes employments whose end date has passed (`people.employments.close`, daily at 00:00 in each
+company timezone: one schedule per timezone, one tenant transaction per company).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
 
@@ -164,8 +171,9 @@ Lists use cursor pagination: `?limit=` (1 to 100, default 20) and `?cursor=`, an
 ### Tenant context
 
 Tenant endpoints carry `@TenantScoped()` (and `x-tenant-scoped: true` in OpenAPI). They need the
-`X-Company-Id` header with the ID of a company the user can open: a company role there (later also an
-employment, PPL-01), or a group role granting `org.company.access_any`. The global `TenantGuard` runs
+`X-Company-Id` header with the ID of a company the user can open: a company role there, an active
+employment (PPL-01, which adds the implicit `employee` role), or a group role granting
+`org.company.access_any`. The global `TenantGuard` runs
 after authentication and answers `403 TENANT_REQUIRED` (no header), `403 TENANT_FORBIDDEN` (malformed,
 unknown or not allowed: the same answer, so existence never leaks) or `403 COMPANY_ARCHIVED` (a member
 of an archived company; super admins still get in). A super admin who is not a member writes one
@@ -261,6 +269,16 @@ a fixed convention, checked by `test/integration/rls-guard.int.spec.ts`:
 | `group_read` | SELECT | `app.scope` | mixed platform tables (nullable `company_id`) |
 | `tenant_or_group_insert` | INSERT | `app.company_id` (and `app.scope`) | mixed platform tables: group-level rows from any context, the current company's rows, any row in the group context |
 
+### Employments across companies
+
+`employees` has the tenant policy and the read-only `self_read` policy, so `/me` lists the user's own
+employments across companies in the self context. The person-data edit rule (HR may change a
+person's name and phone only while the account never signed in and has no other active employment)
+needs to know about employments elsewhere without reading them: a trigger on `employees` keeps
+`users.active_employment_count` (migration `0019`). The identity and organization cores learn about
+employees through two lookups the people module registers itself with at startup:
+`EmploymentDirectory` (membership, `/me`) and `EmployeeLookup` (in-use checks, department heads).
+
 ### Audit log
 
 `AuditService.record()` (`src/platform/audit/`) writes one `audit_logs` row inside the caller's
@@ -327,7 +345,9 @@ src/
   db/                   DatabaseModule (pg pool as erp_app, Drizzle, DbContext), migrator, schema/
   iam/                  IamCoreModule (services), IamModule (HTTP: login, guards, /me, roles),
                         IamWorkerModule (session purge job)
-  org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings)
+  org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings,
+                        companies, company settings, work locations, departments, positions)
+  people/               PeopleCoreModule (employees), PeopleModule (HTTP), PeopleWorkerModule (jobs)
   cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password and db:seed commands
   platform/             PlatformModule: audit log service and change-diff builder
   redis/                RedisModule (ioredis), URL parsing

@@ -8,7 +8,7 @@ import { uniqueViolationConstraint } from '../../db/errors';
 import { type DepartmentRow, departments } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
-import { EmployeeLookup } from '../structure/employee-lookup';
+import { EmployeeLookup, type EmployeeRef } from '../structure/employee-lookup';
 
 export interface DepartmentInput {
   readonly name: string;
@@ -20,6 +20,14 @@ export interface DepartmentPatch {
   readonly name?: string | undefined;
   readonly code?: string | undefined;
   readonly parentId?: string | null | undefined;
+  /** An active employee of the company, or null (PPL-01). */
+  readonly headEmployeeId?: string | null | undefined;
+}
+
+/** A department with a summary of its head. */
+export interface DepartmentView {
+  readonly department: DepartmentRow;
+  readonly head: EmployeeRef | null;
 }
 
 /** Arbitrary constant: with the company's hash, the advisory lock that serializes tree changes. */
@@ -52,6 +60,73 @@ export class DepartmentsService {
         )
         .orderBy(asc(departments.name), asc(departments.id)),
     );
+  }
+
+  /** Adds the head summaries to departments of the company. */
+  async withHeads(companyId: string, rows: readonly DepartmentRow[]): Promise<DepartmentView[]> {
+    const headIds = [
+      ...new Set(rows.flatMap((row) => (row.headEmployeeId === null ? [] : [row.headEmployeeId]))),
+    ];
+    const heads = await this.db.withTenant(companyId, () =>
+      this.employees.refs(companyId, headIds),
+    );
+    return rows.map((department) => ({
+      department,
+      head:
+        department.headEmployeeId === null ? null : (heads.get(department.headEmployeeId) ?? null),
+    }));
+  }
+
+  /**
+   * An active department of the company for a new reference (an employee's department), locked
+   * against a concurrent archive. Field errors on `path`: `DEPARTMENT_NOT_FOUND`,
+   * `DEPARTMENT_ARCHIVED`.
+   */
+  async requireActive(companyId: string, id: string, path: string): Promise<DepartmentRow> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(departments)
+        .where(and(eq(departments.companyId, companyId), eq(departments.id, id)))
+        .for('share');
+      if (row === undefined) {
+        throw fieldProblem('DEPARTMENT_NOT_FOUND', path, 'No such department in this company.');
+      }
+      if (row.archivedAt !== null) {
+        throw fieldProblem('DEPARTMENT_ARCHIVED', path, 'The department is archived.');
+      }
+      return row;
+    });
+  }
+
+  /**
+   * Clears the employee as head of every department (their employment ended, PPL-01), audited as
+   * `department · update` per department.
+   */
+  async clearHead(companyId: string, employeeId: string): Promise<void> {
+    await this.db.withTenant(companyId, async (tx) => {
+      const held = await tx
+        .select()
+        .from(departments)
+        .where(
+          and(eq(departments.companyId, companyId), eq(departments.headEmployeeId, employeeId)),
+        )
+        .for('update');
+      for (const before of held) {
+        await tx
+          .update(departments)
+          .set({ headEmployeeId: null, updatedAt: new Date(), updatedBy: currentUserId() })
+          .where(and(eq(departments.companyId, companyId), eq(departments.id, before.id)));
+        await this.audit.record({
+          entityType: 'department',
+          entityId: before.id,
+          action: 'update',
+          companyId,
+          changes: diffChanges(auditedFields(before), { headEmployeeId: null }),
+          metadata: { reason: 'head_employment_ended' },
+        });
+      }
+    });
   }
 
   /** The department (archived or not), or `undefined` when it is not in the company. */
@@ -110,6 +185,17 @@ export class DepartmentsService {
       }
       if (moving && patch.parentId !== null && patch.parentId !== before.parentId) {
         await this.requireParentWithoutCycle(tx, companyId, id, patch.parentId);
+      }
+      if (
+        patch.headEmployeeId != null &&
+        patch.headEmployeeId !== before.headEmployeeId &&
+        !(await this.employees.lockActiveEmployee(companyId, patch.headEmployeeId))
+      ) {
+        throw fieldProblem(
+          'DEPARTMENT_HEAD_INVALID',
+          'headEmployeeId',
+          'The head must be an active employee of this company.',
+        );
       }
       const fields = defined(patch);
       const changes = diffChanges(auditedFields(before), fields);
@@ -299,7 +385,12 @@ export class DepartmentsService {
 }
 
 function auditedFields(row: DepartmentRow) {
-  return { name: row.name, code: row.code, parentId: row.parentId };
+  return {
+    name: row.name,
+    code: row.code,
+    parentId: row.parentId,
+    headEmployeeId: row.headEmployeeId,
+  };
 }
 
 function defined<T extends object>(values: T): Partial<T> {

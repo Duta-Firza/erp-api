@@ -20,6 +20,8 @@ import {
   auditLogs,
   companies,
   companyRoleAssignments,
+  departments,
+  employees,
   groupRoleAssignments,
   groupSettings,
   roles,
@@ -310,9 +312,46 @@ describe('pnpm cli db:seed', () => {
     expect(await rolesIn(df18?.id ?? '')).toEqual([{ code: 'company_admin' }]);
     expect(await rolesIn(df?.id ?? '')).toEqual([{ code: 'hr_admin' }]);
 
+    // PPL-01: about twelve employees, with managers, and one person in both DF and DF18.
+    const employeesIn = async (companyId: string) =>
+      asSystem(() =>
+        testDb.dbContext.withTenant(companyId, (tx) =>
+          tx
+            .select({
+              userId: employees.userId,
+              status: employees.status,
+              managerEmployeeId: employees.managerEmployeeId,
+              departmentId: employees.departmentId,
+              workLocationId: employees.workLocationId,
+            })
+            .from(employees)
+            .where(eq(employees.companyId, companyId)),
+        ),
+      );
+    const dft = seeded.find((row) => row.code === 'DFT');
+    const inDf = await employeesIn(df?.id ?? '');
+    const inDf18 = await employeesIn(df18?.id ?? '');
+    const inDft = await employeesIn(dft?.id ?? '');
+    expect([inDf.length, inDf18.length, inDft.length]).toEqual([5, 4, 3]);
+    const all = [...inDf, ...inDf18, ...inDft];
+    expect(all.every((row) => row.status === 'active' && row.workLocationId !== null)).toBe(true);
+    expect(all.filter((row) => row.managerEmployeeId !== null).length).toBeGreaterThanOrEqual(7);
+    const rina = await userByEmail('rina.wijaya@example.test');
+    expect(inDf.some((row) => row.userId === rina?.id)).toBe(true);
+    expect(inDf18.some((row) => row.userId === rina?.id)).toBe(true);
+    expect(rina?.activeEmploymentCount).toBe(2);
+    expect(await new PasswordHasher().verify(rina?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
+    const heads = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx.select({ code: departments.code, head: departments.headEmployeeId }).from(departments),
+      ),
+    );
+    expect(heads.find((row) => row.code === 'OPS')?.head).not.toBeNull();
+
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });
     expect((await cliEntries()).length).toBe(before);
+    expect((await employeesIn(df?.id ?? '')).length).toBe(5);
   });
 });
 

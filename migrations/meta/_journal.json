@@ -127,6 +127,20 @@
       "when": 1796201596765,
       "tag": "0017_org_positions_job_levels_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796201973108,
+      "tag": "0018_people_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796202003452,
+      "tag": "0019_people_employees_rls",
+      "breakpoints": true
     }
   ]
 }
