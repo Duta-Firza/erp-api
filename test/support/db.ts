@@ -11,6 +11,7 @@ import { DbContext, type DbExecutor } from '../../src/db/db-context';
 import {
   type CompanyRow,
   companies,
+  companyRoleAssignments,
   groupRoleAssignments,
   roles,
   type UserRow,
@@ -133,4 +134,26 @@ export async function grantGroupRole(
     throw new Error(`role ${code} is missing: sync the catalog first`);
   }
   await db.insert(groupRoleAssignments).values({ userId, roleId: role.id });
+}
+
+/** Gives a user a company role directly, in that company's tenant context. */
+export async function grantCompanyRole(
+  testDb: TestDb,
+  companyId: string,
+  userId: string,
+  code: RoleCode = 'company_admin',
+): Promise<string> {
+  const [role] = await testDb.db.select({ id: roles.id }).from(roles).where(eq(roles.code, code));
+  if (role === undefined) {
+    throw new Error(`role ${code} is missing: sync the catalog first`);
+  }
+  return asSystem(() =>
+    testDb.dbContext.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .insert(companyRoleAssignments)
+        .values({ companyId, userId, roleId: role.id })
+        .returning({ id: companyRoleAssignments.id });
+      return row?.id ?? '';
+    }),
+  );
 }

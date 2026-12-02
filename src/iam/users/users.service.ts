@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, or } from 'drizzle-orm';
+import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { DbContext } from '../../db/db-context';
-import { type Locale, type UserRow, users } from '../../db/schema';
+import { escapeLike } from '../../db/errors';
+import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues } from '../../platform/audit/audit-changes';
 import { SessionsService } from '../sessions/sessions.service';
@@ -111,6 +113,39 @@ export class UsersService {
       .update(users)
       .set({ lastLoginAt: now, ...(rehashed === undefined ? {} : { passwordHash: rehashed }) })
       .where(eq(users.id, userId));
+  }
+
+  /** Users by name or email, ordered by name (ORG-02 `GET /group/users`). */
+  async search(query: {
+    query?: string | undefined;
+    limit: number;
+    cursor?: string | undefined;
+  }): Promise<{
+    data: { id: string; email: string; fullName: string; status: UserStatus }[];
+    nextCursor: string | null;
+  }> {
+    const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 2);
+    const pattern =
+      query.query === undefined || query.query === '' ? undefined : `%${escapeLike(query.query)}%`;
+    const rows = await this.db.executor
+      .select({ id: users.id, email: users.email, fullName: users.fullName, status: users.status })
+      .from(users)
+      .where(
+        and(
+          pattern === undefined
+            ? undefined
+            : or(ilike(users.fullName, pattern), ilike(users.email, pattern)),
+          after === undefined
+            ? undefined
+            : or(
+                gt(users.fullName, after[0] ?? ''),
+                and(eq(users.fullName, after[0] ?? ''), gt(users.id, after[1] ?? '')),
+              ),
+        ),
+      )
+      .orderBy(asc(users.fullName), asc(users.id))
+      .limit(query.limit + 1);
+    return toPage(rows, query.limit, (row) => [row.fullName, row.id]);
   }
 
   toSummary(user: UserRow): UserSummary {

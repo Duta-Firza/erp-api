@@ -98,7 +98,10 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset (until IAM-02). Revokes the user's sessions. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
 
-Seed data: the group ("Duta Firza Group") and the Group Super Admin `admin@example.test`.
+Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.test`; the companies
+DF, DF18 and DFT (DFT's parent is DF; timezones Asia/Jakarta, Asia/Jakarta, Asia/Makassar; the legal
+and display names are placeholders until the owner supplies the real ones); and
+`df18.admin@example.test`, Company Admin of DF18 and HR Admin of DF.
 
 ```bash
 printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.example --name "Ayu Lestari" --password-stdin
@@ -115,6 +118,8 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET /api/v1/me` | The signed-in user, group roles and permissions, and companies. |
 | `GET /api/v1/branding` | Public. `{ groupName, logoUrl, defaultLocale }` for the login page. |
 | `GET`, `PATCH /api/v1/group/settings` | Group name, default timezone and language (`org.group_settings.read` / `.update`). |
+| `/api/v1/group/companies` | Company management (ORG-02): list, create, `GET`/`PATCH /{id}`, `POST /{id}/archive` (`{ confirmCode }`), `POST /{id}/unarchive`, and `GET`/`POST /{id}/admins`, `DELETE /{id}/admins/{userId}`. |
+| `GET /api/v1/group/users` | Search users by name or email (`iam.user.read`). |
 | `GET`, `POST /api/v1/group/role-assignments`, `DELETE .../{id}` | Group role holders (`iam.group_role_assignment.manage`). `409 LAST_SUPER_ADMIN`, `409 ROLE_ALREADY_ASSIGNED`, `422 USER_NOT_FOUND`. |
 | `/api/docs` | Swagger UI. |
 | `/api/docs/openapi.json` | The OpenAPI document. |

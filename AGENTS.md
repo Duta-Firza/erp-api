@@ -18,8 +18,10 @@ sessions, the global `OriginGuard` and `AuthGuard`, login rate limits in Redis, 
 daily session purge job. Roles and permissions (IAM-05): the permission catalog in code, synced at
 startup, `@RequirePermission()` with the global `PermissionGuard`, group role assignments. Group
 profile and bootstrap (ORG-01): `group_settings`, `/api/v1/branding`, `/api/v1/group/settings`, the
-password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`). Setup, environment
-and conventions are in [README.md](README.md).
+password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`). Company management
+(ORG-02): the group company endpoints, Company Admin assignment, `GET /api/v1/group/users`, and the
+`company_role_assignments` tenant table. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 
@@ -59,7 +61,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
 | `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder. |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
-| `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding. |
+| `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules only) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |

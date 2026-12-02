@@ -3,6 +3,7 @@ import { AccessService } from './access/access.service';
 import { PermissionCatalogSync } from './access/permission-catalog-sync';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
+import { CompanyRoleAssignmentsService } from './roles/company-role-assignments.service';
 import { GroupRoleAssignmentsService } from './roles/group-role-assignments.service';
 import { RolesService } from './roles/roles.service';
 import { SessionsService } from './sessions/sessions.service';
@@ -22,6 +23,7 @@ import { UsersService } from './users/users.service';
     PermissionCatalogSync,
     RolesService,
     GroupRoleAssignmentsService,
+    CompanyRoleAssignmentsService,
   ],
   exports: [
     PasswordHasher,
@@ -32,6 +34,7 @@ import { UsersService } from './users/users.service';
     PermissionCatalogSync,
     RolesService,
     GroupRoleAssignmentsService,
+    CompanyRoleAssignmentsService,
   ],
 })
 export class IamCoreModule {}

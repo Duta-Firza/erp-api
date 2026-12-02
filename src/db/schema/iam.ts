@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { bytea, citext, type Locale, timestamptz } from './columns';
+import { companies } from './org';
 
 export const USER_STATUSES = ['active', 'disabled'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
@@ -176,3 +177,34 @@ export const groupRoleAssignments = pgTable(
 export type PermissionRow = typeof permissions.$inferSelect;
 export type RoleRow = typeof roles.$inferSelect;
 export type GroupRoleAssignmentRow = typeof groupRoleAssignments.$inferSelect;
+
+/**
+ * Company-scope role assignments (IAM-05). A tenant table: forced RLS with the tenant policy and the
+ * read-only self policy (ADR 0009), so `/me` can list a user's roles across companies.
+ */
+export const companyRoleAssignments = pgTable(
+  'company_role_assignments',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    /** A company-scope role other than the implicit `employee` (checked by the service). */
+    roleId: uuid()
+      .notNull()
+      .references(() => roles.id),
+    createdAt: timestamptz().notNull().defaultNow(),
+    /** Null when assigned by the CLI. */
+    createdBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    unique('company_role_assignments_company_user_role_key').on(t.companyId, t.userId, t.roleId),
+    index('company_role_assignments_company_role_idx').on(t.companyId, t.roleId),
+    index('company_role_assignments_user_id_idx').on(t.userId),
+  ],
+);
+
+export type CompanyRoleAssignmentRow = typeof companyRoleAssignments.$inferSelect;

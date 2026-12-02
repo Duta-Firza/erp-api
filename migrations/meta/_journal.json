@@ -50,6 +50,20 @@
       "when": 1796193673722,
       "tag": "0006_org_group_settings_row",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796194057851,
+      "tag": "0007_iam_company_role_assignments",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796194058253,
+      "tag": "0008_iam_company_role_assignments_rls",
+      "breakpoints": true
     }
   ]
 }
