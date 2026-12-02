@@ -12,11 +12,13 @@ import { PermissionGuard } from './iam/access/permission.guard';
 import { AuthGuard } from './iam/auth/auth.guard';
 import { OriginGuard } from './iam/auth/origin.guard';
 import { IamModule } from './iam/iam.module';
+import { queueRootModule } from './jobs/queue-root.module';
 import { loggingModule } from './logging/logging.module';
 import { OrgModule } from './org/org.module';
 import { TenantGuard } from './org/tenant/tenant.guard';
 import { PeopleModule } from './people/people.module';
 import { AuditViewerModule } from './platform/audit-viewer.module';
+import { EmailModule } from './platform/email/email.module';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -31,7 +33,10 @@ export class AppModule {
         loggingModule('erp-api'),
         DatabaseModule,
         RedisModule,
+        // BullMQ producers: the API enqueues jobs (emails, PLT-03) for the worker.
+        queueRootModule(),
         PlatformModule,
+        EmailModule,
         HealthModule,
         IamModule,
         OrgModule,

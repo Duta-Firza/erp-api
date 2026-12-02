@@ -29,8 +29,10 @@ company) and `/api/v1/company-settings`. Work locations (ORG-04): `work_location
 Positions and job levels (ORG-06): `positions`, `job_levels`, `/api/v1/positions` and
 `/api/v1/job-levels`. Employee records (PPL-01): `employees` (tenant and self policies),
 `employee_positions`, `/api/v1/employees`, `/api/v1/me/employment`, membership through employment
-with the implicit `employee` role, and the daily `people.employments.close` job. Setup, environment
-and conventions are in [README.md](README.md).
+with the implicit `employee` role, and the daily `people.employments.close` job. Transactional email
+(PLT-03): `EmailService` on the BullMQ `email` queue, typed `id`/`en` templates in a shared layout,
+the worker's SMTP sender with retries, and `pnpm cli email:test`. Setup, environment and conventions
+are in [README.md](README.md).
 
 ### Commands
 
@@ -45,7 +47,7 @@ and conventions are in [README.md](README.md).
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
-| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed` (README, "Command-line tasks"). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
 
 Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
@@ -68,11 +70,11 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/common/http/` | Request ID handling (`X-Request-Id`, UUIDv7). |
 | `src/common/context/` | Request context (actor, request ID, IP, user agent, tenant) in AsyncLocalStorage. |
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
-| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers. |
+| `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers; `email/`: `EmailModule` (`EmailService`) and `EmailWorkerModule` (rendering and SMTP). |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job). |
-| `src/cli/` | `pnpm cli`: `CliModule` (core modules only) and one file per command. |
+| `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
 | `migrations/` | drizzle-kit SQL migrations and metadata. |
@@ -108,6 +110,10 @@ change is any change to a route, a zod request or response schema, a status code
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).
 - Logging: use Nest's `Logger` (`new Logger(MyService.name)`). It writes through pino and adds the
   request ID automatically.
+- **Email.** Send through `EmailService.send()` (import `EmailModule`) after the triggering
+  transaction commits, never with nodemailer directly. A new email is a typed template in
+  `src/platform/email/templates/` (zod data schema, `id` and `en` copy, links from `appUrl()`)
+  registered in `EMAIL_TEMPLATES`, with rendering tests in both locales.
 - **Database contexts (ADR 0009).** Services inject `DbContext`, never `DATABASE` or `PG_POOL`. Run
   queries on `db.executor` (the active transaction, or the pool outside one). Open transactions with
   `transaction()` (group-scoped tables), `withTenant(companyId)`, `withSelf()` or `withGroupScope()`

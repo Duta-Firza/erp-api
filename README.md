@@ -22,7 +22,7 @@ zod (`nestjs-zod`) with OpenAPI, pino, Vitest with Testcontainers, Biome, pnpm.
 ## Setup
 
 ```bash
-# In the superproject root: start PostgreSQL 18 and Redis 8 (see infra/README.md)
+# In the superproject root: start PostgreSQL 18, Redis 8, Garage and Mailpit (see infra/README.md)
 scripts/services.sh up
 
 cd erp-api
@@ -60,6 +60,11 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `LOGIN_MAX_FAILURES_PER_IP` | `20` | API | Failed logins from one IP within the window before the IP is blocked for the rest of it. |
 | `LOGIN_FAILURE_WINDOW_MINUTES` | `15` | API | Length of the failure-counting window. |
 | `LOGIN_LOCKOUT_MINUTES` | `15` | API | How long a locked email stays locked. |
+| `SMTP_HOST` | `localhost` outside production | worker | SMTP server for transactional email (PLT-03). Required when `NODE_ENV=production`. |
+| `SMTP_PORT` | `1025` | worker | SMTP port (Mailpit's locally; follow `SMTP_PORT` in the superproject's `infra/.env`). |
+| `SMTP_SECURE` | `false` | worker | `true`: TLS from the start (port 465). `false`: plain, upgraded with STARTTLS when the server offers it. |
+| `SMTP_USER`, `SMTP_PASSWORD` | — | worker | SMTP credentials, both or neither. The password is never logged. |
+| `MAIL_FROM` | `Duta Firza ERP <no-reply@example.test>` outside production | worker | Sender of every email: an address or `Name <address>`. Required when `NODE_ENV=production`. |
 
 ## Commands
 
@@ -77,7 +82,7 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `pnpm test:integration` | Integration tests against PostgreSQL 18 and Redis 8 in Testcontainers. |
 | `pnpm db:generate` | Generates a migration from the Drizzle schema (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Applies pending migrations with `DATABASE_MIGRATION_URL`. |
-| `pnpm cli <command>` | Command-line tasks: `bootstrap`, `user:set-password`, `db:seed` (see below). |
+| `pnpm cli <command>` | Command-line tasks: `bootstrap`, `user:set-password`, `db:seed`, `email:test` (see below). |
 | `pnpm openapi` | Writes `openapi.json` from the code (no server, database or Redis needed). |
 | `pnpm openapi:check` | Fails if the committed `openapi.json` differs from the code. |
 
@@ -97,6 +102,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset (until IAM-02). Revokes the user's sessions. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
+| `pnpm cli email:test --to <email>` | Queues the `email_test` template on the `email` queue and waits up to 30 seconds for the worker to send it. It goes through the same queue, renderer and SMTP transport as every email, but is tried once (no retries), so a wrong SMTP setting fails at once. Needs Redis and a running worker. |
 
 Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.test`; the companies
 DF, DF18 and DFT (DFT's parent is DF; timezones Asia/Jakarta, Asia/Jakarta, Asia/Makassar; the legal
@@ -296,13 +302,34 @@ company's tenant context (a new company's ID is generated first). The group cont
 entries for any company (ADR 0009 amendment). Entries written before migration `0009` keep
 `company_id` null.
 
+## Transactional email
+
+`EmailService.send({ template, to, locale, data, companyId? })` (`src/platform/email/`, PLT-03) checks
+the data against the template and adds a job to the BullMQ `email` queue; the worker renders and
+sends it over SMTP (nodemailer), so requests never wait for SMTP. Enqueue after the transaction that
+triggered the email has committed. When Redis does not answer within 5 seconds, `send()` throws
+`EmailQueueUnavailableError`.
+
+- **Templates** are typed functions in `src/platform/email/templates/`, registered in
+  `EMAIL_TEMPLATES`. Each has a zod schema for its data and writes `{ subject, heading, paragraphs,
+  action?, notes? }` from its own typed `id` and `en` copy (formal Indonesian, "Anda"). The shared
+  layout adds the group name (read from `group_settings` at send time) and the footer, escapes every
+  value in the HTML part, and writes a plain-text part with the same content. Links come from
+  `appUrl()`, which builds absolute URLs on `APP_ORIGIN` and puts secret tokens in the fragment.
+- **Retries:** 5 attempts with exponential backoff (after 2, 4, 8 and 16 minutes, 30 minutes in all).
+  Completed jobs are removed. Before a job fails for good, its data is replaced with the template name
+  and the recipient, so the failed job (kept 7 days) holds no token and no body. Logs never carry the
+  body or the template data.
+- **Local development:** run `pnpm dev:worker`; emails arrive in Mailpit (UI and API on
+  `http://localhost:8025` by default). `pnpm cli email:test --to you@example.test` checks the setup.
+
 ## Tests
 
 | Level | Location | Tooling |
 |---|---|---|
 | Unit | `src/**/*.spec.ts` | Vitest |
 | HTTP | `test/http/` | Vitest + Fastify `inject` on the real application, with test-only routes in `test/support/probe.module.ts` |
-| Integration | `test/integration/` | Vitest + Testcontainers (`postgres:18-alpine`, `redis:8-alpine`) |
+| Integration | `test/integration/` | Vitest + Testcontainers (`postgres:18-alpine`, `redis:8-alpine`; `axllent/mailpit:v1.34.1` for email delivery) |
 
 The integration setup (`test/integration/global-setup.ts`) creates `erp_owner` and `erp_app` the same
 way as the superproject's `infra/postgres/init/10-erp-roles.sh` (mirrored in
@@ -314,6 +341,10 @@ The global RLS guard (`test/integration/rls-guard.int.spec.ts`) fails if any tab
 convention. Every tenant table's tests call `expectTenantIsolation()`
 (`test/support/tenant-isolation.ts`), which checks that company B and no context can neither read,
 change, delete nor create company A's rows.
+
+Tests that run the worker use `startTestWorker(redisDb)` (`test/support/worker.ts`) on a Redis
+database of their own, so no other file's worker takes their jobs. Email tests start Mailpit with
+`startMailpit()` (`test/support/mailpit.ts`) and read delivered messages through its HTTP API.
 
 ## Continuous integration
 
@@ -348,11 +379,14 @@ src/
   org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings,
                         companies, company settings, work locations, departments, positions)
   people/               PeopleCoreModule (employees), PeopleModule (HTTP), PeopleWorkerModule (jobs)
-  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password and db:seed commands
-  platform/             PlatformModule: audit log service and change-diff builder
+  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password, db:seed and
+                        email:test commands
+  platform/             PlatformModule: audit log service and change-diff builder; email/:
+                        EmailModule (EmailService, `email` queue), EmailWorkerModule (renderer,
+                        SMTP transport, processor) and the templates
   redis/                RedisModule (ioredis), URL parsing
   health/               /api/health and /api/health/ready
-  jobs/                 BullMQ connection and queues (system queue, ping processor)
+  jobs/                 BullMQ connection (API, worker, and the CLI's email:test) and the system queue
   openapi/              OpenAPI document, normalization, Swagger UI, `pnpm openapi` emitter
 migrations/             SQL migrations generated by drizzle-kit
 openapi.json            generated API contract (commit it after every contract change)

@@ -7,6 +7,9 @@ const validEnv = {
   APP_ORIGIN: 'http://localhost:5173',
 };
 
+/** Production needs an SMTP server and a sender. */
+const productionMail = { SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'no-reply@example.com' };
+
 const defaults = {
   NODE_ENV: 'development',
   PORT: 3000,
@@ -19,6 +22,10 @@ const defaults = {
   LOGIN_MAX_FAILURES_PER_IP: 20,
   LOGIN_FAILURE_WINDOW_MINUTES: 15,
   LOGIN_LOCKOUT_MINUTES: 15,
+  SMTP_HOST: 'localhost',
+  SMTP_PORT: 1025,
+  SMTP_SECURE: false,
+  MAIL_FROM: 'Duta Firza ERP <no-reply@example.test>',
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -41,6 +48,7 @@ describe('parseEnv(appEnvSchema)', () => {
   it('coerces PORT and keeps explicit values', () => {
     const env = parseEnv(appEnvSchema, {
       ...validEnv,
+      ...productionMail,
       NODE_ENV: 'production',
       PORT: '8080',
       LOG_LEVEL: 'warn',
@@ -123,7 +131,12 @@ describe('session and login settings', () => {
     );
     expect(
       problemsOf(() =>
-        parseEnv(appEnvSchema, { ...validEnv, NODE_ENV: 'production', COOKIE_SECURE: 'false' }),
+        parseEnv(appEnvSchema, {
+          ...validEnv,
+          ...productionMail,
+          NODE_ENV: 'production',
+          COOKIE_SECURE: 'false',
+        }),
       ),
     ).toEqual([
       'COOKIE_SECURE: must not be false in production: the session cookie must be Secure',
@@ -158,6 +171,64 @@ describe('session and login settings', () => {
     expect(parseEnv(appEnvSchema, { ...validEnv, TRUST_PROXY: value }).TRUST_PROXY).toEqual(
       expected,
     );
+  });
+});
+
+describe('email settings', () => {
+  const production = {
+    ...validEnv,
+    NODE_ENV: 'production',
+    SMTP_HOST: 'smtp.example.com',
+    MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
+  };
+
+  it('requires SMTP_HOST and MAIL_FROM in production only', () => {
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, NODE_ENV: 'production' })),
+    ).toEqual(['SMTP_HOST: is required in production', 'MAIL_FROM: is required in production']);
+    expect(parseEnv(appEnvSchema, production)).toMatchObject({
+      SMTP_HOST: 'smtp.example.com',
+      MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
+    });
+  });
+
+  it('parses the port, TLS flag and credentials', () => {
+    expect(
+      parseEnv(appEnvSchema, {
+        ...production,
+        SMTP_PORT: '465',
+        SMTP_SECURE: 'true',
+        SMTP_USER: 'mailer',
+        SMTP_PASSWORD: 'smtp-secret',
+      }),
+    ).toMatchObject({
+      SMTP_PORT: 465,
+      SMTP_SECURE: true,
+      SMTP_USER: 'mailer',
+      SMTP_PASSWORD: 'smtp-secret',
+    });
+  });
+
+  it('needs SMTP_USER and SMTP_PASSWORD together', () => {
+    expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, SMTP_USER: 'mailer' }))).toEqual([
+      'SMTP_PASSWORD: SMTP_USER and SMTP_PASSWORD must be set together',
+    ]);
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, SMTP_PASSWORD: 'smtp-secret' })),
+    ).toEqual(['SMTP_USER: SMTP_USER and SMTP_PASSWORD must be set together']);
+  });
+
+  it.each(['no-reply@example.com', 'Duta Firza ERP <no-reply@example.com>'])(
+    'accepts MAIL_FROM=%s',
+    (value) => {
+      expect(parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }).MAIL_FROM).toBe(value);
+    },
+  );
+
+  it.each(['no-reply', 'Duta Firza ERP', 'ERP <no-reply>'])('refuses MAIL_FROM=%s', (value) => {
+    expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }))).toEqual([
+      'MAIL_FROM: must be an address or "Name <address>"',
+    ]);
   });
 });
 

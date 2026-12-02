@@ -19,4 +19,9 @@ export const TEST_ENV: AppEnv = {
   LOGIN_MAX_FAILURES_PER_IP: 20,
   LOGIN_FAILURE_WINDOW_MINUTES: 15,
   LOGIN_LOCKOUT_MINUTES: 15,
+  // A closed port: no test sends mail anywhere unless it starts its own SMTP server.
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: 1,
+  SMTP_SECURE: false,
+  MAIL_FROM: 'Duta Firza ERP Test <no-reply@example.test>',
 };
