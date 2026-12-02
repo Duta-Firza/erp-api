@@ -10,7 +10,148 @@ superproject, not this repo alone:
 git clone --recurse-submodules https://github.com/Duta-Firza/erp.git
 ```
 
-**Status:** empty skeleton. The NestJS application is created in FND-05.
+Stack: Node.js 24, NestJS 11 (Fastify adapter), PostgreSQL 18 with Drizzle ORM, Redis 8 with BullMQ,
+zod (`nestjs-zod`) with OpenAPI, pino, Vitest with Testcontainers, Biome, pnpm.
 
-Planned stack: Node.js 24 LTS, NestJS (Fastify adapter), PostgreSQL 18, Drizzle ORM, Redis and BullMQ,
-zod with OpenAPI, Vitest and Testcontainers, Biome, pnpm.
+## Requirements
+
+- Node.js 24 (see `.node-version`) and pnpm 10 (`corepack enable` picks the version from
+  `package.json`).
+- Docker, for the local services and for the integration tests (Testcontainers).
+
+## Setup
+
+```bash
+# In the superproject root: start PostgreSQL 18 and Redis 8 (see infra/README.md)
+scripts/services.sh up
+
+cd erp-api
+pnpm install
+cp .env.example .env   # the defaults match the local services
+pnpm db:migrate        # apply migrations as erp_owner
+pnpm dev               # API on http://127.0.0.1:3000/api
+pnpm dev:worker        # BullMQ worker, in a second terminal
+```
+
+There is no seed data yet: no business tables exist. The seed script arrives with the first tables
+(IAM and ORG).
+
+## Environment
+
+The API, the worker and the scripts validate the environment with one zod schema
+(`src/config/env.ts`) at startup and stop with a readable list of problems if it is invalid. The npm
+scripts load `.env` with Node's `--env-file-if-exists`. Real environments set the variables directly.
+
+| Variable | Default | Used by | Purpose |
+|---|---|---|---|
+| `NODE_ENV` | `development` | all | `development`, `test` or `production`. Pretty logs only in development. |
+| `PORT` | `3000` | API | HTTP port. The API listens on `0.0.0.0` in production, on `127.0.0.1` otherwise. |
+| `LOG_LEVEL` | `info` | all | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. |
+| `DATABASE_URL` | — | API, worker | Runtime connection as `erp_app`. Startup fails if it uses the same role as `DATABASE_MIGRATION_URL`. |
+| `DATABASE_MIGRATION_URL` | — | `db:migrate` | Owner connection as `erp_owner`. Only the migration script uses it. |
+| `REDIS_URL` | — | API, worker | `redis://` or `rediss://` URL for BullMQ and the cache. |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Runs the API from source and restarts it on changes. |
+| `pnpm dev:worker` | Runs the worker from source and restarts it on changes. |
+| `pnpm build` | Compiles `src/` to `dist/` with `tsc`. |
+| `pnpm start` / `pnpm start:worker` | Runs the compiled API or worker (`dist/main.js`, `dist/worker.js`). |
+| `pnpm lint` | Biome lint and format check. |
+| `pnpm format` | Applies Biome formatting and safe fixes. |
+| `pnpm typecheck` | Type-checks sources, tests and configs. |
+| `pnpm test` | Runs every test: unit, HTTP and integration (needs Docker). |
+| `pnpm test:unit` | Fast tests without Docker: unit and HTTP. |
+| `pnpm test:integration` | Integration tests against PostgreSQL 18 and Redis 8 in Testcontainers. |
+| `pnpm db:generate` | Generates a migration from the Drizzle schema (`--custom --name=<name>` for hand-written SQL). |
+| `pnpm db:migrate` | Applies pending migrations with `DATABASE_MIGRATION_URL`. |
+
+In a container, without dev dependencies, run migrations with `node dist/db/migrate.js`.
+
+## Endpoints
+
+| Path | Purpose |
+|---|---|
+| `GET /api/health` | Liveness. Always `200 {"status":"ok"}` while the process runs. Checks nothing. |
+| `GET /api/health/ready` | Readiness. `select 1` as `erp_app` and Redis `PING`. `200` with per-check results, or `503` problem+json with the same `checks`. |
+| `/api/docs` | Swagger UI. |
+| `/api/docs/openapi.json` | The OpenAPI document. |
+
+Business endpoints live under `/api/v1/...`: declare `@Controller({ path: 'employees', version: '1' })`.
+
+## Conventions
+
+- **Errors.** Every error response is RFC 9457 `application/problem+json` with `type`, `title`,
+  `status`, `code`, `detail`, `instance`, `requestId` and, for validation, `errors[]`. Throw
+  `ProblemException` with a stable `UPPER_SNAKE_CASE` code for expected errors. Validation failures
+  are `422 VALIDATION_FAILED`. Anything unexpected is `500 INTERNAL_ERROR`, logged with its stack and
+  returned without internals.
+- **Validation.** Request and response shapes are zod schemas wrapped with `createZodDto`. Input
+  schemas use `z.strictObject` so unknown fields are rejected. Responses use `@ZodResponse`, which
+  strips undeclared fields.
+- **Request IDs.** An incoming `X-Request-Id` is kept when it is at most 64 characters of
+  `[A-Za-z0-9._-]`; otherwise the API generates a UUIDv7. It is echoed in the response header, added
+  to every log line of the request and included in problem bodies.
+- **Logging.** pino JSON lines, pretty in development. Authorization headers, cookies and
+  password- or token-like fields are redacted. Request logs contain the path without the query string.
+- **Database roles.** The app connects as `erp_app` (no `BYPASSRLS`, owns nothing). Migrations run as
+  `erp_owner`. The pool and the Redis client connect lazily, so the API starts while they are down.
+- **Shutdown.** On `SIGTERM` or `SIGINT` the API stops accepting requests and finishes in-flight
+  ones, and the worker finishes its active jobs, before the connections close.
+
+## Database and migrations
+
+Schema files live in `src/db/schema/` and are re-exported from `src/db/schema/index.ts`. Drizzle uses
+`casing: 'snake_case'`, so TypeScript keys in camelCase map to snake_case columns. Migrations live in
+`migrations/`:
+
+1. Change the schema, then run `pnpm db:generate` (or `pnpm db:generate --custom --name=<name>` for
+   hand-written SQL such as RLS policies).
+2. Review the generated SQL by hand. Tenant tables need `company_id`, `ENABLE` and `FORCE ROW LEVEL
+   SECURITY` and a policy (see the superproject's `docs/01-architecture/multi-tenancy.md`).
+3. Run `pnpm db:migrate`. An advisory lock keeps concurrent runs from racing.
+
+Never edit a migration that has been applied anywhere. The baseline migration `0000_baseline.sql`
+creates the `citext` extension.
+
+## Tests
+
+| Level | Location | Tooling |
+|---|---|---|
+| Unit | `src/**/*.spec.ts` | Vitest |
+| HTTP | `test/http/` | Vitest + Fastify `inject` on the real application, with test-only routes in `test/support/probe.module.ts` |
+| Integration | `test/integration/` | Vitest + Testcontainers (`postgres:18-alpine`, `redis:8-alpine`) |
+
+The integration setup (`test/integration/global-setup.ts`) creates `erp_owner` and `erp_app` the same
+way as the superproject's `infra/postgres/init/10-erp-roles.sh` (mirrored in
+`test/support/erp-roles.ts`; keep them in sync), then applies the migrations as the owner. The global
+RLS guard (`test/integration/rls-guard.int.spec.ts`) fails if any table in `public` with a
+`company_id` column lacks enabled and forced Row-Level Security.
+
+## Layout
+
+```
+src/
+  main.ts               API entrypoint
+  worker.ts             worker entrypoint (no HTTP)
+  app.module.ts         root module of the API
+  worker.module.ts      root module of the worker
+  bootstrap/            Fastify adapter, app configuration, createApp()
+  config/               env schema, validation, ConfigModule (APP_ENV token)
+  common/http/          request IDs
+  common/problem/       problem+json schema, ProblemException, mapper, global filter
+  common/lifecycle/     shutdown logging
+  logging/              pino and nestjs-pino options
+  db/                   DatabaseModule (pg pool as erp_app, Drizzle), migrator, schema/
+  redis/                RedisModule (ioredis), URL parsing
+  health/               /api/health and /api/health/ready
+  jobs/                 BullMQ connection and queues (system queue, ping processor)
+  openapi/              OpenAPI document and Swagger UI
+migrations/             SQL migrations generated by drizzle-kit
+test/
+  http/                 HTTP tests
+  integration/          Testcontainers tests and global setup
+  support/              test helpers
+```

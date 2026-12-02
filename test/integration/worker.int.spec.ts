@@ -1,0 +1,49 @@
+import { getQueueToken } from '@nestjs/bullmq';
+import type { INestApplicationContext } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { type Queue, QueueEvents } from 'bullmq';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
+import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
+import { redisOptionsFromUrl } from '../../src/redis/redis-options';
+import { WorkerModule } from '../../src/worker.module';
+import { TEST_ENV } from '../support/test-env';
+
+describe('worker', () => {
+  let worker: INestApplicationContext;
+  let events: QueueEvents;
+  let queue: Queue;
+
+  beforeAll(async () => {
+    const redisUrl = inject('redisUrl');
+    worker = await NestFactory.createApplicationContext(
+      WorkerModule.forRoot({ ...TEST_ENV, REDIS_URL: redisUrl }),
+      { logger: false, abortOnError: false },
+    );
+    queue = worker.get<Queue>(getQueueToken(SYSTEM_QUEUE));
+    events = new QueueEvents(SYSTEM_QUEUE, {
+      connection: redisOptionsFromUrl(redisUrl),
+      prefix: QUEUE_PREFIX,
+    });
+    await events.waitUntilReady();
+  });
+
+  afterAll(async () => {
+    await events?.close();
+    // Closing the context closes the BullMQ workers and queues (graceful shutdown path).
+    await worker?.close();
+  });
+
+  it('processes a ping job on the system queue', async () => {
+    const job = await queue.add(SystemJob.Ping, {});
+    const result = await job.waitUntilFinished(events, 15_000);
+    expect(result).toEqual({ pong: true, processedAt: expect.any(String) });
+  });
+
+  it('fails an unknown job without retrying it', async () => {
+    const job = await queue.add('does-not-exist', {}, { attempts: 3 });
+    await expect(job.waitUntilFinished(events, 15_000)).rejects.toThrow(/Unknown job/);
+    const stored = await queue.getJob(job.id ?? '');
+    expect(stored?.attemptsMade).toBe(1);
+  });
+});

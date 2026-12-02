@@ -9,7 +9,58 @@ conflicts. Docs, specs, ADRs, progress and devlogs live in the superproject only
 
 ## Status
 
-Empty skeleton. The NestJS application, its commands and its CI are created in FND-05 and FND-09.
+API skeleton (FND-05): health endpoints, problem+json errors, request IDs, pino logging, config
+validation, Drizzle with migrations, BullMQ worker, OpenAPI at `/api/docs`. No business tables yet.
+CI arrives in FND-09. Setup, environment and conventions are in [README.md](README.md).
+
+### Commands
+
+| Command | Use |
+|---|---|
+| `pnpm dev` / `pnpm dev:worker` | Run the API or the worker from source, with restart on change. |
+| `pnpm build`, `pnpm start`, `pnpm start:worker` | Compile to `dist/` and run the compiled API or worker. |
+| `pnpm lint` / `pnpm format` | Biome check / apply formatting and safe fixes. |
+| `pnpm typecheck` | `tsc --noEmit` over sources, tests and configs. |
+| `pnpm test` | All tests. Integration tests need Docker (Testcontainers). |
+| `pnpm test:unit` | Unit and HTTP tests only (no Docker). |
+| `pnpm test:integration` | Integration tests only. |
+| `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
+| `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
+
+Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `src/main.ts`, `src/worker.ts` | Entrypoints. Both validate the env before Nest starts. |
+| `src/app.module.ts`, `src/worker.module.ts` | Root modules (`forRoot(env)`). Register new domain modules here. |
+| `src/bootstrap/` | Fastify adapter, `configureApp()`, `createApp()`. Tests and scripts reuse them. |
+| `src/config/` | zod env schema, `APP_ENV` token. Nothing else reads `process.env`. |
+| `src/common/problem/` | `ProblemException`, the problem mapper and the global filter. |
+| `src/common/http/` | Request ID handling (`X-Request-Id`, UUIDv7). |
+| `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`), migrator, `schema/` barrel. |
+| `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
+| `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document and Swagger UI. |
+| `migrations/` | drizzle-kit SQL migrations and metadata. |
+| `src/**/*.spec.ts`, `test/http/`, `test/integration/` | Unit, HTTP (`inject`) and integration (Testcontainers) tests. |
+
+### Conventions for new code
+
+- Routes: business controllers declare `@Controller({ path: '<resource>', version: '1' })`, which
+  serves `/api/v1/<resource>`. Health stays unversioned.
+- OpenAPI operation IDs are the controller method names, so method names must be unique across all
+  controllers and read as client function names (`listEmployees`, `getEmployee`).
+- Request DTOs use `z.strictObject(...)` with `createZodDto`. Responses use `@ZodResponse`. Shared
+  schemas get `.meta({ id: 'Name' })` so they become named OpenAPI components.
+- Expected errors: `throw new ProblemException({ status, code: 'UPPER_SNAKE_CASE', detail })`. Never put
+  internals in `detail` or extension members.
+- Logging: use Nest's `Logger` (`new Logger(MyService.name)`). It writes through pino and adds the
+  request ID automatically.
+- Use the `DATABASE` (Drizzle) and `PG_POOL` tokens only through the tenant transaction once ORG-03
+  lands, except for group-scoped tables.
+- Integration tests read service URLs with `inject('databaseUrl' | 'migrationDatabaseUrl' |
+  'redisUrl')`. If `infra/postgres/init/10-erp-roles.sh` changes, update `test/support/erp-roles.ts`.
 
 ## Stack
 
