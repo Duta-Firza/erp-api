@@ -16,8 +16,10 @@ Platform core (PLT-01): the database contexts of ADR 0009, the request context, 
 service with the `users`, `companies` and `audit_logs` tables. Login and sessions (IAM-01): cookie
 sessions, the global `OriginGuard` and `AuthGuard`, login rate limits in Redis, `/api/v1/me`, and the
 daily session purge job. Roles and permissions (IAM-05): the permission catalog in code, synced at
-startup, `@RequirePermission()` with the global `PermissionGuard`, group role assignments. Setup,
-environment and conventions are in [README.md](README.md).
+startup, `@RequirePermission()` with the global `PermissionGuard`, group role assignments. Group
+profile and bootstrap (ORG-01): `group_settings`, `/api/v1/branding`, `/api/v1/group/settings`, the
+password policy and the CLI (`pnpm cli bootstrap | user:set-password | db:seed`). Setup, environment
+and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -32,6 +34,7 @@ environment and conventions are in [README.md](README.md).
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
 
 Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
@@ -55,7 +58,9 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/common/context/` | Request context (actor, request ID, IP, user agent, tenant) in AsyncLocalStorage. |
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
 | `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder. |
-| `src/iam/` | `IamModule` (users, sessions, login, guards, `/me`) and `IamWorkerModule` (jobs). |
+| `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
+| `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding. |
+| `src/cli/` | `pnpm cli`: `CliModule` (core modules only) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
 | `migrations/` | drizzle-kit SQL migrations and metadata. |
@@ -79,6 +84,9 @@ change is any change to a route, a zod request or response schema, a status code
   `@RequirePermission('<module>.<resource>.<action>')`. Only endpoints that act on the signed-in user's
   own data may skip it (`SESSION_ONLY` in `test/http/route-access.http.spec.ts`). Lists use the cursor
   helpers in `src/common/pagination/cursor.ts`.
+- **Core and HTTP modules.** Each domain has a `<Domain>CoreModule` with its services (shared by the
+  API, the worker and the CLI) and a `<Domain>Module` with controllers that imports it. Put new
+  services in the core module.
 - **Authentication.** Every endpoint needs a session; mark the rare public one `@Public()`. Read the
   signed-in user with `currentUserId()` or `currentRequestContext()`. HTTP tests that need a session
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).

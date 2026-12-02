@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!migrations/meta", "!openapi.json"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!migrations/meta",
+      "!openapi.json",
+      "!src/iam/passwords/common-passwords.json"
+    ]
   },
   "formatter": {
     "enabled": true,

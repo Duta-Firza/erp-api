@@ -24,6 +24,7 @@
     "test:watch": "vitest --project unit --project http",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --require @swc-node/register src/db/migrate.ts",
+    "cli": "node --env-file-if-exists=.env --require @swc-node/register src/cli/main.ts",
     "openapi": "node --require @swc-node/register src/openapi/emit.ts",
     "openapi:check": "node --require @swc-node/register src/openapi/emit.ts --check"
   },

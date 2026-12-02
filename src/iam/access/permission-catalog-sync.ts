@@ -5,11 +5,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import {
-  currentRequestContext,
-  runWithContext,
-  systemContext,
-} from '../../common/context/request-context';
+import { runWithContext, systemContext } from '../../common/context/request-context';
 import { DbContext } from '../../db/db-context';
 import { permissions, rolePermissions, roles } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
@@ -42,48 +38,26 @@ export interface CatalogSyncResult {
  * (never deleting them), and writes one `permission_catalog · sync` audit entry when anything
  * changed. A transaction-level advisory lock makes concurrent starts safe.
  *
- * The API runs it at startup. If the database is not reachable yet, it retries in the background
- * instead of failing the start (the API also starts while PostgreSQL is down). The CLI runs it
- * before commands that need the roles.
+ * The API runs it at startup ({@link PermissionCatalogStartupSync}). The CLI runs it before commands
+ * that need the roles.
  */
 @Injectable()
-export class PermissionCatalogSync implements OnApplicationBootstrap, OnApplicationShutdown {
+export class PermissionCatalogSync {
   private readonly logger = new Logger(PermissionCatalogSync.name);
-  private retry: NodeJS.Timeout | undefined;
 
   constructor(
     private readonly db: DbContext,
     private readonly audit: AuditService,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
-    await this.syncOrRetry();
-  }
-
-  onApplicationShutdown(): void {
-    clearTimeout(this.retry);
-  }
-
-  private async syncOrRetry(): Promise<void> {
-    try {
-      await this.sync();
-    } catch (error) {
-      this.logger.error(
-        `Permission catalog sync failed, retrying in ${RETRY_MS / 1000} s: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      this.retry = setTimeout(() => void this.syncOrRetry(), RETRY_MS);
-      this.retry.unref();
-    }
-  }
-
-  /** Runs the sync. Uses the current context's actor, or the system actor outside one. */
+  /**
+   * Runs the sync. It is a system concern whoever triggers it (API startup or the CLI), so its audit
+   * entry always has `actor_type = 'system'`.
+   */
   sync(now: Date = new Date()): Promise<CatalogSyncResult> {
-    const run = () => this.db.transaction(() => this.syncInTransaction(now));
-    return currentRequestContext() === undefined
-      ? runWithContext(systemContext('permission_catalog.sync'), run)
-      : run();
+    return runWithContext(systemContext('permission_catalog.sync'), () =>
+      this.db.transaction(() => this.syncInTransaction(now)),
+    );
   }
 
   private async syncInTransaction(now: Date): Promise<CatalogSyncResult> {
@@ -217,5 +191,39 @@ export class PermissionCatalogSync implements OnApplicationBootstrap, OnApplicat
       );
     }
     return result;
+  }
+}
+
+/**
+ * Runs the sync when the API starts. If the database is not reachable yet, it retries in the
+ * background instead of failing the start (the API also starts while PostgreSQL is down).
+ */
+@Injectable()
+export class PermissionCatalogStartupSync implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(PermissionCatalogStartupSync.name);
+  private retry: NodeJS.Timeout | undefined;
+
+  constructor(private readonly catalog: PermissionCatalogSync) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.syncOrRetry();
+  }
+
+  onApplicationShutdown(): void {
+    clearTimeout(this.retry);
+  }
+
+  private async syncOrRetry(): Promise<void> {
+    try {
+      await this.catalog.sync();
+    } catch (error) {
+      this.logger.error(
+        `Permission catalog sync failed, retrying in ${RETRY_MS / 1000} s: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      this.retry = setTimeout(() => void this.syncOrRetry(), RETRY_MS);
+      this.retry.unref();
+    }
   }
 }

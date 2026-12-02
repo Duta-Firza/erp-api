@@ -13,6 +13,7 @@ import { AuthGuard } from './iam/auth/auth.guard';
 import { OriginGuard } from './iam/auth/origin.guard';
 import { IamModule } from './iam/iam.module';
 import { loggingModule } from './logging/logging.module';
+import { OrgModule } from './org/org.module';
 import { PlatformModule } from './platform/platform.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -30,6 +31,7 @@ export class AppModule {
         PlatformModule,
         HealthModule,
         IamModule,
+        OrgModule,
       ],
       providers: [
         LifecycleLogger,

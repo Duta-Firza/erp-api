@@ -4,11 +4,12 @@ import {
   check,
   index,
   pgTable,
+  smallint,
   text,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { timestamptz } from './columns';
+import { type Locale, type Timezone, timestamptz } from './columns';
 import { users } from './iam';
 
 export const COMPANY_STATUSES = ['active', 'archived'] as const;
@@ -26,7 +27,7 @@ export const companies = pgTable(
     parentCompanyId: uuid().references((): AnyPgColumn => companies.id),
     logoFileId: uuid(),
     brandColor: text(),
-    defaultTimezone: text().notNull(),
+    defaultTimezone: text().$type<Timezone>().notNull(),
     address: text(),
     /** NPWP: 15 or 16 digits, without dots or dashes. */
     taxId: text(),
@@ -62,3 +63,30 @@ export const companies = pgTable(
 );
 
 export type CompanyRow = typeof companies.$inferSelect;
+
+/** The group profile and defaults (ORG-01). Group-scoped, exactly one row (`id = 1`). */
+export const groupSettings = pgTable(
+  'group_settings',
+  {
+    id: smallint().primaryKey().default(1),
+    name: text().notNull().default('Duta Firza Group'),
+    /** Set once file storage (PLT-02) exists. */
+    logoFileId: uuid(),
+    defaultTimezone: text().$type<Timezone>().notNull().default('Asia/Jakarta'),
+    defaultLocale: text().$type<Locale>().notNull().default('id'),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    /** Null when set by a migration or the CLI. */
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    check('group_settings_singleton', sql`${t.id} = 1`),
+    check('group_settings_name_length', sql`char_length(${t.name}) between 2 and 100`),
+    check(
+      'group_settings_default_timezone',
+      sql`${t.defaultTimezone} in ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+    check('group_settings_default_locale', sql`${t.defaultLocale} in ('id', 'en')`),
+  ],
+);
+
+export type GroupSettingsRow = typeof groupSettings.$inferSelect;

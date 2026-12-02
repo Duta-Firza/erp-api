@@ -213,6 +213,38 @@
         ]
       }
     },
+    "/api/v1/branding": {
+      "get": {
+        "description": "Public.",
+        "operationId": "getBranding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Branding"
+                }
+              }
+            },
+            "description": "The group name, logo and language."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Group branding for the login page",
+        "tags": [
+          "org"
+        ]
+      }
+    },
     "/api/v1/group/role-assignments": {
       "get": {
         "operationId": "listGroupRoleAssignments",
@@ -425,6 +457,107 @@
         ]
       }
     },
+    "/api/v1/group/settings": {
+      "get": {
+        "operationId": "getGroupSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSettings"
+                }
+              }
+            },
+            "description": "The group settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN: needs org.group_settings.read."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Read the group settings",
+        "tags": [
+          "group"
+        ]
+      },
+      "patch": {
+        "description": "Changes the name, default timezone or default language. Existing companies keep their timezone. Audited with before and after values.",
+        "operationId": "updateGroupSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGroupSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSettings"
+                }
+              }
+            },
+            "description": "The updated settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN: needs org.group_settings.update."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: invalid or unknown fields (logoFileId is not accepted yet)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Update the group settings",
+        "tags": [
+          "group"
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "description": "Profile, group roles and permissions, and the companies the user can open. Display only: the API enforces every permission itself.",
@@ -470,6 +603,28 @@
   },
   "components": {
     "schemas": {
+      "Branding": {
+        "description": "What the login page shows before anyone signs in.",
+        "properties": {
+          "defaultLocale": {
+            "$ref": "#/components/schemas/Locale"
+          },
+          "groupName": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "description": "Null until logos can be uploaded.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "groupName",
+          "logoUrl",
+          "defaultLocale"
+        ],
+        "type": "object"
+      },
       "CreateGroupRoleAssignmentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -572,6 +727,51 @@
         ],
         "type": "object"
       },
+      "GroupSettings": {
+        "properties": {
+          "defaultLocale": {
+            "$ref": "#/components/schemas/Locale"
+          },
+          "defaultTimezone": {
+            "$ref": "#/components/schemas/Timezone"
+          },
+          "logoFileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "logoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "updatedBy": {
+            "description": "Null when set by the CLI.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "logoFileId",
+          "logoUrl",
+          "defaultTimezone",
+          "defaultLocale",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "The API process is running.",
         "properties": {
@@ -586,6 +786,13 @@
           "status"
         ],
         "type": "object"
+      },
+      "Locale": {
+        "enum": [
+          "id",
+          "en"
+        ],
+        "type": "string"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -911,6 +1118,32 @@
         ],
         "type": "string"
       },
+      "Timezone": {
+        "enum": [
+          "Asia/Jakarta",
+          "Asia/Makassar",
+          "Asia/Jayapura"
+        ],
+        "type": "string"
+      },
+      "UpdateGroupSettingsRequest": {
+        "additionalProperties": false,
+        "description": "Only the fields to change. `logoFileId` is accepted once file storage exists.",
+        "properties": {
+          "defaultLocale": {
+            "$ref": "#/components/schemas/Locale"
+          },
+          "defaultTimezone": {
+            "$ref": "#/components/schemas/Timezone"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UserRef": {
         "description": "A user, as shown in lists.",
         "properties": {
@@ -961,11 +1194,7 @@
             "type": "string"
           },
           "locale": {
-            "enum": [
-              "id",
-              "en"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/Locale"
           }
         },
         "required": [
