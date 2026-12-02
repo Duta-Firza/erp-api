@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { IamCoreModule } from '../iam/iam-core.module';
+import { OrgCoreModule } from '../org/org-core.module';
+import { EmployeeReader } from './employees/employee-reader';
+import { EmployeesService } from './employees/employees.service';
+import { PeopleLookups } from './people-lookups';
+
+/**
+ * People services without HTTP (PPL-01): shared by the API (`PeopleModule`), the worker and the
+ * CLI. Loading it registers employments with the identity and organization lookups.
+ */
+@Module({
+  imports: [IamCoreModule, OrgCoreModule],
+  providers: [EmployeeReader, EmployeesService, PeopleLookups],
+  exports: [EmployeeReader, EmployeesService],
+})
+export class PeopleCoreModule {}

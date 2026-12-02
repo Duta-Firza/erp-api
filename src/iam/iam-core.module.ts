@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccessService } from './access/access.service';
+import { EmploymentDirectory } from './access/employment-directory';
 import { MembershipService } from './access/membership.service';
 import { PermissionCatalogSync } from './access/permission-catalog-sync';
 import { PasswordHasher } from './passwords/password-hasher';
@@ -25,6 +26,7 @@ import { UsersService } from './users/users.service';
     RolesService,
     GroupRoleAssignmentsService,
     CompanyRoleAssignmentsService,
+    EmploymentDirectory,
     MembershipService,
   ],
   exports: [
@@ -37,6 +39,7 @@ import { UsersService } from './users/users.service';
     RolesService,
     GroupRoleAssignmentsService,
     CompanyRoleAssignmentsService,
+    EmploymentDirectory,
     MembershipService,
   ],
 })

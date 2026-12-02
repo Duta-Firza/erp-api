@@ -92,6 +92,28 @@ export class WorkLocationsService {
     });
   }
 
+  /**
+   * An active location of the company for a new reference (an employee's default location), locked
+   * against a concurrent archive. Field errors on `path`: `WORK_LOCATION_NOT_FOUND`,
+   * `WORK_LOCATION_ARCHIVED`.
+   */
+  async requireActive(companyId: string, id: string, path: string): Promise<WorkLocationRow> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(workLocations)
+        .where(and(eq(workLocations.companyId, companyId), eq(workLocations.id, id)))
+        .for('share');
+      if (row === undefined) {
+        throw fieldProblem('WORK_LOCATION_NOT_FOUND', path, 'No such work location.');
+      }
+      if (row.archivedAt !== null) {
+        throw fieldProblem('WORK_LOCATION_ARCHIVED', path, 'The work location is archived.');
+      }
+      return row;
+    });
+  }
+
   /** The location, or `404 NOT_FOUND`. */
   async get(companyId: string, id: string): Promise<WorkLocationRow> {
     const row = await this.find(companyId, id);

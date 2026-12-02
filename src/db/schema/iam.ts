@@ -4,6 +4,7 @@ import {
   check,
   index,
   inet,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -31,10 +32,16 @@ export const users = pgTable(
     status: text().$type<UserStatus>().notNull().default('active'),
     lastLoginAt: timestamptz(),
     passwordChangedAt: timestamptz(),
+    /**
+     * Active employments across all companies (PPL-01), kept by a trigger on `employees`. Lets one
+     * company's HR apply the person-data edit rule without reading other companies' rows.
+     */
+    activeEmploymentCount: integer().notNull().default(0),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
   },
   (t) => [
+    check('users_active_employment_count', sql`${t.activeEmploymentCount} >= 0`),
     check('users_email_trimmed', sql`${t.email} = btrim(${t.email}) and ${t.email} like '_%@_%'`),
     check('users_full_name_length', sql`char_length(${t.fullName}) between 2 and 120`),
     check('users_phone_e164', sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),

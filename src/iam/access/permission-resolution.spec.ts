@@ -48,6 +48,8 @@ describe('permission catalog', () => {
       'org.department.manage',
       'org.position.read',
       'org.position.manage',
+      'people.employee.read',
+      'people.employee.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -58,6 +60,8 @@ describe('permission catalog', () => {
       'org.department.read',
       'org.position.read',
       'org.position.manage',
+      'people.employee.read',
+      'people.employee.manage',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',

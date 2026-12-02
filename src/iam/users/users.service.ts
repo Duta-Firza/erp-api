@@ -5,15 +5,23 @@ import { DbContext } from '../../db/db-context';
 import { escapeLike } from '../../db/errors';
 import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
-import { createdValues } from '../../platform/audit/audit-changes';
+import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
 import { SessionsService } from '../sessions/sessions.service';
 
 export interface NewUser {
   readonly email: string;
   readonly fullName: string;
+  /** E.164. */
+  readonly phone?: string | null | undefined;
   readonly locale: Locale;
   /** argon2id hash. Null leaves the account without a password (invitations, IAM-03). */
   readonly passwordHash: string | null;
+}
+
+/** Person data shared by every company (PPL-01). */
+export interface PersonDataPatch {
+  readonly fullName?: string | undefined;
+  readonly phone?: string | null | undefined;
 }
 
 /** The user summary returned by login and `/me`. */
@@ -35,8 +43,11 @@ export class UsersService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Creates an active user and audits it (never the password hash). */
-  async create(input: NewUser): Promise<UserRow> {
+  /**
+   * Creates an active user and audits it (never the password hash). The entry is group-level unless
+   * `auditCompanyId` names the company whose action created the account (PPL-01).
+   */
+  async create(input: NewUser, options: { auditCompanyId?: string | null } = {}): Promise<UserRow> {
     return this.db.transaction(async (tx) => {
       const now = new Date();
       const [user] = await tx
@@ -44,6 +55,7 @@ export class UsersService {
         .values({
           email: input.email.trim(),
           fullName: input.fullName.trim(),
+          phone: input.phone ?? null,
           locale: input.locale,
           passwordHash: input.passwordHash,
           passwordChangedAt: input.passwordHash === null ? null : now,
@@ -56,10 +68,11 @@ export class UsersService {
         entityType: 'user',
         entityId: user.id,
         action: 'create',
-        companyId: null,
+        companyId: options.auditCompanyId ?? null,
         changes: createdValues({
           email: user.email,
           fullName: user.fullName,
+          ...(user.phone === null ? {} : { phone: user.phone }),
           locale: user.locale,
           status: user.status,
           passwordSet: user.passwordHash !== null,
@@ -89,6 +102,47 @@ export class UsersService {
         metadata: { revokedSessions },
       });
       return revokedSessions;
+    });
+  }
+
+  /**
+   * Changes a person's name or phone (person data, PPL-01) and audits `user · update` with the
+   * diff. The caller decides whether the edit is allowed. No-op patches write nothing.
+   */
+  async updatePersonData(
+    userId: string,
+    patch: PersonDataPatch,
+    options: { auditCompanyId?: string | null } = {},
+  ): Promise<UserRow> {
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      if (before === undefined) {
+        throw new Error('updatePersonData() needs an existing user');
+      }
+      const fields: { fullName?: string; phone?: string | null } = {
+        ...(patch.fullName === undefined ? {} : { fullName: patch.fullName }),
+        ...(patch.phone === undefined ? {} : { phone: patch.phone }),
+      };
+      const changes = diffChanges({ fullName: before.fullName, phone: before.phone }, fields);
+      if (!hasChanges(changes)) {
+        return before;
+      }
+      const [after] = await tx
+        .update(users)
+        .set({ ...fields, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+      if (after === undefined) {
+        throw new Error('update of users returned nothing');
+      }
+      await this.audit.record({
+        entityType: 'user',
+        entityId: userId,
+        action: 'update',
+        companyId: options.auditCompanyId ?? null,
+        changes,
+      });
+      return after;
     });
   }
 

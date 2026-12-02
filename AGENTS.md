@@ -27,7 +27,10 @@ company role endpoints. Audit viewer (PLT-01): `GET /api/v1/audit-logs` (tenant)
 company) and `/api/v1/company-settings`. Work locations (ORG-04): `work_locations` and
 `/api/v1/work-locations`. Departments (ORG-05): `departments` (a tree) and `/api/v1/departments`.
 Positions and job levels (ORG-06): `positions`, `job_levels`, `/api/v1/positions` and
-`/api/v1/job-levels`. Setup, environment and conventions are in [README.md](README.md).
+`/api/v1/job-levels`. Employee records (PPL-01): `employees` (tenant and self policies),
+`employee_positions`, `/api/v1/employees`, `/api/v1/me/employment`, membership through employment
+with the implicit `employee` role, and the daily `people.employments.close` job. Setup, environment
+and conventions are in [README.md](README.md).
 
 ### Commands
 
@@ -67,7 +70,8 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/db/` | `DatabaseModule` (`PG_POOL`, `DATABASE`, `DbContext`), migrator, `schema/` (one file per module). |
 | `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers. |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
-| `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies. |
+| `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
+| `src/people/` | `PeopleCoreModule` (employees), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job). |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules only) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
@@ -118,8 +122,12 @@ change is any change to a route, a zod request or response schema, a status code
   has `UNIQUE (company_id, id)`. Use `fieldProblem()`, `notFoundProblem()` and `conflictProblem()`
   from `src/common/problem/problems.ts`, and `test/support/company-fixture.ts` in HTTP tests.
   Organization services learn about employees only through `EmployeeLookup`
-  (`src/org/structure/employee-lookup.ts`), which the people module registers itself with, because
-  the people module depends on the organization core and not the other way round.
+  (`src/org/structure/employee-lookup.ts`), and identity through `EmploymentDirectory`
+  (`src/iam/access/employment-directory.ts`). The people module registers itself with both at
+  startup (`PeopleLookups`), because it depends on those cores and not the other way round. Any
+  process that needs employees as members (API, worker, CLI) must import `PeopleCoreModule`.
+  Display reads may join other modules' tables read-only (as the audit viewer does); rules and
+  writes go through the owning module's service.
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,
   `tenant_or_group_insert`), in a hand-written migration. Each tenant table's tests call

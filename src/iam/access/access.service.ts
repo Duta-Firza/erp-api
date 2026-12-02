@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { eq, inArray } from 'drizzle-orm';
 import { DbContext } from '../../db/db-context';
 import { groupRoleAssignments, rolePermissions, roles } from '../../db/schema';
-import { isRoleCode, type RoleCode } from './permission-catalog';
+import { GROUP_SUPER_ADMIN, isRoleCode, type RoleCode } from './permission-catalog';
 import {
   type EffectivePermissions,
   type HeldRole,
@@ -50,6 +50,11 @@ export class AccessService {
       byRole.set(row.roleId, [...(byRole.get(row.roleId) ?? []), row.permissionCode]);
     }
     return byRole;
+  }
+
+  /** Whether the user holds the Group Super Admin role. */
+  async isGroupSuperAdmin(userId: string): Promise<boolean> {
+    return (await this.groupRoles(userId)).some((role) => role.code === GROUP_SUPER_ADMIN);
   }
 
   /** Effective permissions outside any tenant: group roles only. */

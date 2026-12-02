@@ -3,7 +3,7 @@ import type { PermissionCode } from './permission-catalog';
 export interface MembershipInput {
   /** Company roles the user holds in the company (IAM-05). */
   readonly companyRoleCount: number;
-  /** Active employments in the company. Always 0 until PPL-01 adds employees. */
+  /** Active employments in the company (PPL-01). */
   readonly activeEmploymentCount: number;
   /** The user's permissions from group roles. */
   readonly groupPermissions: ReadonlySet<PermissionCode>;
