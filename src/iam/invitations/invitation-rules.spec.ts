@@ -30,18 +30,33 @@ describe('invitation state machine (IAM-03)', () => {
   });
 });
 
+const withPassword = { passwordSet: true, disabled: false };
+const noPassword = { passwordSet: false, disabled: false };
+
 describe('account status (IAM-03 clarification)', () => {
+  it('is disabled for a disabled account, whatever else is true (IAM-04)', () => {
+    for (const passwordSet of [true, false]) {
+      const account = { passwordSet, disabled: true };
+      expect(accountStatusOf(account, undefined, now)).toBe('disabled');
+      expect(accountStatusOf(account, { status: 'sent', expiresAt: later }, now)).toBe('disabled');
+    }
+  });
+
   it('is active whenever the user has a password', () => {
-    expect(accountStatusOf(true, undefined, now)).toBe('active');
-    expect(accountStatusOf(true, { status: 'sent', expiresAt: later }, now)).toBe('active');
+    expect(accountStatusOf(withPassword, undefined, now)).toBe('active');
+    expect(accountStatusOf(withPassword, { status: 'sent', expiresAt: later }, now)).toBe('active');
   });
 
   it('follows the latest invitation otherwise', () => {
-    expect(accountStatusOf(false, undefined, now)).toBe('not_invited');
-    expect(accountStatusOf(false, { status: 'sent', expiresAt: later }, now)).toBe('invited');
-    expect(accountStatusOf(false, { status: 'sent', expiresAt: earlier }, now)).toBe('expired');
-    expect(accountStatusOf(false, { status: 'expired', expiresAt: earlier }, now)).toBe('expired');
-    expect(accountStatusOf(false, { status: 'revoked', expiresAt: later }, now)).toBe(
+    expect(accountStatusOf(noPassword, undefined, now)).toBe('not_invited');
+    expect(accountStatusOf(noPassword, { status: 'sent', expiresAt: later }, now)).toBe('invited');
+    expect(accountStatusOf(noPassword, { status: 'sent', expiresAt: earlier }, now)).toBe(
+      'expired',
+    );
+    expect(accountStatusOf(noPassword, { status: 'expired', expiresAt: earlier }, now)).toBe(
+      'expired',
+    );
+    expect(accountStatusOf(noPassword, { status: 'revoked', expiresAt: later }, now)).toBe(
       'not_invited',
     );
   });

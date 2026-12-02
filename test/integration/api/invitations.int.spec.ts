@@ -263,7 +263,7 @@ describe('invite and activate (IAM-03)', () => {
       notified: 0,
       skipped: [
         { userId: pending.person.id, reason: 'already_invited' },
-        { userId: disabled.person.id, reason: 'user_disabled' },
+        { userId: disabled.person.id, reason: 'account_disabled' },
         { userId: stranger.id, reason: 'not_member' },
         { userId: elsewhere.person.id, reason: 'not_member' },
         { userId: unknown, reason: 'not_member' },

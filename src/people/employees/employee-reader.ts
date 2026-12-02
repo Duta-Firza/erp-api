@@ -128,6 +128,7 @@ const accountStatus = accountStatusSql({
   companyId: employees.companyId,
   userId: employees.userId,
   passwordHash: users.passwordHash,
+  userStatus: users.status,
 });
 
 /**

@@ -1,13 +1,19 @@
 import type { InvitationStatus } from '../../db/schema';
 
-/** Account status on the employee list and detail (IAM-03, PPL-01). */
-export const ACCOUNT_STATUSES = ['not_invited', 'invited', 'expired', 'active'] as const;
+/** Account status on the employee list and detail (IAM-03, PPL-01; `disabled` from IAM-04). */
+export const ACCOUNT_STATUSES = [
+  'not_invited',
+  'invited',
+  'expired',
+  'active',
+  'disabled',
+] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 /** Why one person of a bulk invitation was skipped (IAM-03 clarification). */
 export const INVITATION_SKIP_REASONS = [
   'not_member',
-  'user_disabled',
+  'account_disabled',
   'already_invited',
   'rate_limited',
 ] as const;
@@ -37,16 +43,20 @@ export function effectiveInvitationStatus(
 }
 
 /**
- * IAM-03 clarification, in this order: `active` when the user has a password; `invited` when the
- * latest invitation in the company is `sent` and not expired; `expired` when it is expired;
- * `not_invited` otherwise (also after a revoke).
+ * IAM-03 clarification, in this order: `disabled` when the account is disabled (IAM-04, it wins
+ * over every other value); `active` when the user has a password; `invited` when the latest
+ * invitation in the company is `sent` and not expired; `expired` when it is expired; `not_invited`
+ * otherwise (also after a revoke).
  */
 export function accountStatusOf(
-  passwordSet: boolean,
+  account: { readonly passwordSet: boolean; readonly disabled: boolean },
   latest: InvitationState | undefined,
   now: Date,
 ): AccountStatus {
-  if (passwordSet) {
+  if (account.disabled) {
+    return 'disabled';
+  }
+  if (account.passwordSet) {
     return 'active';
   }
   const status = latest === undefined ? undefined : effectiveInvitationStatus(latest, now);

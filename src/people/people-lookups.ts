@@ -20,6 +20,21 @@ export class PeopleLookups implements OnModuleInit {
       activeEmploymentCount: (userId, companyId) =>
         this.reader.activeEmploymentCount(userId, companyId),
       ownActiveEmploymentCompanyIds: () => this.reader.ownActiveEmploymentCompanyIds(),
+      activeEmploymentSummary: async (userId, companyId) => {
+        const active = (await this.reader.employmentsOfUser(companyId, userId)).find(
+          (item) => item.employee.status === 'active',
+        );
+        return active === undefined
+          ? null
+          : {
+              id: active.employee.id,
+              employeeNo: active.employee.employeeNo,
+              joinDate: active.employee.joinDate,
+              endDate: active.employee.endDate,
+              departmentName: active.department?.name ?? null,
+              primaryPositionTitle: active.primaryPosition?.title ?? null,
+            };
+      },
     });
     this.employees.register({
       countActiveEmployees: (use, companyId, id) =>

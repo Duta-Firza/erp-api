@@ -385,7 +385,7 @@ export class InvitationsService {
       return { skipped: 'not_member' };
     }
     if (user.status !== 'active') {
-      return { skipped: 'user_disabled' };
+      return { skipped: 'account_disabled' };
     }
     const passwordSet = user.passwordHash !== null;
     if (!passwordSet) {

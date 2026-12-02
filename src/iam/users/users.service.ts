@@ -274,26 +274,40 @@ export class UsersService {
       .where(eq(users.id, userId));
   }
 
-  /** Users by name or email, ordered by name (ORG-02 `GET /group/users`). */
+  /** Users by name or email, ordered by name (ORG-02 and IAM-04 `GET /group/users`). */
   async search(query: {
     query?: string | undefined;
+    status?: UserStatus | undefined;
     limit: number;
     cursor?: string | undefined;
   }): Promise<{
-    data: { id: string; email: string; fullName: string; status: UserStatus }[];
+    data: {
+      id: string;
+      email: string;
+      fullName: string;
+      status: UserStatus;
+      lastLoginAt: Date | null;
+    }[];
     nextCursor: string | null;
   }> {
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 2);
     const pattern =
       query.query === undefined || query.query === '' ? undefined : `%${escapeLike(query.query)}%`;
     const rows = await this.db.executor
-      .select({ id: users.id, email: users.email, fullName: users.fullName, status: users.status })
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        status: users.status,
+        lastLoginAt: users.lastLoginAt,
+      })
       .from(users)
       .where(
         and(
           pattern === undefined
             ? undefined
             : or(ilike(users.fullName, pattern), ilike(users.email, pattern)),
+          query.status === undefined ? undefined : eq(users.status, query.status),
           after === undefined
             ? undefined
             : or(

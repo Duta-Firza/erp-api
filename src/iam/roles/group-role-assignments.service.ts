@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { currentUserId } from '../../common/context/request-context';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { ProblemException } from '../../common/problem/problem.exception';
-import { DbContext } from '../../db/db-context';
+import { DbContext, type Transaction } from '../../db/db-context';
 import { groupRoleAssignments, roles, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues } from '../../platform/audit/audit-changes';
 import { GROUP_SUPER_ADMIN, type GroupRoleCode } from '../access/permission-catalog';
-import { removesLastHolder } from './last-admin';
+import { removesLastActiveSuperAdmin, type SuperAdminHolder } from './last-admin';
 import { RolesService } from './roles.service';
 
 export interface GroupRoleAssignmentView {
@@ -18,6 +18,9 @@ export interface GroupRoleAssignmentView {
   readonly createdAt: string;
   readonly createdBy: string | null;
 }
+
+/** Arbitrary constant key of the advisory lock that serializes changes to the super admins. */
+const SUPER_ADMIN_LOCK_KEY = 4_731_209_877;
 
 /** Group roles and their holders (IAM-05). Group-scoped tables: no database context needed. */
 @Injectable()
@@ -135,26 +138,15 @@ export class GroupRoleAssignmentsService {
           detail: 'The role assignment does not exist.',
         });
       }
-      if (target.roleCode === GROUP_SUPER_ADMIN) {
-        // Lock every holder in a fixed order, so concurrent removals cannot both pass the check.
-        const holders = await tx
-          .select({ id: groupRoleAssignments.id })
-          .from(groupRoleAssignments)
-          .where(eq(groupRoleAssignments.roleId, target.roleId))
-          .orderBy(asc(groupRoleAssignments.id))
-          .for('update');
-        if (
-          removesLastHolder(
-            holders.map((holder) => holder.id),
-            id,
-          )
-        ) {
-          throw new ProblemException({
-            status: 409,
-            code: 'LAST_SUPER_ADMIN',
-            detail: 'The last Group Super Admin cannot be removed.',
-          });
-        }
+      if (
+        target.roleCode === GROUP_SUPER_ADMIN &&
+        removesLastActiveSuperAdmin(await this.lockSuperAdmins(tx), id)
+      ) {
+        throw new ProblemException({
+          status: 409,
+          code: 'LAST_SUPER_ADMIN',
+          detail: 'The last active Group Super Admin cannot be removed.',
+        });
       }
       const deleted = await tx
         .delete(groupRoleAssignments)
@@ -175,6 +167,27 @@ export class GroupRoleAssignmentsService {
         metadata: { scope: 'group', userId: target.userId, roleCode: target.roleCode },
       });
     });
+  }
+
+  /**
+   * Serializes changes that could leave no active Group Super Admin (removing an assignment,
+   * disabling an account, IAM-04) and returns the holders with their account status, read after
+   * the lock so concurrent changes see each other.
+   */
+  async lockSuperAdmins(tx: Transaction): Promise<SuperAdminHolder[]> {
+    await tx.execute(sql`select pg_advisory_xact_lock(${SUPER_ADMIN_LOCK_KEY})`);
+    const rows = await tx
+      .select({ assignmentId: groupRoleAssignments.id, userId: users.id, status: users.status })
+      .from(groupRoleAssignments)
+      .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+      .innerJoin(users, eq(users.id, groupRoleAssignments.userId))
+      .where(eq(roles.code, GROUP_SUPER_ADMIN))
+      .orderBy(asc(groupRoleAssignments.id));
+    return rows.map((row) => ({
+      assignmentId: row.assignmentId,
+      userId: row.userId,
+      active: row.status === 'active',
+    }));
   }
 
   private selectViews() {
