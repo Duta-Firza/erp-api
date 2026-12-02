@@ -23,6 +23,9 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: "@nestjs/testing"
         update-types: [version-update:semver-major]
+      # @nestjs/platform-fastify 11 and @nestjs/swagger 11 accept @fastify/static 10 only.
+      - dependency-name: "@fastify/static"
+        update-types: [version-update:semver-major]
       # @types/node follows the Node.js runtime major (24), not the latest types.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
