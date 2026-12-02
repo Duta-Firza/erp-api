@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import SwaggerParser from '@apidevtools/swagger-parser';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateOpenApiDocument } from '../../src/openapi/generate';
+import { generateOpenApiDocument, OPENAPI_FILE } from '../../src/openapi/generate';
 import { serializeOpenApiDocument } from '../../src/openapi/normalize';
 import { createTestApp } from '../support/create-test-app';
 
@@ -45,6 +47,20 @@ describe('OpenAPI', () => {
     expect(serializeOpenApiDocument(await generateOpenApiDocument())).toBe(
       `${JSON.stringify(served, null, 2)}\n`,
     );
+  });
+
+  it('is a valid OpenAPI 3.0 document (what orval accepts)', async () => {
+    // The validator dereferences in place, so it gets its own copy.
+    const copy = JSON.parse(JSON.stringify(served)) as Parameters<typeof SwaggerParser.validate>[0];
+    await expect(SwaggerParser.validate(copy)).resolves.toBeDefined();
+    expect(served.openapi).toMatch(/^3\.0\./);
+  });
+
+  it('matches the committed openapi.json, which is also valid', async () => {
+    const committed = JSON.parse(readFileSync(OPENAPI_FILE, 'utf8')) as Parameters<
+      typeof SwaggerParser.validate
+    >[0];
+    await expect(SwaggerParser.validate(committed)).resolves.toBeDefined();
   });
 
   it('generates byte-identical output on every run', async () => {

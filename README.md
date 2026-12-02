@@ -190,7 +190,10 @@ The generator (`src/openapi/`) keeps names stable for the client:
 - Every operation documents a `default` `application/problem+json` response with the `Problem`
   schema. Response schemas do not set `additionalProperties: false`, so adding a response field is
   not a breaking change; strict request schemas keep it.
-- Keys are sorted, so the output is byte-for-byte reproducible. The document is OpenAPI 3.0.
+- Keys are sorted, so the output is byte-for-byte reproducible. The document is OpenAPI 3.0:
+  JSON Schema keywords that 3.0 does not allow (such as `propertyNames` from `z.record()`) are
+  removed, and `test/http/openapi.http.spec.ts` validates the generated and the committed document
+  with `@apidevtools/swagger-parser`.
 
 ## Conventions
 
