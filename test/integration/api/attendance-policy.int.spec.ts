@@ -49,6 +49,8 @@ const DEFAULTS = {
   offlineMaxAgeHours: 72,
   locationRetentionDays: 365,
   clockOutReminderMinutes: 60,
+  correctionWindowDays: 7,
+  correctionMonthlyLimit: null,
 };
 
 beforeAll(async () => {
@@ -134,6 +136,25 @@ describe('PATCH /api/v1/attendance-policy', () => {
         noteRequiredWhenFlagged: { from: false, to: true },
       },
     });
+  });
+
+  it('sets the correction window and the monthly limit (ATT-12)', async () => {
+    const response = await a.call(a.hr, 'PATCH', URL, {
+      correctionWindowDays: 14,
+      correctionMonthlyLimit: 3,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ correctionWindowDays: 14, correctionMonthlyLimit: 3 });
+    const cleared = await a.call(a.hr, 'PATCH', URL, { correctionMonthlyLimit: null });
+    expect(cleared.json()).toMatchObject({ correctionMonthlyLimit: null });
+    for (const payload of [
+      { correctionWindowDays: 0 },
+      { correctionWindowDays: 61 },
+      { correctionMonthlyLimit: 32 },
+    ]) {
+      expect(problem(await a.call(a.hr, 'PATCH', URL, payload)).code).toBe('VALIDATION_FAILED');
+    }
+    await a.call(a.hr, 'PATCH', URL, { correctionWindowDays: 7 });
   });
 
   it('refuses enforce and values out of range', async () => {

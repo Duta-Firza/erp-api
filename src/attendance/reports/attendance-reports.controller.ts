@@ -56,7 +56,7 @@ export class AttendanceReportsController {
     summary: 'The attendance recap',
     description:
       'One row per employee employed in the period, by name: day counts (expected days up to ' +
-      'today), late, early-out and short minutes, worked minutes and flagged events.',
+      'today), late, early-out and short minutes, worked minutes, flagged events and corrected days.',
   })
   @ZodResponse({ status: 200, type: RecapReportDto, description: 'One page.' })
   @ApiProblems({ 403: READ, 422: PERIOD })
@@ -85,7 +85,8 @@ export class AttendanceReportsController {
   @ApiOperation({
     summary: 'The clock events report',
     description:
-      'One row per clock event, by name and time, with coordinates until anonymized. Showing ' +
+      'One row per clock event, by name and time, with coordinates until anonymized. Events voided ' +
+      'by corrections only with includeVoided (ATT-12). Showing ' +
       "other people's coordinates is audited (attendance_location · view, once per viewer and day).",
   })
   @ZodResponse({ status: 200, type: EventsReportDto, description: 'One page.' })
@@ -184,5 +185,7 @@ function toEventRow(row: EventRow) {
     flags: event.flags,
     note: event.note,
     device: event.device,
+    correctionId: event.correctionId,
+    voided: row.voided,
   };
 }

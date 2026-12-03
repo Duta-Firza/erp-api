@@ -33,6 +33,19 @@ export const attendancePolicySchema = z
       description:
         'ATT-07: from this date on every employee has a day row; earlier days only with clock events.',
     }),
+    correctionWindowDays: z.number().int().meta({
+      description:
+        'ATT-12: how many days back an employee may ask for a correction ("Batas hari koreksi").',
+    }),
+    correctionMonthlyLimit: z
+      .number()
+      .int()
+      .nullable()
+      .meta({
+        description:
+          'ATT-12: pending and approved corrections per employee and month ("Batas koreksi per ' +
+          'bulan"). Null: no limit ("Tanpa batas").',
+      }),
     updatedAt: instantSchema.nullable().meta({
       description: 'Null when the company has no policy row yet (the defaults apply).',
     }),
@@ -72,6 +85,13 @@ export const updateAttendancePolicySchema = z
         'Not in the future (ATTENDANCE_START_DATE_INVALID). Moving it recomputes the days in ' +
         'between, at most 93 days back.',
     }),
+    correctionWindowDays: range('correctionWindowDays')
+      .optional()
+      .meta({ description: '1 to 60. Checked when a correction is submitted.' }),
+    correctionMonthlyLimit: range('correctionMonthlyLimit')
+      .nullable()
+      .optional()
+      .meta({ description: '1 to 31, or null for no limit ("Tanpa batas").' }),
   })
   .meta({ id: 'UpdateAttendancePolicyRequest', description: 'Only the fields to change.' });
 

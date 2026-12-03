@@ -7,6 +7,7 @@ import {
 } from '../../common/schemas/common.schemas';
 import { ATTENDANCE_DAY_FLAGS, ATTENDANCE_DAY_STATUSES } from '../../db/schema';
 import { attendanceEventSchema } from '../clock/clock.schemas';
+import { correctionStatusSchema } from '../corrections/correction-status.schema';
 import { holidayScopeSchema, holidayTypeSchema } from '../holidays/holiday.schemas';
 import { attendanceDayLeaveSchema, toAttendanceDayLeave } from '../leave/leave-day.schemas';
 import { scheduleDaySchema, scheduleTypeSchema } from '../schedules/schedule.schemas';
@@ -103,7 +104,25 @@ export const attendanceMonthSchema = z
   .meta({ id: 'AttendanceMonth' });
 
 export const attendanceDayDetailSchema = z
-  .object({ day: attendanceDaySchema, events: z.array(attendanceEventSchema) })
+  .object({
+    day: attendanceDaySchema,
+    events: z.array(attendanceEventSchema).meta({
+      description: 'Oldest first, voided ones included and marked (ATT-12).',
+    }),
+    correction: z
+      .object({ id: z.uuid(), status: correctionStatusSchema })
+      .nullable()
+      .meta({
+        description:
+          'ATT-12: the pending correction of the day ("Koreksi menunggu persetujuan"), else the ' +
+          'latest one.',
+      }),
+    canRequestCorrection: z.boolean().meta({
+      description:
+        'ATT-12: "Ajukan koreksi" shows: my own day, an active employment, inside the correction ' +
+        'window, nothing pending, and attendance.correction.create.',
+    }),
+  })
   .meta({ id: 'AttendanceDayDetail', description: 'A day with its clock events, oldest first.' });
 
 export const monthQuerySchema = z

@@ -159,8 +159,26 @@ and measures a half day against `halfDayWindow` in `schedule-rules.ts` (the midp
 day, half the required minutes of a flexible one); `leave` on Today, the day views, the team view
 (the `onLeave` tile) and the daily report; `onLeaveDays` on the month summary; the recap's
 `expectedDays`, `absentDays` and `onLeaveDays` in steps of 0.5; the leave column of the daily export
-and the half-day midpoint of the clock-out reminder. Setup, environment and conventions are in
-[README.md](README.md).
+and the half-day midpoint of the clock-out reminder. Attendance corrections (ATT-12):
+`attendance_corrections` (tenant, never deleted, one pending per employee and day, `day_summary`
+with the day before and after) and the append-only `attendance_event_voids` (`erp_app` may only
+read and insert), `attendance_events.correction_id`, the source and flag `correction`, the view
+`attendance_events_active` (`security_invoker`; declared with `pgView(...).existing()`, defined in
+the hand-written migration), which every rule and computation reads (the open clock-in, the
+alternation and daily-limit checks, HR clock-outs, ATT-07, the reminder, the team view and map,
+LEV's `eventDays`, the report places and flagged counts) while the day views and the events report
+list voided events marked (`includeVoided`); `correction_window_days` and `correction_monthly_limit`
+on the policy; the pure rules in `src/attendance/corrections/correction-rules.ts`,
+`CorrectionEvaluator` (the rules with the stored data and the day before and after through
+`AttendanceDaysService.simulate`), `AttendanceCorrectionsService` (preview, submission through
+`ApprovalEngine.submit`, withdrawal, HR corrections applied at once, `writeRecords`),
+`AttendanceCorrectionViews`, the `attendance_correction` handler `AttendanceCorrectionApprovals`
+(attendance imports `ApprovalsCoreModule`; approvals never imports attendance), the permission
+`attendance.correction.create`, the notification type `attendance.correction.applied`, the
+endpoints `/api/v1/attendance/corrections`, `/api/v1/me/attendance/corrections` and
+`/api/v1/attendance/employees/{id}/days/{date}/corrections`, `correction` and
+`canRequestCorrection` on the day details, and `correctedDays` on the recap. Setup, environment
+and conventions are in [README.md](README.md).
 
 ### Commands
 

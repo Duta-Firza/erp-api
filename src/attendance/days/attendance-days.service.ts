@@ -1,11 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
-import { DbContext } from '../../db/db-context';
+import { DbContext, type Transaction } from '../../db/db-context';
 import {
   type AttendanceDayRow,
   attendanceDays,
   attendanceEvents,
+  attendanceEventsActive,
+  attendanceEventVoids,
   type EmployeeRow,
+  type Timezone,
 } from '../../db/schema';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { HolidayCalendar } from '../holidays/holiday-calendar';
@@ -15,7 +18,7 @@ import type { AttendancePolicy } from '../policy/policy-rules';
 import { ScheduleResolver } from '../schedules/schedule-resolver';
 import { AttendanceTimezone } from '../time/attendance-timezone';
 import { addDays, datesBetween, earlierDate, localDateOf } from '../time/local-time';
-import { computeDay, snapshotOf } from './day-rules';
+import { type ComputedDay, computeDay, type DayEvent, snapshotOf } from './day-rules';
 
 /** Arbitrary constant: with the employee and date, the advisory lock of one day's computation. */
 const DAY_LOCK_CLASS = 61_204_077;
@@ -72,7 +75,8 @@ export class AttendanceDaysService {
 
   /**
    * Computes one employee's day and stores it, or deletes its row when the day gets none (outside
-   * the employment, or before the start date without events). Returns the stored row.
+   * the employment, or before the start date without events). Returns the stored row. Voided clock
+   * events (ATT-12) are left out.
    */
   async compute(
     companyId: string,
@@ -90,70 +94,29 @@ export class AttendanceDaysService {
       if (employee === undefined) {
         return null;
       }
-      const policy = options.policy ?? (await this.policies.policyOf(companyId));
       const events = await tx
         .select({
-          kind: attendanceEvents.kind,
-          occurredAt: attendanceEvents.occurredAt,
-          flags: attendanceEvents.flags,
-          timezone: attendanceEvents.timezone,
+          kind: attendanceEventsActive.kind,
+          occurredAt: attendanceEventsActive.occurredAt,
+          flags: attendanceEventsActive.flags,
+          timezone: attendanceEventsActive.timezone,
         })
-        .from(attendanceEvents)
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            eq(attendanceEvents.employeeId, employeeId),
-            eq(attendanceEvents.localDate, date),
+            eq(attendanceEventsActive.companyId, companyId),
+            eq(attendanceEventsActive.employeeId, employeeId),
+            eq(attendanceEventsActive.localDate, date),
           ),
         )
-        .orderBy(asc(attendanceEvents.occurredAt), asc(attendanceEvents.id));
-      const [existing] = await tx
-        .select()
-        .from(attendanceDays)
-        .where(
-          and(
-            eq(attendanceDays.companyId, companyId),
-            eq(attendanceDays.employeeId, employeeId),
-            eq(attendanceDays.localDate, date),
-          ),
-        );
+        .orderBy(asc(attendanceEventsActive.occurredAt), asc(attendanceEventsActive.id));
+      const [existing] = await this.storedRow(tx, companyId, employeeId, date);
       const timezone = events[0]?.timezone ?? (await this.timezone.of(companyId, employee));
-      const today = localDateOf(timezone, now);
-      // A past day keeps the schedule it was first computed with (ATT-02: editing a schedule never
-      // rewrites history); assignment changes resolve it again.
-      let schedule: {
-        id: string | null;
-        snapshot: NonNullable<AttendanceDayRow['scheduleSnapshot']>;
-      } | null;
-      if (existing?.scheduleSnapshot != null && options.refreshSchedule !== true && date < today) {
-        schedule = { id: existing.scheduleId, snapshot: existing.scheduleSnapshot };
-      } else {
-        const resolved = await this.resolver.scheduleFor(companyId, employeeId, date);
-        schedule =
-          resolved === null
-            ? null
-            : { id: resolved.schedule.id, snapshot: snapshotOf(resolved, date) };
-      }
-      const holiday = await this.calendar.isObservedHoliday(companyId, date);
-      const leave = leaveOfDay(
-        await this.leaveDays.approvedDays({
-          companyId,
-          employeeIds: [employeeId],
-          from: date,
-          to: date,
-        }),
-      );
-      const computed = computeDay({
-        date,
-        timezone,
+      const computed = await this.computeWith(tx, companyId, employee, date, events, {
+        ...options,
         now,
-        employment: { joinDate: employee.joinDate, endDate: employee.endDate },
-        attendanceStartDate: policy.attendanceStartDate,
-        maxShiftHours: policy.maxShiftHours,
-        schedule,
-        holidayId: holiday?.id ?? null,
-        events,
-        leave: leave === null ? null : { requestId: leave.requestId, portion: leave.portion },
+        timezone,
+        existing,
       });
       if (computed === null) {
         if (existing !== undefined) {
@@ -171,6 +134,139 @@ export class AttendanceDaysService {
         })
         .returning();
       return row ?? null;
+    });
+  }
+
+  /**
+   * The day an employee would get with these events (ATT-12 previews a correction with it), by the
+   * rules and inputs of `compute`, without storing anything. `null` when the day gets no row.
+   */
+  async simulate(
+    companyId: string,
+    employee: EmployeeRow,
+    date: string,
+    events: readonly DayEvent[],
+    options: { now: Date; timezone: Timezone; corrected: boolean },
+  ): Promise<ComputedDay | null> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [existing] = await this.storedRow(tx, companyId, employee.id, date);
+      return this.computeWith(tx, companyId, employee, date, events, {
+        now: options.now,
+        timezone: options.timezone,
+        existing,
+        corrected: options.corrected,
+      });
+    });
+  }
+
+  /** The attendance timezone of a day: its stored row's, else the employee's current one. */
+  async dayTimezone(
+    companyId: string,
+    employee: EmployeeRow,
+    existing?: AttendanceDayRow,
+  ): Promise<Timezone> {
+    return existing?.timezone ?? (await this.timezone.of(companyId, employee));
+  }
+
+  /** An employee's stored day, if any. */
+  async storedDay(
+    companyId: string,
+    employeeId: string,
+    date: string,
+  ): Promise<AttendanceDayRow | undefined> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await this.storedRow(tx, companyId, employeeId, date);
+      return row;
+    });
+  }
+
+  private storedRow(tx: Transaction, companyId: string, employeeId: string, date: string) {
+    return tx
+      .select()
+      .from(attendanceDays)
+      .where(
+        and(
+          eq(attendanceDays.companyId, companyId),
+          eq(attendanceDays.employeeId, employeeId),
+          eq(attendanceDays.localDate, date),
+        ),
+      );
+  }
+
+  private async computeWith(
+    tx: Transaction,
+    companyId: string,
+    employee: EmployeeRow,
+    date: string,
+    events: readonly DayEvent[],
+    options: ComputeOptions & {
+      now: Date;
+      timezone: Timezone;
+      existing: AttendanceDayRow | undefined;
+      policy?: AttendancePolicy;
+      corrected?: boolean;
+    },
+  ): Promise<ComputedDay | null> {
+    const { now, timezone, existing } = options;
+    const policy = options.policy ?? (await this.policies.policyOf(companyId));
+    const today = localDateOf(timezone, now);
+    // A past day keeps the schedule it was first computed with (ATT-02: editing a schedule never
+    // rewrites history); assignment changes resolve it again.
+    let schedule: {
+      id: string | null;
+      snapshot: NonNullable<AttendanceDayRow['scheduleSnapshot']>;
+    } | null;
+    if (existing?.scheduleSnapshot != null && options.refreshSchedule !== true && date < today) {
+      schedule = { id: existing.scheduleId, snapshot: existing.scheduleSnapshot };
+    } else {
+      const resolved = await this.resolver.scheduleFor(companyId, employee.id, date);
+      schedule =
+        resolved === null
+          ? null
+          : { id: resolved.schedule.id, snapshot: snapshotOf(resolved, date) };
+    }
+    const holiday = await this.calendar.isObservedHoliday(companyId, date);
+    const leave = leaveOfDay(
+      await this.leaveDays.approvedDays({
+        companyId,
+        employeeIds: [employee.id],
+        from: date,
+        to: date,
+      }),
+    );
+    const corrected =
+      options.corrected ??
+      (await tx
+        .select({ id: attendanceEventVoids.id })
+        .from(attendanceEventVoids)
+        .innerJoin(
+          attendanceEvents,
+          and(
+            eq(attendanceEvents.companyId, attendanceEventVoids.companyId),
+            eq(attendanceEvents.id, attendanceEventVoids.eventId),
+          ),
+        )
+        .where(
+          and(
+            eq(attendanceEventVoids.companyId, companyId),
+            eq(attendanceEventVoids.employeeId, employee.id),
+            eq(attendanceEvents.localDate, date),
+          ),
+        )
+        .limit(1)
+        .then((rows) => rows.length > 0));
+    return computeDay({
+      date,
+      timezone,
+      now,
+      employment: { joinDate: employee.joinDate, endDate: employee.endDate },
+      attendanceStartDate: policy.attendanceStartDate,
+      maxShiftHours: policy.maxShiftHours,
+      schedule,
+      holidayId: holiday?.id ?? null,
+      events,
+      leave: leave === null ? null : { requestId: leave.requestId, portion: leave.portion },
+      corrected,
     });
   }
 

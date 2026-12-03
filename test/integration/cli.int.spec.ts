@@ -24,6 +24,7 @@ import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
   attendanceConsents,
+  attendanceCorrections,
   attendanceDays,
   attendanceEvents,
   attendancePolicies,
@@ -499,6 +500,28 @@ describe('pnpm cli db:seed', () => {
     );
     expect(sitiDays.length).toBeGreaterThanOrEqual(5);
     expect(sitiDays.some((row) => row.status === 'absent')).toBe(true);
+
+    // ATT-12: Rina asks to add the missing clock-out of her incomplete day, pending approval.
+    const corrections = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx
+          .select({
+            localDate: attendanceCorrections.localDate,
+            status: attendanceCorrections.status,
+            changes: attendanceCorrections.changes,
+            approvalInstanceId: attendanceCorrections.approvalInstanceId,
+          })
+          .from(attendanceCorrections),
+      ),
+    );
+    expect(corrections).toEqual([
+      {
+        localDate: rinaEvents[0]?.localDate,
+        status: 'pending',
+        changes: [{ action: 'add', kind: 'out', time: '16:30', nextDay: false }],
+        approvalInstanceId: expect.any(String),
+      },
+    ]);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

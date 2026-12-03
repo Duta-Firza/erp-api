@@ -30,6 +30,7 @@ export const RECAP_COLUMNS = [
   'holidayDays',
   'onLeaveDays',
   'workedHours',
+  'correctedDays',
   'outsideLocationEvents',
   'offlineEvents',
   'lowAccuracyEvents',
@@ -74,6 +75,7 @@ export const EVENT_COLUMNS = [
   'flags',
   'note',
   'device',
+  'voided',
 ] as const;
 
 export type RecapColumn = (typeof RECAP_COLUMNS)[number];
@@ -138,6 +140,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         holidayDays: 'Libur',
         onLeaveDays: 'Cuti',
         workedHours: 'Jam kerja',
+        correctedDays: 'Hari dikoreksi',
         outsideLocationEvents: 'Absen di luar lokasi',
         offlineEvents: 'Absen offline',
         lowAccuracyEvents: 'Absen akurasi rendah',
@@ -180,6 +183,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         flags: 'Tanda',
         note: 'Catatan',
         device: 'Perangkat',
+        voided: 'Dibatalkan lewat koreksi',
       },
     },
     statuses: {
@@ -193,13 +197,20 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       on_leave: 'Cuti',
     },
     kinds: { in: 'Masuk', out: 'Pulang' },
-    sources: { online: 'Online', offline: 'Offline', native: 'Aplikasi', hr: 'Dicatat oleh HR' },
+    sources: {
+      online: 'Online',
+      offline: 'Offline',
+      native: 'Aplikasi',
+      hr: 'Dicatat oleh HR',
+      correction: 'Koreksi',
+    },
     flags: {
       outside_location: 'Di luar lokasi',
       low_accuracy: 'Akurasi rendah',
       no_location: 'Tanpa lokasi',
       offline: 'Offline',
       manual: 'Manual',
+      correction: 'Koreksi',
       clocked_on_leave: 'Absen saat cuti',
     },
     leave: (name, portion) =>
@@ -249,6 +260,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         holidayDays: 'Holidays',
         onLeaveDays: 'On leave',
         workedHours: 'Worked hours',
+        correctedDays: 'Corrected days',
         outsideLocationEvents: 'Events outside location',
         offlineEvents: 'Offline events',
         lowAccuracyEvents: 'Low accuracy events',
@@ -291,6 +303,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         flags: 'Flags',
         note: 'Note',
         device: 'Device',
+        voided: 'Voided by a correction',
       },
     },
     statuses: {
@@ -304,13 +317,20 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       on_leave: 'On leave',
     },
     kinds: { in: 'In', out: 'Out' },
-    sources: { online: 'Online', offline: 'Offline', native: 'App', hr: 'Recorded by HR' },
+    sources: {
+      online: 'Online',
+      offline: 'Offline',
+      native: 'App',
+      hr: 'Recorded by HR',
+      correction: 'Correction',
+    },
     flags: {
       outside_location: 'Outside location',
       low_accuracy: 'Low accuracy',
       no_location: 'No location',
       offline: 'Offline',
       manual: 'Manual',
+      correction: 'Correction',
       clocked_on_leave: 'Clocked in on leave',
     },
     leave: (name, portion) =>

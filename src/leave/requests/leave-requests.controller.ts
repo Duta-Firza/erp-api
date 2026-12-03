@@ -7,10 +7,10 @@ import { activeCompanyId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { RequirePermission } from '../../iam/access/require-permission.decorator';
+import { RequestAttachmentUrlDto } from '../../platform/files/file.schemas';
 import { LeaveLedgerViews } from '../ledger/leave-ledger-views';
 import {
   AttachmentInputDto,
-  AttachmentUrlDto,
   CancellationInputDto,
   LeaveCancellationDto,
   LeavePreviewDto,
@@ -256,7 +256,7 @@ export class LeaveRequestsController {
     summary: 'Download the attachment',
     description: 'A presigned URL valid for 5 minutes, for whoever may read the request.',
   })
-  @ZodResponse({ status: 200, type: AttachmentUrlDto, description: 'The URL.' })
+  @ZodResponse({ status: 200, type: RequestAttachmentUrlDto, description: 'The URL.' })
   @ApiProblems({ 403: TENANT, 404: 'NOT_FOUND (no such request you may read, or no attachment).' })
   async getLeaveAttachment(@Param() params: RequestIdParamDto) {
     const companyId = activeCompanyId();

@@ -22,8 +22,11 @@ import {
   type AttendanceDayStatus,
   type AttendanceEventFlag,
   type AttendanceEventRow,
+  attendanceCorrections,
   attendanceDays,
   attendanceEvents,
+  attendanceEventsActive,
+  attendanceEventVoids,
   departments,
   type EmploymentType,
   employees,
@@ -54,6 +57,8 @@ export interface ReportFilters {
   readonly q?: string | undefined;
   readonly status?: AttendanceDayStatus | undefined;
   readonly flags?: readonly AttendanceEventFlag[] | undefined;
+  /** ATT-12, events view: include the events voided by corrections (off by default). */
+  readonly includeVoided?: boolean | undefined;
 }
 
 export interface ReportPage {
@@ -75,6 +80,8 @@ export interface ReportEmployee {
 
 export interface RecapRow extends RecapTotals {
   readonly employee: ReportEmployee;
+  /** ATT-12: days of the period with an approved correction. */
+  readonly correctedDays: number;
   /** Clock events of the period with these flags. */
   readonly flaggedEvents: {
     readonly outsideLocation: number;
@@ -104,7 +111,12 @@ export interface EventRow {
   readonly employee: ReportEmployee;
   readonly event: AttendanceEventRow;
   readonly nearestLocation: Ref | null;
+  /** ATT-12: voided by a correction (listed only with `includeVoided`). */
+  readonly voided: boolean;
 }
+
+/** Whether a clock event is voided (ATT-12). */
+const eventVoided = sql<boolean>`exists (select 1 from ${attendanceEventVoids} where ${attendanceEventVoids.companyId} = ${attendanceEvents.companyId} and ${attendanceEventVoids.eventId} = ${attendanceEvents.id})`;
 
 export interface Page<T> {
   readonly data: T[];
@@ -147,7 +159,8 @@ interface EmployeeColumns {
 /**
  * Attendance reports (ATT-10) for a company: the recap per employee, the daily rows and the clock
  * events, with the same filters, paginated by name (then employee, date or time). The recap and the
- * daily view read `attendance_days` (ATT-07), the events view `attendance_events`. Ended employments
+ * daily view read `attendance_days` (ATT-07), the events view `attendance_events` (voided events
+ * only with `includeVoided`, marked, ATT-12); flagged counts and places use active events. Ended employments
  * are included for the days they were active. Names, departments and employment fields come from a
  * read-only display join on the people tables; leave type names from the `LeaveDays` port (ATT-13).
  * Every query runs in the company's tenant context.
@@ -251,7 +264,7 @@ export class AttendanceReportsService {
     const after = page.cursor === undefined ? undefined : decodeCursor(page.cursor, 4);
     return this.db.withTenant(companyId, async (tx) => {
       const rows = await tx
-        .select({ ...employeeColumns, event: attendanceEvents })
+        .select({ ...employeeColumns, event: attendanceEvents, voided: eventVoided })
         .from(attendanceEvents)
         .innerJoin(employees, employeeJoin(attendanceEvents.companyId, attendanceEvents.employeeId))
         .innerJoin(users, eq(users.id, employees.userId))
@@ -286,6 +299,7 @@ export class AttendanceReportsService {
             row.event.nearestLocationId === null
               ? null
               : (refs.get(row.event.nearestLocationId) ?? null),
+          voided: row.voided,
         })),
         nextCursor,
       };
@@ -387,6 +401,7 @@ export class AttendanceReportsService {
             flags.map((flag) => sql`${flag}`),
             sql`, `,
           )}]::text[]`,
+      filters.includeVoided === true ? undefined : sql`not ${eventVoided}`,
       ...this.employeeConditions(companyId, filters),
     ];
   }
@@ -424,34 +439,53 @@ export class AttendanceReportsService {
         ),
       );
     const withFlag = (flag: AttendanceEventFlag) =>
-      sql<number>`count(*) filter (where ${attendanceEvents.flags} @> array[${flag}]::text[])`.mapWith(
+      sql<number>`count(*) filter (where ${attendanceEventsActive.flags} @> array[${flag}]::text[])`.mapWith(
         Number,
       );
     const flagged = await tx
       .select({
-        employeeId: attendanceEvents.employeeId,
+        employeeId: attendanceEventsActive.employeeId,
         outsideLocation: withFlag('outside_location'),
         offline: withFlag('offline'),
         lowAccuracy: withFlag('low_accuracy'),
       })
-      .from(attendanceEvents)
+      .from(attendanceEventsActive)
       .where(
         and(
-          eq(attendanceEvents.companyId, companyId),
-          inArray(attendanceEvents.employeeId, ids),
-          gte(attendanceEvents.localDate, filters.from),
-          lte(attendanceEvents.localDate, filters.to),
+          eq(attendanceEventsActive.companyId, companyId),
+          inArray(attendanceEventsActive.employeeId, ids),
+          gte(attendanceEventsActive.localDate, filters.from),
+          lte(attendanceEventsActive.localDate, filters.to),
         ),
       )
-      .groupBy(attendanceEvents.employeeId);
+      .groupBy(attendanceEventsActive.employeeId);
+    // ATT-12: the days with an approved correction (self or HR).
+    const corrected = await tx
+      .select({
+        employeeId: attendanceCorrections.employeeId,
+        days: sql<number>`count(distinct ${attendanceCorrections.localDate})`.mapWith(Number),
+      })
+      .from(attendanceCorrections)
+      .where(
+        and(
+          eq(attendanceCorrections.companyId, companyId),
+          inArray(attendanceCorrections.employeeId, ids),
+          eq(attendanceCorrections.status, 'approved'),
+          gte(attendanceCorrections.localDate, filters.from),
+          lte(attendanceCorrections.localDate, filters.to),
+        ),
+      )
+      .groupBy(attendanceCorrections.employeeId);
     const daysOf = Map.groupBy(days, (day) => day.employeeId);
     const flaggedOf = new Map(flagged.map((row) => [row.employeeId, row]));
+    const correctedOf = new Map(corrected.map((row) => [row.employeeId, row.days]));
     const refs = await this.locationRefs(companyId);
     return rows.map((row) => {
       const flags = flaggedOf.get(row.employeeId);
       return {
         employee: toEmployee(row, refs),
         ...recapOf(daysOf.get(row.employeeId) ?? [], today),
+        correctedDays: correctedOf.get(row.employeeId) ?? 0,
         flaggedEvents: {
           outsideLocation: flags?.outsideLocation ?? 0,
           offline: flags?.offline ?? 0,
@@ -472,13 +506,15 @@ export class AttendanceReportsService {
     const dates = rows.map((row) => row.day.localDate).sort();
     const events = await tx
       .select()
-      .from(attendanceEvents)
+      .from(attendanceEventsActive)
       .where(
         and(
-          eq(attendanceEvents.companyId, companyId),
-          inArray(attendanceEvents.employeeId, [...new Set(rows.map((row) => row.employeeId))]),
-          gte(attendanceEvents.localDate, dates[0] ?? ''),
-          lte(attendanceEvents.localDate, dates.at(-1) ?? ''),
+          eq(attendanceEventsActive.companyId, companyId),
+          inArray(attendanceEventsActive.employeeId, [
+            ...new Set(rows.map((row) => row.employeeId)),
+          ]),
+          gte(attendanceEventsActive.localDate, dates[0] ?? ''),
+          lte(attendanceEventsActive.localDate, dates.at(-1) ?? ''),
         ),
       );
     const byMoment = new Map(

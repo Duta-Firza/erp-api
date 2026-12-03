@@ -24,6 +24,10 @@ export function toAttendanceEvent(view: EventView) {
     address: row.address,
     anonymizedAt: row.anonymizedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    correctionId: row.correctionId,
+    correctionApprovedBy: view.correctionApprovedBy,
+    voided: view.voidedByCorrectionId !== null,
+    voidedByCorrectionId: view.voidedByCorrectionId,
   };
 }
 

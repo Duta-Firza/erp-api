@@ -7,7 +7,11 @@ import {
   timezoneSchema,
 } from '../../common/schemas/common.schemas';
 import { directoryCardSchema } from '../../people/directory/directory.schemas';
-import { attendanceEventFlagSchema, clockEventKindSchema } from '../clock/clock.schemas';
+import {
+  attendanceEventFlagSchema,
+  attendanceEventSourceSchema,
+  clockEventKindSchema,
+} from '../clock/clock.schemas';
 import { attendanceDayFlagSchema, attendanceDayStatusSchema } from '../days/day-view.schemas';
 import { attendanceDayLeaveSchema } from '../leave/leave-day.schemas';
 import { TEAM_FILTERS, TEAM_SCOPES } from './team-rules';
@@ -68,13 +72,20 @@ export const teamPersonSchema = z
       .object({
         kind: clockEventKindSchema,
         occurredAt: instantSchema,
+        source: attendanceEventSourceSchema.meta({
+          description: 'ATT-12: `correction` events have no place: label them "Koreksi".',
+        }),
         nearestLocation: locationRefSchema.nullable(),
         withinLocation: z.boolean().nullable(),
         distanceM: z.number().int().nullable(),
         address: z.string().nullable(),
       })
       .nullable()
-      .meta({ description: "The day's latest clock event, for the place label. No coordinates." }),
+      .meta({
+        description:
+          "The day's latest active clock event, for the place label. No coordinates. Voided " +
+          'events never count (ATT-12).',
+      }),
     flags: z.array(attendanceDayFlagSchema),
     leave: attendanceDayLeaveSchema.nullable().meta({
       description: 'ATT-13: "Cuti" with the type on a full day, "½ cuti" on a half day.',

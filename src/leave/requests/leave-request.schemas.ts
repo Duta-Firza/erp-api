@@ -198,10 +198,6 @@ export const attachmentInputSchema = z
   .strictObject({ fileId: z.uuid().nullable() })
   .meta({ id: 'LeaveAttachmentInput' });
 
-export const attachmentUrlSchema = z
-  .object({ url: z.string(), expiresAt: instantSchema, fileName: z.string(), mimeType: z.string() })
-  .meta({ id: 'RequestAttachmentUrl' });
-
 export const cancellationInputSchema = z
   .strictObject({ reason: z.string().trim().min(5).max(500) })
   .meta({ id: 'RequestLeaveCancellation' });
@@ -216,6 +212,5 @@ export class LeaveRequestDto extends createZodDto(leaveRequestSchema) {}
 export class LeaveRequestDetailDto extends createZodDto(leaveRequestDetailSchema) {}
 export class LeaveCancellationDto extends createZodDto(leaveCancellationSchema) {}
 export class AttachmentInputDto extends createZodDto(attachmentInputSchema) {}
-export class AttachmentUrlDto extends createZodDto(attachmentUrlSchema) {}
 export class CancellationInputDto extends createZodDto(cancellationInputSchema) {}
 export class RequestIdParamDto extends createZodDto(idParamSchema) {}

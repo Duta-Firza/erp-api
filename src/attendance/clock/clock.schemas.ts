@@ -26,14 +26,16 @@ export const attendanceEventFlagSchema = z.enum(ATTENDANCE_EVENT_FLAGS).meta({
   description:
     '`outside_location` (flag mode, a flagged arrangement, outside every work location), ' +
     '`low_accuracy` (worse than the policy threshold), `no_location` (no coordinates), ' +
-    '`offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11).',
+    '`offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11), `correction` (added by ' +
+    'a correction, ATT-12: the "Koreksi" badge).',
 });
 
 export const attendanceEventSourceSchema = z.enum(ATTENDANCE_EVENT_SOURCES).meta({
   id: 'AttendanceEventSource',
   description:
     '`online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, with the reason as ' +
-    'its note: "Dicatat oleh HR", ATT-11); `native` later.',
+    'its note: "Dicatat oleh HR", ATT-11), `correction` (added by an approved or HR-applied ' +
+    'correction, without a location: place "Koreksi", ATT-12); `native` later.',
 });
 
 export const clockStateSchema = z
@@ -74,6 +76,23 @@ export const attendanceEventSchema = z
     address: z.string().nullable().meta({ description: 'Filled by ATT-05.' }),
     anonymizedAt: instantSchema.nullable(),
     createdAt: instantSchema,
+    correctionId: z.uuid().nullable().meta({
+      description: 'ATT-12: the correction that added the event (source `correction`).',
+    }),
+    correctionApprovedBy: z
+      .object({ userId: z.uuid(), fullName: z.string() })
+      .nullable()
+      .meta({
+        description:
+          'ATT-12: who approved the correction that added the event, or the HR user who applied ' +
+          'it ("Disetujui oleh Andi Pratama").',
+      }),
+    voided: z.boolean().meta({
+      description:
+        'ATT-12: voided by a correction ("Dibatalkan lewat koreksi", struck through). Voided ' +
+        'events count nowhere.',
+    }),
+    voidedByCorrectionId: z.uuid().nullable(),
   })
   .meta({ id: 'AttendanceEvent', description: 'A clock event (ATT-04).' });
 
@@ -118,7 +137,9 @@ export const attendanceTodaySchema = z
       .meta({ description: 'False on days off, holidays and full days of leave.' }),
     state: clockStateSchema,
     openEvent: attendanceEventSchema.nullable(),
-    events: z.array(attendanceEventSchema).meta({ description: "The day's events, oldest first." }),
+    events: z.array(attendanceEventSchema).meta({
+      description: "The day's events, oldest first; voided ones are marked (ATT-12).",
+    }),
     policy: z
       .object({
         requireLocation: z.boolean(),

@@ -56,7 +56,12 @@ export class HrClockOutController {
       throw new Error('The recomputed day is outside the employment');
     }
     return {
-      event: toAttendanceEvent({ row: event, nearestLocation: null }),
+      event: toAttendanceEvent({
+        row: event,
+        nearestLocation: null,
+        voidedByCorrectionId: null,
+        correctionApprovedBy: null,
+      }),
       day: toAttendanceDay(detail.day),
     };
   }

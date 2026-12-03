@@ -50,6 +50,7 @@ const recap: RecapRow = {
   holidayDays: 1,
   onLeaveDays: 0,
   workedMinutes: 8_670,
+  correctedDays: 2,
   flaggedEvents: { outsideLocation: 3, offline: 1, lowAccuracy: 0 },
 };
 
@@ -93,6 +94,11 @@ describe('the export columns (ATT-10)', () => {
     expect(en.rows[0]?.[RECAP_COLUMNS.indexOf('workedHours')]).toEqual({
       kind: 'number',
       value: 144.5,
+    });
+    expect(en.header[RECAP_COLUMNS.indexOf('correctedDays')]).toBe('Corrected days');
+    expect(en.rows[0]?.[RECAP_COLUMNS.indexOf('correctedDays')]).toEqual({
+      kind: 'number',
+      value: 2,
     });
   });
 
@@ -243,7 +249,7 @@ describe('the export columns (ATT-10)', () => {
       note: '@SUM(A1)',
       device: { label: 'Chrome on Android', kind: 'mobile' },
     } as unknown as AttendanceEventRow;
-    const row: EventRow = { employee, event, nearestLocation: null };
+    const row: EventRow = { employee, event, nearestLocation: null, voided: true };
     const sheet = eventsSheet([row], REPORT_LABELS.en);
     const cell = (column: (typeof EVENT_COLUMNS)[number]) =>
       sheet.rows[0]?.[EVENT_COLUMNS.indexOf(column)];
@@ -253,6 +259,7 @@ describe('the export columns (ATT-10)', () => {
     expect(cell('latitude')).toEqual({ kind: 'number', value: -8.65 });
     expect(cell('withinLocation')).toBeNull();
     expect(cell('device')).toEqual({ kind: 'text', value: 'Chrome on Android' });
+    expect(cell('voided')).toEqual({ kind: 'text', value: 'Yes' });
   });
 });
 
@@ -264,7 +271,7 @@ describe('the export files (ATT-10)', () => {
     expect(line).toContain(
       `DF-001,"'=HYPERLINK(""http://x"")",Operasional,,Kontrak,Lapangan,20,18`,
     );
-    expect(line).toContain(',144.5,3,1,0');
+    expect(line).toContain(',144.5,2,3,1,0');
   });
 
   it('writes an XLSX workbook', async () => {
