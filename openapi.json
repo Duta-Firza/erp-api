@@ -6689,6 +6689,147 @@
         ]
       }
     },
+    "/api/v1/me/attendance/days": {
+      "get": {
+        "description": "The summary (up to today) and the days of the month. Future days and days not computed yet have no status: only the plan (expected, holiday, day off).",
+        "operationId": "getMyAttendanceMonth",
+        "parameters": [
+          {
+            "description": "YYYY-MM. Default: the current month in the attendance timezone.",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceMonth"
+                }
+              }
+            },
+            "description": "The month."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or NOT_AN_EMPLOYEE: no employment in this company (show the empty state)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My attendance of a month",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/me/attendance/days/{date}": {
+      "get": {
+        "description": "The day and its clock events, with my own coordinates.",
+        "operationId": "getMyAttendanceDay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDayDetail"
+                }
+              }
+            },
+            "description": "The day."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or NOT_AN_EMPLOYEE: no employment in this company (show the empty state)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: the date is outside my employment."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "One day of my attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/me/attendance/events": {
       "get": {
         "description": "By attendance day, oldest first, with coordinates. At most 31 days.",
@@ -9339,6 +9480,199 @@
         ],
         "type": "object"
       },
+      "AttendanceDay": {
+        "description": "One attendance day (ATT-07, ATT-08).",
+        "properties": {
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "earlyOutMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "eventCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "expected": {
+            "description": "A working day, no holiday, employed.",
+            "type": "boolean"
+          },
+          "firstInAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "flags": {
+            "description": "The union of the day's flags.",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceEventFlag"
+            },
+            "type": "array"
+          },
+          "holiday": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "scope": {
+                "$ref": "#/components/schemas/HolidayScope"
+              },
+              "type": {
+                "$ref": "#/components/schemas/HolidayType"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type",
+              "scope"
+            ],
+            "type": "object"
+          },
+          "lastOutAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "lateMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "presenceMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "The schedule snapshot of the day (\"08:00–17:00\").",
+            "nullable": true,
+            "properties": {
+              "breakMinutes": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "day": {
+                "$ref": "#/components/schemas/ScheduleDay"
+              },
+              "earlyOutGraceMinutes": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "lateGraceMinutes": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "type": {
+                "$ref": "#/components/schemas/ScheduleType"
+              }
+            },
+            "required": [
+              "type",
+              "day",
+              "breakMinutes",
+              "lateGraceMinutes",
+              "earlyOutGraceMinutes"
+            ],
+            "type": "object"
+          },
+          "shortMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayStatus"
+              }
+            ],
+            "description": "Null for future days and days without a computed row: the plan only.",
+            "nullable": true
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          },
+          "workedMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "workingDay": {
+            "description": "The schedule makes it a working day.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "timezone",
+          "status",
+          "expected",
+          "workingDay",
+          "holiday",
+          "schedule",
+          "firstInAt",
+          "lastOutAt",
+          "presenceMinutes",
+          "workedMinutes",
+          "lateMinutes",
+          "earlyOutMinutes",
+          "shortMinutes",
+          "eventCount",
+          "flags"
+        ],
+        "type": "object"
+      },
+      "AttendanceDayDetail": {
+        "description": "A day with its clock events, oldest first.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/AttendanceDay"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceEvent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "events"
+        ],
+        "type": "object"
+      },
+      "AttendanceDayStatus": {
+        "description": "`pending` (expected, not clocked in yet), `open` (clocked in), `present`, `incomplete` (a clock-in never closed), `absent`, `holiday`, `day_off`; `on_leave` later (ATT-13).",
+        "enum": [
+          "pending",
+          "open",
+          "present",
+          "incomplete",
+          "absent",
+          "holiday",
+          "day_off",
+          "on_leave"
+        ],
+        "type": "string"
+      },
       "AttendanceEvent": {
         "description": "A clock event (ATT-04).",
         "properties": {
@@ -9552,6 +9886,122 @@
           "native"
         ],
         "type": "string"
+      },
+      "AttendanceMonth": {
+        "properties": {
+          "attendanceStartDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "days": {
+            "description": "The days inside the employment, from the start date on (earlier days only with clock events), oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDay"
+            },
+            "type": "array"
+          },
+          "employment": {
+            "properties": {
+              "endDate": {
+                "example": "2026-12-25",
+                "format": "date",
+                "nullable": true,
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "joinDate": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "joinDate",
+              "endDate"
+            ],
+            "type": "object"
+          },
+          "month": {
+            "example": "2026-12",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AttendanceMonthSummary"
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          }
+        },
+        "required": [
+          "month",
+          "timezone",
+          "attendanceStartDate",
+          "employment",
+          "summary",
+          "days"
+        ],
+        "type": "object"
+      },
+      "AttendanceMonthSummary": {
+        "description": "The month up to today.",
+        "properties": {
+          "absentDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "earlyOutDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "holidayDays": {
+            "description": "Holidays on working days.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "incompleteDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "lateDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "lateMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "presentDays": {
+            "description": "Hadir: present, open and incomplete.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "workedMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "presentDays",
+          "lateDays",
+          "lateMinutes",
+          "earlyOutDays",
+          "absentDays",
+          "incompleteDays",
+          "workedMinutes",
+          "holidayDays"
+        ],
+        "type": "object"
       },
       "AttendancePolicy": {
         "description": "The company's attendance policy (ATT-03).",

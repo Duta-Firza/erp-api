@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCoreModule } from './attendance-core.module';
 import { ClockController, MyAttendanceController } from './clock/clock.controller';
 import { AttendanceDaysController } from './days/attendance-days.controller';
 import { GroupHolidaysController } from './holidays/group-holidays.controller';
 import { HolidaysController } from './holidays/holidays.controller';
 import { AttendanceQueuesModule } from './jobs/attendance-queues.module';
+import { MyAttendanceDaysController } from './my/my-attendance-days.controller';
 import { AttendancePolicyController } from './policy/attendance-policy.controller';
 import {
   EmployeeSchedulesController,
@@ -17,7 +19,7 @@ import {
  * recomputation. It enqueues the attendance jobs (`AttendanceQueuesModule`).
  */
 @Module({
-  imports: [AttendanceCoreModule, AttendanceQueuesModule],
+  imports: [AttendanceCoreModule, AttendanceQueuesModule, PeopleCoreModule],
   controllers: [
     GroupHolidaysController,
     HolidaysController,
@@ -28,6 +30,7 @@ import {
     MyAttendanceController,
     ClockController,
     AttendanceDaysController,
+    MyAttendanceDaysController,
   ],
   exports: [AttendanceCoreModule],
 })

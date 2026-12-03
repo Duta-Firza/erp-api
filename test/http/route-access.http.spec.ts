@@ -16,6 +16,8 @@ const SESSION_ONLY = [
   'createUpload',
   'getFileUrl',
   'getMe',
+  'getMyAttendanceDay',
+  'getMyAttendanceMonth',
   'getMyAttendanceToday',
   'getMyEmployment',
   'listMyAttendanceEvents',
