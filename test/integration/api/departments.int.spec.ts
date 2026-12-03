@@ -2,10 +2,11 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
-import { auditLogs, departments } from '../../../src/db/schema';
-import { createApiTestApp, type InjectResponse } from '../../support/api';
+import { auditLogs, departments, users } from '../../../src/db/schema';
+import { PasswordHasher } from '../../../src/iam/passwords/password-hasher';
+import { createApiTestApp, type InjectResponse, signIn, TEST_PASSWORD } from '../../support/api';
 import { type CompanyFixture, setUpCompany } from '../../support/company-fixture';
-import { asSystem, createTestDb, type TestDb, uniqueSuffix } from '../../support/db';
+import { asSystem, createTestDb, type TestDb, uniqueEmail, uniqueSuffix } from '../../support/db';
 import { sqlStateOf } from '../../support/pg';
 import { expectTenantIsolation } from '../../support/tenant-isolation';
 
@@ -240,6 +241,41 @@ describe('permissions', () => {
       expect(problem(response).code).toBe('FORBIDDEN');
     }
     expect(problem(await a.call(a.outsider, 'GET', URL)).code).toBe('TENANT_FORBIDDEN');
+  });
+
+  it('lets employees read the tree (the directory filter, PPL-03) but not manage it', async () => {
+    const department = await createDepartment(a);
+    const email = uniqueEmail('employee');
+    const hired = await a.call(a.hr, 'POST', '/api/v1/employees', {
+      email,
+      fullName: 'Plain Employee',
+      employeeNo: `E-${uniqueSuffix(6)}`,
+      employmentType: 'permanent',
+      workArrangement: 'office',
+      joinDate: '2026-01-05',
+    });
+    expect(hired.statusCode, hired.body).toBe(201);
+    await testDb.db
+      .update(users)
+      .set({ passwordHash: await new PasswordHasher().hash(TEST_PASSWORD) })
+      .where(eq(users.email, email));
+    const employee = { token: await signIn(app, email) };
+
+    const list = await a.call(employee, 'GET', URL);
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json<{ data: { id: string }[] }>().data.map((item) => item.id)).toContain(
+      department.id,
+    );
+    for (const [method, path, payload] of [
+      ['POST', URL, { name: 'Nope', code: 'NOPE' }],
+      ['PATCH', `${URL}/${department.id}`, { name: 'Nope' }],
+      ['POST', `${URL}/${department.id}/archive`, undefined],
+      ['POST', `${URL}/${department.id}/restore`, undefined],
+    ] as const) {
+      const response = await a.call(employee, method, path, payload);
+      expect(response.statusCode, `${method} ${path}`).toBe(403);
+      expect(problem(response).code).toBe('FORBIDDEN');
+    }
   });
 });
 
