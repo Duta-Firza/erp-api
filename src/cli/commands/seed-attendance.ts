@@ -112,10 +112,22 @@ export const SEED_CLOCK_EVENTS: {
 };
 
 /**
+ * An incomplete day (ATT-11) for the missing clock-out flow: Rina Wijaya of DF accepts the notice
+ * and clocks in once on the last working day before today, without a clock-out, so the Today card
+ * shows the notice and an HR Admin can record the clock-out. Skipped once she has any event.
+ */
+export const SEED_INCOMPLETE_DAY = {
+  company: 'DF',
+  email: 'rina.wijaya@example.test',
+  near: { latitude: -6.20878, longitude: 106.84562 },
+  clockIn: '07:30',
+} as const;
+
+/**
  * Seeds the attendance demo data idempotently: sample holidays (ATT-01), a flexible DF schedule
- * with two assignments (ATT-02), past clock events (ATT-04), DF's attendance start date on its
- * earliest event and the daily rows of every company (ATT-07). Rows that exist are left as they
- * are; the daily rows are recomputed.
+ * with two assignments (ATT-02), past clock events (ATT-04), an incomplete day (ATT-11), DF's
+ * attendance start date on its earliest event and the daily rows of every company (ATT-07). Rows
+ * that exist are left as they are; the daily rows are recomputed.
  */
 export async function seedAttendance(
   app: INestApplicationContext,
@@ -164,6 +176,9 @@ export async function seedAttendance(
     const seeded = await seedClockEvents(app, clockCompany);
     if (seeded > 0) {
       io.out(`Seeded ${seeded} past clock events of ${SEED_CLOCK_EVENTS.company}.`);
+    }
+    if (await seedIncompleteDay(app, clockCompany)) {
+      io.out(`Seeded an incomplete day for ${SEED_INCOMPLETE_DAY.email}.`);
     }
     // ATT-07: DF's attendance starts on its earliest seeded clock event.
     const earliest = await app.get(ClockService).earliestEventDate(clockCompany.id);
@@ -248,6 +263,49 @@ async function seedClockEvents(app: INestApplicationContext, company: CompanyRow
     });
   }
   return seeded;
+}
+
+async function seedIncompleteDay(
+  app: INestApplicationContext,
+  company: CompanyRow,
+): Promise<boolean> {
+  const clock = app.get(ClockService);
+  const user = await app.get(UsersService).findByEmail(SEED_INCOMPLETE_DAY.email);
+  const reader = app.get(EmployeeReader);
+  const employeeId =
+    user === undefined ? undefined : await reader.activeIdOfUser(company.id, user.id);
+  if (employeeId === undefined || (await clock.hasEvents(company.id, employeeId))) {
+    return false;
+  }
+  return app.get(DbContext).withTenant(company.id, async () => {
+    const [employee] = await reader.lockForUpdate(company.id, [employeeId]);
+    if (employee === undefined) {
+      return false;
+    }
+    const zone = await app.get(AttendanceTimezone).of(company.id, employee);
+    const calendar = app.get(HolidayCalendar);
+    let date = addDays(localDateOf(zone, new Date()), -1);
+    while (
+      isoWeekdayOf(date) > 5 ||
+      (await calendar.isObservedHoliday(company.id, date)) !== null
+    ) {
+      date = addDays(date, -1);
+    }
+    const at = zonedInstant(date, minutesOfTime(SEED_INCOMPLETE_DAY.clockIn), zone);
+    await clock.acceptConsent(company.id, employee.id, CONSENT_VERSION);
+    await clock.recordFor(
+      company.id,
+      employee,
+      `seed:${employee.employeeNo}:${date}:in`,
+      {
+        kind: 'in',
+        location: { ...SEED_INCOMPLETE_DAY.near, accuracyM: 15 },
+        deviceTime: at.toISOString(),
+      },
+      at,
+    );
+    return true;
+  });
 }
 
 async function seedFlexibleSchedule(app: INestApplicationContext, company: CompanyRow) {

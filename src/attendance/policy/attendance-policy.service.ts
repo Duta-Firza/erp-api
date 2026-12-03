@@ -32,6 +32,7 @@ export interface AttendancePolicyPatch {
   readonly allowOffline?: boolean | undefined;
   readonly offlineMaxAgeHours?: number | undefined;
   readonly locationRetentionDays?: number | undefined;
+  readonly clockOutReminderMinutes?: number | null | undefined;
   readonly attendanceStartDate?: string | undefined;
 }
 
@@ -135,6 +136,9 @@ export class AttendancePolicyService {
         ...(patch.locationRetentionDays === undefined
           ? {}
           : { locationRetentionDays: patch.locationRetentionDays }),
+        ...(patch.clockOutReminderMinutes === undefined
+          ? {}
+          : { clockOutReminderMinutes: patch.clockOutReminderMinutes }),
         ...(patch.attendanceStartDate === undefined
           ? {}
           : { attendanceStartDate: patch.attendanceStartDate }),
@@ -242,6 +246,7 @@ function toPolicy(row: AttendancePolicyRow): AttendancePolicy {
     allowOffline: row.allowOffline,
     offlineMaxAgeHours: row.offlineMaxAgeHours,
     locationRetentionDays: row.locationRetentionDays,
+    clockOutReminderMinutes: row.clockOutReminderMinutes,
     attendanceStartDate: row.attendanceStartDate,
   };
 }

@@ -23,6 +23,11 @@ export interface AttendancePolicySettings {
   readonly offlineMaxAgeHours: number;
   /** After this, location data is removed from clock events. 90 to 1825. */
   readonly locationRetentionDays: number;
+  /**
+   * ATT-11: minutes after the expected end of a day with an open clock-in before the clock-out
+   * reminder email. 15 to 480; `null`: no reminders.
+   */
+  readonly clockOutReminderMinutes: number | null;
 }
 
 /** The attendance policy of a company (ATT-03, ATT-07), as services and the API use it. */
@@ -46,6 +51,7 @@ export const POLICY_DEFAULTS: AttendancePolicySettings = {
   allowOffline: true,
   offlineMaxAgeHours: 72,
   locationRetentionDays: 365,
+  clockOutReminderMinutes: 60,
 };
 
 /** The ranges of the numeric fields (ATT-03). */
@@ -55,6 +61,7 @@ export const POLICY_RANGES = {
   maxShiftHours: { min: 4, max: 24 },
   offlineMaxAgeHours: { min: 1, max: 168 },
   locationRetentionDays: { min: 90, max: 1825 },
+  clockOutReminderMinutes: { min: 15, max: 480 },
 } as const;
 
 /** Distinct arrangements in their canonical order (office, remote, hybrid, field). */

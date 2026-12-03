@@ -251,6 +251,8 @@ export const attendancePolicies = pgTable(
      * local creation date, or the migration date for existing companies.
      */
     attendanceStartDate: date({ mode: 'string' }).notNull().default(sql`current_date`),
+    /** ATT-11: minutes after the expected end before the clock-out reminder; null: no reminders. */
+    clockOutReminderMinutes: integer().default(60),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
     /** Null when set by a migration, the CLI or the company's creation. */
@@ -271,6 +273,10 @@ export const attendancePolicies = pgTable(
       sql`${t.clockInEarlyMinutes} between 0 and 720`,
     ),
     check('attendance_policies_max_shift_hours', sql`${t.maxShiftHours} between 4 and 24`),
+    check(
+      'attendance_policies_clock_out_reminder_minutes',
+      sql`${t.clockOutReminderMinutes} between 15 and 480`,
+    ),
     check(
       'attendance_policies_offline_max_age_hours',
       sql`${t.offlineMaxAgeHours} between 1 and 168`,
@@ -322,11 +328,12 @@ export const ATTENDANCE_EVENT_FLAGS = [
   'low_accuracy',
   'no_location',
   'offline',
+  'manual',
 ] as const;
 export type AttendanceEventFlag = (typeof ATTENDANCE_EVENT_FLAGS)[number];
 
-/** `online` now; `offline` (ATT-06) and `native` later. */
-export const ATTENDANCE_EVENT_SOURCES = ['online', 'offline', 'native'] as const;
+/** `online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, ATT-11); `native` later. */
+export const ATTENDANCE_EVENT_SOURCES = ['online', 'offline', 'native', 'hr'] as const;
 export type AttendanceEventSource = (typeof ATTENDANCE_EVENT_SOURCES)[number];
 
 /** The device of a clock event, from the IAM-04 user-agent parser. No fingerprinting. */
@@ -408,9 +415,9 @@ export const attendanceEvents = pgTable(
     ),
     check(
       'attendance_events_flags',
-      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline}'::text[]`,
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual}'::text[]`,
     ),
-    check('attendance_events_source', sql`${t.source} in ('online', 'offline', 'native')`),
+    check('attendance_events_source', sql`${t.source} in ('online', 'offline', 'native', 'hr')`),
     check('attendance_events_coordinates', sql`(${t.latitude} is null) = (${t.longitude} is null)`),
     check('attendance_events_latitude', sql`${t.latitude} between -90 and 90`),
     check('attendance_events_longitude', sql`${t.longitude} between -180 and 180`),
@@ -483,6 +490,8 @@ export const attendanceDays = pgTable(
     eventCount: integer().notNull().default(0),
     flags: text().array().$type<AttendanceEventFlag[]>().notNull().default(sql`'{}'`),
     computedAt: timestamptz().notNull().defaultNow(),
+    /** ATT-11: when the clock-out reminder was sent (at most one per day); kept on recomputation. */
+    clockOutRemindedAt: timestamptz(),
   },
   (t): PgTableExtraConfigValue[] => [
     unique('attendance_days_company_id_id_key').on(t.companyId, t.id),
@@ -512,7 +521,7 @@ export const attendanceDays = pgTable(
     ),
     check(
       'attendance_days_flags',
-      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline}'::text[]`,
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual}'::text[]`,
     ),
   ],
 );

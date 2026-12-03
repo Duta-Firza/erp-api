@@ -480,6 +480,112 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/attendance/employees/{id}/days/{date}/clock-out": {
+      "post": {
+        "description": "Adds an `out` event with `source: hr`, the `manual` flag, the reason as its note and no location to an incomplete day, then recomputes the day. Audited as attendance_event · create with the source and the reason.",
+        "operationId": "recordHrClockOut",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrClockOutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrClockOutResult"
+                }
+              }
+            },
+            "description": "Recorded."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.event.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "DAY_NOT_INCOMPLETE (the day is not incomplete), DAILY_EVENT_LIMIT."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CLOCK_OUT_TIME_INVALID (field time: not after the clock-in, beyond maxShiftHours, after the next event or in the future), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Record a missing clock-out",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/attendance/events": {
       "post": {
         "description": "Stored with the server time (offline events: the corrected device time), the attendance day and timezone, the nearest active work location and the policy flags. The same Idempotency-Key and payload again answers 200 with the original event and stores nothing.",
@@ -11070,12 +11176,13 @@
         "type": "object"
       },
       "AttendanceEventFlag": {
-        "description": "`outside_location` (flag mode, a flagged arrangement, outside every work location), `low_accuracy` (worse than the policy threshold), `no_location` (no coordinates); `offline` later (ATT-06).",
+        "description": "`outside_location` (flag mode, a flagged arrangement, outside every work location), `low_accuracy` (worse than the policy threshold), `no_location` (no coordinates), `offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11).",
         "enum": [
           "outside_location",
           "low_accuracy",
           "no_location",
-          "offline"
+          "offline",
+          "manual"
         ],
         "type": "string"
       },
@@ -11237,10 +11344,12 @@
         "type": "object"
       },
       "AttendanceEventSource": {
+        "description": "`online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, with the reason as its note: \"Dicatat oleh HR\", ATT-11); `native` later.",
         "enum": [
           "online",
           "offline",
-          "native"
+          "native",
+          "hr"
         ],
         "type": "string"
       },
@@ -11433,6 +11542,13 @@
             "nullable": true,
             "type": "integer"
           },
+          "clockOutReminderMinutes": {
+            "description": "ATT-11: minutes after the expected end before the reminder. Null: off.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
           "flaggedArrangements": {
             "items": {
               "$ref": "#/components/schemas/WorkArrangement"
@@ -11482,6 +11598,7 @@
           "allowOffline",
           "offlineMaxAgeHours",
           "locationRetentionDays",
+          "clockOutReminderMinutes",
           "attendanceStartDate",
           "updatedAt"
         ],
@@ -11776,6 +11893,24 @@
             ],
             "type": "object"
           },
+          "incompleteDays": {
+            "description": "ATT-11: incomplete days (a clock-in never closed) from 7 days before today up to today, oldest first, for the \"no clock-out\" notice.",
+            "items": {
+              "properties": {
+                "date": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "date"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "localDate": {
             "description": "Today in the attendance timezone, or the open clock-in's day while it is open.",
             "example": "2026-12-25",
@@ -11857,7 +11992,8 @@
           "openEvent",
           "events",
           "policy",
-          "consent"
+          "consent",
+          "incompleteDays"
         ],
         "type": "object"
       },
@@ -15203,6 +15339,44 @@
         ],
         "type": "string"
       },
+      "HrClockOutRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why HR records it, at least 10 characters. Stored as the event note.",
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          },
+          "time": {
+            "description": "HH:mm, local on the attendance day. A time before the clock-in is read as the next date (a clock-in late in the evening).",
+            "example": "17:30",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HrClockOutResult": {
+        "description": "The new event and the recomputed day.",
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/AttendanceDay"
+          },
+          "event": {
+            "$ref": "#/components/schemas/AttendanceEvent"
+          }
+        },
+        "required": [
+          "event",
+          "day"
+        ],
+        "type": "object"
+      },
       "ImportColumn": {
         "description": "The column key.",
         "enum": [
@@ -16022,6 +16196,7 @@
         "enum": [
           "attendance.day.recompute",
           "attendance.event.create",
+          "attendance.event.manage",
           "attendance.holiday.manage",
           "attendance.holiday.read",
           "attendance.national_holiday.manage",
@@ -17318,6 +17493,13 @@
             "description": "0 to 720, or null for no limit (\"Tanpa batas\").",
             "maximum": 720,
             "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "clockOutReminderMinutes": {
+            "description": "15 to 480, or null to send no clock-out reminders.",
+            "maximum": 480,
+            "minimum": 15,
             "nullable": true,
             "type": "integer"
           },

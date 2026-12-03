@@ -295,6 +295,13 @@
       "when": 1796283548617,
       "tag": "0041_attendance_geocode_cache_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796286064215,
+      "tag": "0042_attendance_clock_out",
+      "breakpoints": true
     }
   ]
 }

@@ -3,11 +3,13 @@ import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
 import { GeocodingService, type SweepResult } from '../geocoding/geocoding.service';
+import { ClockOutReminders, type ReminderRunResult } from '../reminders/clock-out-reminders';
 import {
   type AnonymizeLocationsData,
   type AnonymizeLocationsResult,
   ATTENDANCE_QUEUE,
   AttendanceJob,
+  type ClockOutRemindData,
   type GeocodeSweepData,
 } from './attendance.queue';
 import { LocationAnonymizer } from './location-anonymizer';
@@ -19,18 +21,30 @@ export class AttendanceProcessor extends WorkerHost {
   constructor(
     private readonly anonymizer: LocationAnonymizer,
     private readonly geocoding: GeocodingService,
+    private readonly reminders: ClockOutReminders,
   ) {
     super();
   }
 
   async process(
-    job: Job<AnonymizeLocationsData | GeocodeSweepData>,
-  ): Promise<AnonymizeLocationsResult | { companies: number; swept: SweepResult[] }> {
+    job: Job<AnonymizeLocationsData | GeocodeSweepData | ClockOutRemindData>,
+  ): Promise<
+    AnonymizeLocationsResult | { companies: number; swept: SweepResult[] } | ReminderRunResult
+  > {
     switch (job.name) {
       case AttendanceJob.AnonymizeLocations:
         return runWithContext(systemContext(job.name), () => this.anonymize(job.data));
       case AttendanceJob.GeocodeSweep:
         return runWithContext(systemContext(job.name), () => this.sweep(job.data));
+      case AttendanceJob.ClockOutRemind:
+        return runWithContext(systemContext(job.name), () =>
+          this.reminders.run(
+            new Date(),
+            'companyId' in job.data && typeof job.data.companyId === 'string'
+              ? job.data.companyId
+              : undefined,
+          ),
+        );
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue "${ATTENDANCE_QUEUE}"`);
     }

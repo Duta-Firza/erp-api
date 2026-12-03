@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCoreModule } from './attendance-core.module';
 import { ClockController, MyAttendanceController } from './clock/clock.controller';
+import { HrClockOutController } from './clock/hr-clock-out.controller';
 import { AttendanceDaysController } from './days/attendance-days.controller';
 import { GeocodingController, GeocodingRateLimit } from './geocoding/geocoding.controller';
 import { GroupHolidaysController } from './holidays/group-holidays.controller';
@@ -38,6 +39,7 @@ import { TeamAttendanceController } from './team/team-attendance.controller';
     GeocodingController,
     TeamAttendanceController,
     AttendanceReportsController,
+    HrClockOutController,
   ],
   providers: [GeocodingRateLimit, LocationViewAudit],
   exports: [AttendanceCoreModule],

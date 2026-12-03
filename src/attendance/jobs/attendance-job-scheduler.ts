@@ -10,6 +10,7 @@ import {
   ANONYMIZE_SCHEDULE,
   ATTENDANCE_QUEUE,
   AttendanceJob,
+  CLOCK_OUT_REMIND_SCHEDULE,
   GEOCODE_SWEEP_SCHEDULE,
 } from './attendance.queue';
 
@@ -17,8 +18,8 @@ const RETRY_MS = 30_000;
 
 /**
  * Registers the hourly `attendance.location.anonymize` (ATT-04) and `attendance.geocode.sweep`
- * (ATT-05) runs when the worker starts. Upserting is
- * idempotent; if Redis is down, it retries.
+ * (ATT-05) runs and the 15-minute `attendance.clockout.remind` (ATT-11) when the worker starts.
+ * Upserting is idempotent; if Redis is down, it retries.
  */
 @Injectable()
 export class AttendanceJobScheduler implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -48,6 +49,11 @@ export class AttendanceJobScheduler implements OnApplicationBootstrap, OnApplica
           name: AttendanceJob.GeocodeSweep,
           data: {},
         },
+      );
+      await this.queue.upsertJobScheduler(
+        CLOCK_OUT_REMIND_SCHEDULE.id,
+        CLOCK_OUT_REMIND_SCHEDULE.repeat,
+        { name: AttendanceJob.ClockOutRemind, data: {} },
       );
     } catch (error) {
       this.logger.error(

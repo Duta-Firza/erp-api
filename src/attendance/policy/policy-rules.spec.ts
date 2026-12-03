@@ -20,6 +20,7 @@ describe('the attendance policy defaults (ATT-03)', () => {
       allowOffline: true,
       offlineMaxAgeHours: 72,
       locationRetentionDays: 365,
+      clockOutReminderMinutes: 60,
     });
   });
 });
@@ -39,6 +40,7 @@ describe('policy field validation', () => {
         maxShiftHours: 24,
         offlineMaxAgeHours: 1,
         locationRetentionDays: 1825,
+        clockOutReminderMinutes: 480,
       }).success,
     ).toBe(true);
     expect(
@@ -48,9 +50,11 @@ describe('policy field validation', () => {
         maxShiftHours: 4,
         offlineMaxAgeHours: 168,
         locationRetentionDays: 90,
+        clockOutReminderMinutes: 15,
       }).success,
     ).toBe(true);
     expect(parse({ clockInEarlyMinutes: null }).success).toBe(true);
+    expect(parse({ clockOutReminderMinutes: null }).success).toBe(true);
     expect(parse({}).success).toBe(true);
   });
 
@@ -62,10 +66,12 @@ describe('policy field validation', () => {
         maxShiftHours: 3,
         offlineMaxAgeHours: 169,
         locationRetentionDays: 89,
+        clockOutReminderMinutes: 14,
       }).sort(),
     ).toEqual([
       'accuracyThresholdM',
       'clockInEarlyMinutes',
+      'clockOutReminderMinutes',
       'locationRetentionDays',
       'maxShiftHours',
       'offlineMaxAgeHours',

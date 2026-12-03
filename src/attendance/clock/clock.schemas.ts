@@ -24,12 +24,15 @@ export const attendanceEventFlagSchema = z.enum(ATTENDANCE_EVENT_FLAGS).meta({
   id: 'AttendanceEventFlag',
   description:
     '`outside_location` (flag mode, a flagged arrangement, outside every work location), ' +
-    '`low_accuracy` (worse than the policy threshold), `no_location` (no coordinates); ' +
-    '`offline` later (ATT-06).',
+    '`low_accuracy` (worse than the policy threshold), `no_location` (no coordinates), ' +
+    '`offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11).',
 });
 
 export const attendanceEventSourceSchema = z.enum(ATTENDANCE_EVENT_SOURCES).meta({
   id: 'AttendanceEventSource',
+  description:
+    '`online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, with the reason as ' +
+    'its note: "Dicatat oleh HR", ATT-11); `native` later.',
 });
 
 export const clockStateSchema = z
@@ -124,6 +127,11 @@ export const attendanceTodaySchema = z
     consent: z
       .object({ required: z.boolean(), version: z.number().int() })
       .meta({ id: 'AttendanceConsentState' }),
+    incompleteDays: z.array(z.object({ date: calendarDateSchema })).meta({
+      description:
+        'ATT-11: incomplete days (a clock-in never closed) from 7 days before today up to ' +
+        'today, oldest first, for the "no clock-out" notice.',
+    }),
   })
   .meta({ id: 'AttendanceToday', description: 'The Home Today card (ATT-04).' });
 

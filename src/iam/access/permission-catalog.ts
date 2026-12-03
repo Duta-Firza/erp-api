@@ -116,6 +116,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Clock in and out, and accept the location notice',
   },
+  'attendance.event.manage': {
+    scope: 'company',
+    description: "Record a missing clock-out on an employee's incomplete day, with a reason",
+  },
   'attendance.day.recompute': {
     scope: 'company',
     description: 'Recompute the daily attendance of employees over a date range',
@@ -181,6 +185,7 @@ export const SYSTEM_ROLES = {
       'attendance.record.read',
       'attendance.report.read',
       'attendance.report.export',
+      'attendance.event.manage',
     ],
   },
   hr_admin: {
@@ -208,6 +213,7 @@ export const SYSTEM_ROLES = {
       'attendance.record.read',
       'attendance.report.read',
       'attendance.report.export',
+      'attendance.event.manage',
     ],
   },
   /**
