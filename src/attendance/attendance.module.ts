@@ -3,6 +3,7 @@ import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCoreModule } from './attendance-core.module';
 import { ClockController, MyAttendanceController } from './clock/clock.controller';
 import { AttendanceDaysController } from './days/attendance-days.controller';
+import { GeocodingController, GeocodingRateLimit } from './geocoding/geocoding.controller';
 import { GroupHolidaysController } from './holidays/group-holidays.controller';
 import { HolidaysController } from './holidays/holidays.controller';
 import { AttendanceQueuesModule } from './jobs/attendance-queues.module';
@@ -31,7 +32,9 @@ import {
     ClockController,
     AttendanceDaysController,
     MyAttendanceDaysController,
+    GeocodingController,
   ],
+  providers: [GeocodingRateLimit],
   exports: [AttendanceCoreModule],
 })
 export class AttendanceModule {}

@@ -518,3 +518,33 @@ export const attendanceDays = pgTable(
 );
 
 export type AttendanceDayRow = typeof attendanceDays.$inferSelect;
+
+/**
+ * Reverse geocoding results per company (ATT-05): one address per 4-decimal coordinate key (about
+ * 11 m), so a place is looked up once. A tenant table with forced RLS (`tenant_isolation`): one
+ * company's places never show up in another's. Rows older than 90 days are deleted by the sweep.
+ */
+export const geocodeCache = pgTable(
+  'geocode_cache',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    latKey: numeric({ precision: 7, scale: 4, mode: 'number' }).notNull(),
+    lngKey: numeric({ precision: 7, scale: 4, mode: 'number' }).notNull(),
+    /** Null when the provider knows no place there. */
+    address: text(),
+    provider: text().notNull(),
+    resolvedAt: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    unique('geocode_cache_company_key').on(t.companyId, t.latKey, t.lngKey),
+    index('geocode_cache_company_resolved_idx').on(t.companyId, t.resolvedAt),
+    check('geocode_cache_lat_key', sql`${t.latKey} between -90 and 90`),
+    check('geocode_cache_lng_key', sql`${t.lngKey} between -180 and 180`),
+    check('geocode_cache_provider', sql`${t.provider} in ('geoapify', 'nominatim')`),
+  ],
+);
+
+export type GeocodeCacheRow = typeof geocodeCache.$inferSelect;

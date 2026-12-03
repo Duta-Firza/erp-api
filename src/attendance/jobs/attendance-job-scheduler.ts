@@ -6,12 +6,18 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { ANONYMIZE_SCHEDULE, ATTENDANCE_QUEUE, AttendanceJob } from './attendance.queue';
+import {
+  ANONYMIZE_SCHEDULE,
+  ATTENDANCE_QUEUE,
+  AttendanceJob,
+  GEOCODE_SWEEP_SCHEDULE,
+} from './attendance.queue';
 
 const RETRY_MS = 30_000;
 
 /**
- * Registers the hourly `attendance.location.anonymize` run when the worker starts. Upserting is
+ * Registers the hourly `attendance.location.anonymize` (ATT-04) and `attendance.geocode.sweep`
+ * (ATT-05) runs when the worker starts. Upserting is
  * idempotent; if Redis is down, it retries.
  */
 @Injectable()
@@ -35,6 +41,14 @@ export class AttendanceJobScheduler implements OnApplicationBootstrap, OnApplica
         name: AttendanceJob.AnonymizeLocations,
         data: {},
       });
+      await this.queue.upsertJobScheduler(
+        GEOCODE_SWEEP_SCHEDULE.id,
+        GEOCODE_SWEEP_SCHEDULE.repeat,
+        {
+          name: AttendanceJob.GeocodeSweep,
+          data: {},
+        },
+      );
     } catch (error) {
       this.logger.error(
         `Could not schedule ${AttendanceJob.AnonymizeLocations}, retrying in ${RETRY_MS / 1000} s: ${

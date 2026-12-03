@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "attribution": "© OpenStreetMap contributors",
+        "license": "Open Database License",
+        "url": "https://www.openstreetmap.org/copyright"
+      },
+      "country": "Indonesia",
+      "country_code": "id",
+      "state": "Jawa Barat",
+      "county": "Bekasi",
+      "village": "Sukadanau",
+      "municipality": "Cikarang Barat",
+      "street": "Jalan Industri Selatan",
+      "iso3166_2": "ID-JB",
+      "lon": 107.0012,
+      "lat": -6.2615,
+      "distance": 21.3,
+      "result_type": "street",
+      "formatted": "Jalan Industri Selatan, Sukadanau, Cikarang Barat, Bekasi, Jawa Barat, Indonesia",
+      "address_line1": "Jalan Industri Selatan",
+      "address_line2": "Sukadanau, Cikarang Barat, Bekasi, Jawa Barat, Indonesia",
+      "rank": { "importance": 0.05, "confidence": 0.9, "match_type": "match_by_street" }
+    }
+  ],
+  "query": { "lat": -6.2615, "lon": 107.0012 }
+}

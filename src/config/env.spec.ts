@@ -36,6 +36,8 @@ const defaults = {
   S3_REGION: 'garage',
   S3_BUCKET: 'erp',
   S3_FORCE_PATH_STYLE: true,
+  GEOCODER_PROVIDER: 'none',
+  GEOCODER_RATE_PER_SECOND: 2,
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -271,6 +273,52 @@ describe('storage settings', () => {
     expect(
       parseEnv(appEnvSchema, { ...validEnv, S3_FORCE_PATH_STYLE: 'false' }).S3_FORCE_PATH_STYLE,
     ).toBe(false);
+  });
+});
+
+describe('reverse geocoding settings (ATT-05)', () => {
+  it('uses no provider without a key, and Geoapify with one', () => {
+    expect(parseEnv(appEnvSchema, validEnv).GEOCODER_PROVIDER).toBe('none');
+    expect(parseEnv(appEnvSchema, { ...validEnv, GEOCODER_API_KEY: 'key' }).GEOCODER_PROVIDER).toBe(
+      'geoapify',
+    );
+    expect(
+      parseEnv(appEnvSchema, {
+        ...validEnv,
+        GEOCODER_API_KEY: 'key',
+        GEOCODER_PROVIDER: 'none',
+      }).GEOCODER_PROVIDER,
+    ).toBe('none');
+  });
+
+  it('needs a key for Geoapify and a self-hosted URL for Nominatim', () => {
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, GEOCODER_PROVIDER: 'geoapify' })),
+    ).toEqual(['GEOCODER_API_KEY: is required when GEOCODER_PROVIDER is geoapify']);
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, GEOCODER_PROVIDER: 'nominatim' })),
+    ).toEqual([
+      'GEOCODER_URL: is required when GEOCODER_PROVIDER is nominatim (a self-hosted instance)',
+    ]);
+    expect(
+      problemsOf(() =>
+        parseEnv(appEnvSchema, {
+          ...validEnv,
+          GEOCODER_PROVIDER: 'nominatim',
+          GEOCODER_URL: 'https://nominatim.openstreetmap.org',
+        }),
+      ),
+    ).toEqual([
+      'GEOCODER_URL: must not be the public OpenStreetMap Nominatim service (its usage policy)',
+    ]);
+    expect(
+      parseEnv(appEnvSchema, {
+        ...validEnv,
+        GEOCODER_PROVIDER: 'nominatim',
+        GEOCODER_URL: 'http://nominatim.internal:8080',
+        GEOCODER_RATE_PER_SECOND: '5',
+      }),
+    ).toMatchObject({ GEOCODER_PROVIDER: 'nominatim', GEOCODER_RATE_PER_SECOND: 5 });
   });
 });
 

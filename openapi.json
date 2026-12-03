@@ -3493,6 +3493,89 @@
         ]
       }
     },
+    "/api/v1/geocoding/reverse": {
+      "post": {
+        "description": "Only the coordinates, rounded to about 11 m, go to the provider. Uses the company cache. Not audited (a read).",
+        "operationId": "reverseGeocode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseGeocodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReverseGeocodeResult"
+                }
+              }
+            },
+            "description": "The suggestion."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs org.work_location.manage)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "RATE_LIMITED: 30 a minute per user (Retry-After)."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "GEOCODING_UNAVAILABLE: no provider, or the provider failed. Type the address."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Suggest an address for a map pin",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/group/audit-logs": {
       "get": {
         "description": "Newest first. Defaults to the last 30 days; `companyId=none` for group-level entries.",
@@ -14776,6 +14859,39 @@
         "required": [
           "from",
           "to"
+        ],
+        "type": "object"
+      },
+      "ReverseGeocodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "type": "object"
+      },
+      "ReverseGeocodeResult": {
+        "properties": {
+          "address": {
+            "description": "A suggested address to edit before saving; null when no place is known.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
         ],
         "type": "object"
       },

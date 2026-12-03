@@ -1,0 +1,43 @@
+{
+  "results": [
+    {
+      "datasource": {
+        "sourcename": "openstreetmap",
+        "attribution": "© OpenStreetMap contributors",
+        "license": "Open Database License",
+        "url": "https://www.openstreetmap.org/copyright"
+      },
+      "name": "Jalan Jenderal Sudirman",
+      "country": "Indonesia",
+      "country_code": "id",
+      "state": "Daerah Khusus Ibukota Jakarta",
+      "city": "Jakarta Pusat",
+      "postcode": "10220",
+      "district": "Tanah Abang",
+      "suburb": "Karet Tengsin",
+      "street": "Jalan Jenderal Sudirman",
+      "housenumber": "5",
+      "iso3166_2": "ID-JK",
+      "lon": 106.8216,
+      "lat": -6.2088,
+      "distance": 7.4,
+      "result_type": "building",
+      "formatted": "Jalan Jenderal Sudirman 5, Karet Tengsin, Tanah Abang, Jakarta Pusat 10220, Indonesia",
+      "address_line1": "Jalan Jenderal Sudirman 5",
+      "address_line2": "Karet Tengsin, Tanah Abang, Jakarta Pusat 10220, Indonesia",
+      "timezone": {
+        "name": "Asia/Jakarta",
+        "offset_STD": "+07:00",
+        "offset_STD_seconds": 25200,
+        "offset_DST": "+07:00",
+        "offset_DST_seconds": 25200,
+        "abbreviation_STD": "WIB",
+        "abbreviation_DST": "WIB"
+      },
+      "plus_code": "6P58QRRC+FM",
+      "rank": { "importance": 0.1, "popularity": 9.5, "confidence": 1, "match_type": "full_match" },
+      "place_id": "51b6a1c8a4d9b55a40595e6e9c1c4dd518c0f00102f901a2b3c4d5e6f7"
+    }
+  ],
+  "query": { "lat": -6.2088, "lon": 106.8216, "plus_code": "6P58QRRC+FM" }
+}

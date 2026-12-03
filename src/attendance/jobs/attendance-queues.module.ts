@@ -5,12 +5,16 @@ import { withTimeout } from '../../jobs/with-timeout';
 import { AttendanceCoreModule } from '../attendance-core.module';
 import {
   ATTENDANCE_DAYS_QUEUE,
+  ATTENDANCE_GEOCODE_QUEUE,
   AttendanceDaysJob,
   type AttendanceJobSink,
   AttendanceJobs,
   type ComputeDayJob,
   type ComputeRangeJob,
   DAY_JOB_OPTIONS,
+  GEOCODE_JOB_OPTIONS,
+  type GeocodeEventJob,
+  GeocodeJob,
 } from './attendance-jobs';
 
 /** How long a request waits for Redis when it enqueues after its commit. */
@@ -22,6 +26,7 @@ export class BullAttendanceJobSink implements AttendanceJobSink, OnModuleInit {
   constructor(
     private readonly jobs: AttendanceJobs,
     @InjectQueue(ATTENDANCE_DAYS_QUEUE) private readonly days: Queue,
+    @InjectQueue(ATTENDANCE_GEOCODE_QUEUE) private readonly geocoding: Queue,
   ) {}
 
   onModuleInit(): void {
@@ -36,9 +41,18 @@ export class BullAttendanceJobSink implements AttendanceJobSink, OnModuleInit {
     await this.add(this.days, AttendanceDaysJob.Range, job);
   }
 
-  private async add(queue: Queue, name: string, data: object): Promise<void> {
+  async geocode(job: GeocodeEventJob): Promise<void> {
+    await this.add(this.geocoding, GeocodeJob.Fill, job, GEOCODE_JOB_OPTIONS);
+  }
+
+  private async add(
+    queue: Queue,
+    name: string,
+    data: object,
+    options: object = DAY_JOB_OPTIONS,
+  ): Promise<void> {
     await withTimeout(
-      queue.add(name, data, DAY_JOB_OPTIONS),
+      queue.add(name, data, options),
       ENQUEUE_TIMEOUT_MS,
       () => new Error(`Timed out queueing ${name}`),
     );
@@ -50,7 +64,10 @@ export class BullAttendanceJobSink implements AttendanceJobSink, OnModuleInit {
  * BullMQ sink with `AttendanceJobs`.
  */
 @Module({
-  imports: [AttendanceCoreModule, BullModule.registerQueue({ name: ATTENDANCE_DAYS_QUEUE })],
+  imports: [
+    AttendanceCoreModule,
+    BullModule.registerQueue({ name: ATTENDANCE_DAYS_QUEUE }, { name: ATTENDANCE_GEOCODE_QUEUE }),
+  ],
   providers: [BullAttendanceJobSink],
   exports: [BullModule],
 })

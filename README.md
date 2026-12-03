@@ -71,6 +71,10 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `S3_BUCKET` | `erp` | API, worker, CLI | The private bucket. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | API, worker, CLI | The bucket's key, both or neither (required in production; locally, copy them from the superproject's `infra/.env` or compose defaults). Without them uploads answer `503 STORAGE_UNAVAILABLE` and logo URLs are null. Never logged. |
 | `S3_FORCE_PATH_STYLE` | `true` | API, worker, CLI | Path-style addressing (`<endpoint>/<bucket>/<key>`), needed for Garage. |
+| `GEOCODER_PROVIDER` | `geoapify` with a key, else `none` | API, worker | Reverse geocoding (ATT-05, ADR 0012): `geoapify`, `nominatim` (a self-hosted instance only; the public OpenStreetMap service is refused) or `none` (no calls, addresses stay empty: development and CI). |
+| `GEOCODER_API_KEY` | — | API, worker | Geoapify key, required for `geoapify`. A secret: sent in the `x-api-key` header, never in a URL or a log. |
+| `GEOCODER_URL` | — | API, worker | The self-hosted Nominatim base URL (required for `nominatim`), or another Geoapify base URL (`https://api-eu.geoapify.com/v1`). |
+| `GEOCODER_RATE_PER_SECOND` | `2` | worker | Provider calls per second across all workers (the `attendance-geocode` queue's limiter). |
 
 ## Commands
 
@@ -188,6 +192,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/attendance/events` | Tenant (ATT-04, `attendance.event.create`): header `Idempotency-Key` (1–128 visible ASCII), `{ kind: in \| out, location: { latitude, longitude, accuracyM } \| null, note?, deviceTime }` → `201 { event, today }`, or `200` with the original event for the same key and payload. Server time, the attendance day and timezone (the assigned work location's, else the company's; a clock-out keeps its clock-in's day), the nearest active location (haversine), `distanceM`, `withinLocation` and the flags `outside_location`, `low_accuracy`, `no_location`. Errors: `403 NOT_AN_EMPLOYEE`; `409 IDEMPOTENCY_KEY_REUSED`, `CONSENT_REQUIRED`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `DAILY_EVENT_LIMIT` (20 per day); `422 IDEMPOTENCY_KEY_REQUIRED`, `EMPLOYMENT_NOT_STARTED` (`joinDate`), `LOCATION_REQUIRED`, `CLOCK_IN_TOO_EARLY` (`opensAt`), `NOTE_REQUIRED` (`flags`). Audit entries carry `{ kind, source, withinLocation, flags }` (offline: plus `delayMinutes`), never coordinates. ATT-06: `source: offline` with `clockOffsetMs` (±24 h; ignored online) stores the event at `deviceTime + clockOffsetMs` with the `offline` flag, checks the alternation against the events around that time, and needs no note; `422 OFFLINE_NOT_ALLOWED`, `OFFLINE_EVENT_TOO_OLD` (`offlineMaxAgeHours`), `DEVICE_TIME_INVALID` (more than 5 minutes ahead); `409 OFFLINE_EVENT_CONFLICT`. |
 | `GET /api/v1/me/attendance/days` | Tenant, session only (ATT-08): `?month=YYYY-MM` (default: the current month in the attendance timezone) → `{ month, timezone, attendanceStartDate, employment: { joinDate, endDate }, summary: { presentDays, lateDays, lateMinutes, earlyOutDays, absentDays, incompleteDays, workedMinutes, holidayDays }, days }`. The days inside the employment from the start date (earlier ones only with events), oldest first; future and uncomputed days have `status: null` and only the plan (`expected`, `workingDay`, `holiday`, `schedule`). The summary counts the month up to today. `403 NOT_AN_EMPLOYEE` without an employment here. |
 | `GET /api/v1/me/attendance/days/{date}` | Tenant, session only (ATT-08): `{ day, events }` with the caller's own coordinates; `404` outside the employment. |
+| `POST /api/v1/geocoding/reverse` | Tenant (ATT-05, `org.work_location.manage`): `{ latitude, longitude }` → `{ address \| null }`, a suggestion for the work location form, through the company's `geocode_cache`. 30 a minute per user (`429 RATE_LIMITED` with `Retry-After`); `503 GEOCODING_UNAVAILABLE` with the provider `none` or when the provider fails. |
 | `POST /api/v1/attendance/days/recompute` | Tenant (ATT-07, `attendance.day.recompute`: Company Admin, HR Admin): `{ employeeIds? (≤ 200; all when absent), from, to (≤ 93 days) }` → `202 { from, to, employeeCount }`, queued on `attendance-days` and audited as `attendance_day · recompute`. `422 DATE_RANGE_INVALID`, `DATE_RANGE_TOO_LONG`, `EMPLOYEE_NOT_FOUND`. The attendance policy also carries `attendanceStartDate` (not in the future, `422 ATTENDANCE_START_DATE_INVALID`; moving it recomputes the days in between, at most 93 days back). |
 | `GET /api/v1/me/employment` | Tenant, session only: the signed-in user's own employee record in the active company. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
@@ -221,7 +226,12 @@ time: imports older than 30 days and their rows are deleted, their files soft-de
 `attendance` queue it removes the location data of clock events past each company's retention
 (`attendance.location.anonymize`, ATT-04): hourly, each run handles the companies whose local hour
 is 02, in batches of 500, with one `attendance_policy · anonymize` audit entry (the count) per
-company that changed, so a second run changes nothing. On the `attendance-days` queue (ATT-07) it
+company that changed, so a second run changes nothing. The same queue runs the hourly `attendance.geocode.sweep` (ATT-05:
+the companies at local 03:00 re-queue unresolved events of the last 7 days, delete cache rows older
+than 90 days and audit `attendance_event · geocode` with the counts). The `attendance-geocode` queue
+fills the `address` of clock events outside every work location (`attendance.geocode`, a BullMQ
+limiter of `GEOCODER_RATE_PER_SECOND` across workers, 5 attempts with backoff from 2 minutes). On the
+`attendance-days` queue (ATT-07) it
 computes the daily rows: `day.compute` after each clock event, `day.range` after holiday, past
 assignment, employment date and start date changes or a recompute request, and the hourly `day.tick`
 (one run per active company: today's row for every active employee, then earlier `pending` and

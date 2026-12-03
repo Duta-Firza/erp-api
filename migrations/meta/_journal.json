@@ -281,6 +281,20 @@
       "when": 1796281417669,
       "tag": "0039_attendance_days_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796283548176,
+      "tag": "0040_attendance_geocode_cache",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796283548617,
+      "tag": "0041_attendance_geocode_cache_rls",
+      "breakpoints": true
     }
   ]
 }
