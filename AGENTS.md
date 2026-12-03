@@ -78,7 +78,12 @@ only once their trigger has committed. My attendance (ATT-08): `GET /api/v1/me/a
 builds future and uncomputed days from the resolvers. Offline clock events (ATT-06): `source: offline`
 and `clockOffsetMs` on `POST /api/v1/attendance/events`, stored at the corrected device time with
 the `offline` flag and checked against the events around that time (`offlineTransitionProblem`).
-Setup, environment and conventions are in
+Reverse geocoding (ATT-05, ADR 0012): the `ReverseGeocoder` adapter (`geoapify`, a self-hosted
+`nominatim`, `none`; `GEOCODER_*` env, `fetch` only), `geocode_cache` (tenant, 90 days), the
+rate-limited `attendance-geocode` queue (`attendance.geocode`, queued after commit for events with
+coordinates outside every location), the hourly `attendance.geocode.sweep` (local 03:00) and
+`POST /api/v1/geocoding/reverse`. Provider responses for tests are fixtures in
+`test/fixtures/geocoding/`; tests never call a live provider. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -121,7 +126,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
-| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, clock events, the anonymizer, the daily computation, `AttendanceJobs`, the company and employment hooks), `AttendanceQueuesModule` (the BullMQ sink of `AttendanceJobs`, for the API and the worker), `AttendanceModule` (HTTP), `AttendanceWorkerModule` (the anonymization and day jobs); `time/` holds the local date and time helpers and the attendance timezone. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, clock events, the anonymizer, the daily computation, `AttendanceJobs`, the company and employment hooks), `AttendanceQueuesModule` (the BullMQ sink of `AttendanceJobs`, for the API and the worker), `AttendanceModule` (HTTP), `AttendanceWorkerModule.forRoot(env)` (the anonymization, sweep, day and geocoding jobs); `time/` holds the local date and time helpers and the attendance timezone. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |

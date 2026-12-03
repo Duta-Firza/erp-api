@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_ENV } from '../config/config.module';
+import type { AppEnv } from '../config/env';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
@@ -7,6 +9,8 @@ import { ClockService } from './clock/clock.service';
 import { AttendanceDayReader } from './days/attendance-day-reader';
 import { AttendanceDaysService } from './days/attendance-days.service';
 import { AttendanceRecomputeService } from './days/attendance-recompute.service';
+import { GeocodingService } from './geocoding/geocoding.service';
+import { REVERSE_GEOCODER, reverseGeocoderFor } from './geocoding/reverse-geocoder';
 import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
 import { AttendanceJobs } from './jobs/attendance-jobs';
@@ -27,6 +31,12 @@ import { AttendanceTimezone } from './time/attendance-timezone';
 @Module({
   imports: [IamCoreModule, OrgCoreModule, PeopleCoreModule],
   providers: [
+    {
+      provide: REVERSE_GEOCODER,
+      inject: [APP_ENV],
+      useFactory: (env: AppEnv) => reverseGeocoderFor(env),
+    },
+    GeocodingService,
     AttendanceJobs,
     AttendanceTimezone,
     HolidaysService,
@@ -43,6 +53,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceCompanyHooks,
   ],
   exports: [
+    REVERSE_GEOCODER,
+    GeocodingService,
     AttendanceJobs,
     AttendanceTimezone,
     HolidaysService,

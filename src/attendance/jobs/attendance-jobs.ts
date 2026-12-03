@@ -34,6 +34,29 @@ export interface ComputeRangeJob {
   readonly reason: string;
 }
 
+/** Queue for reverse geocoding (ATT-05): rate-limited across all workers. */
+export const ATTENDANCE_GEOCODE_QUEUE = 'attendance-geocode';
+
+export const GeocodeJob = {
+  /** One clock event's address. `GeocodeEventJob`. */
+  Fill: 'attendance.geocode',
+} as const;
+
+export interface GeocodeEventJob {
+  readonly companyId: string;
+  readonly eventId: string;
+}
+
+/**
+ * Retries for a geocoding job (ATT-05): 5 attempts with exponential backoff from 2 minutes (2, 4, 8,
+ * 16 minutes, about half an hour of retries over an hour from the first try); the daily sweep picks
+ * up the rest.
+ */
+export const GEOCODE_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 120_000 },
+} as const;
+
 export interface DayTickJob {
   readonly companyId?: string;
 }
@@ -54,6 +77,7 @@ export const DAY_TICK_SCHEDULE = {
 export interface AttendanceJobSink {
   computeDay(job: ComputeDayJob): Promise<void>;
   computeRange(job: ComputeRangeJob): Promise<void>;
+  geocode(job: GeocodeEventJob): Promise<void>;
 }
 
 /**
@@ -80,6 +104,12 @@ export class AttendanceJobs {
   computeRange(job: ComputeRangeJob): Promise<void> {
     return this.db.afterCommit(async () => {
       await this.sink?.computeRange(job);
+    });
+  }
+
+  geocode(job: GeocodeEventJob): Promise<void> {
+    return this.db.afterCommit(async () => {
+      await this.sink?.geocode(job);
     });
   }
 }

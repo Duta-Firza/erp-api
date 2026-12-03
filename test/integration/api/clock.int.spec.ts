@@ -3,6 +3,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ClockService } from '../../../src/attendance/clock/clock.service';
+import { GeocodingService } from '../../../src/attendance/geocoding/geocoding.service';
 import { AttendanceProcessor } from '../../../src/attendance/jobs/attendance.processor';
 import { LocationAnonymizer } from '../../../src/attendance/jobs/location-anonymizer';
 import { localDateOf } from '../../../src/attendance/time/local-time';
@@ -494,7 +495,10 @@ describe('attendance.location.anonymize', () => {
     const recent = await record('in', '2026-11-30T00:00:00Z');
 
     // 02:00 in Jayapura on 2026-12-04 is 17:00 UTC the day before; Jakarta's companies are at 00:00.
-    const processor = new AttendanceProcessor(app.get(LocationAnonymizer));
+    const processor = new AttendanceProcessor(
+      app.get(LocationAnonymizer),
+      app.get(GeocodingService),
+    );
     const now = new Date('2026-12-03T17:00:00Z');
     const run = () => runWithContext(systemContext('test'), () => processor.anonymize({}, now));
     expect(await app.get(LocationAnonymizer).dueCompanies(now)).toEqual([company.companyId]);

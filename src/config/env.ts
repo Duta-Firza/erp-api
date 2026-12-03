@@ -92,6 +92,17 @@ export const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** Path-style addressing (`<endpoint>/<bucket>/<key>`): true for Garage. */
   S3_FORCE_PATH_STYLE: z.stringbool().default(true),
+  /**
+   * Reverse geocoding (ATT-05, ADR 0012): `geoapify`, `nominatim` (a self-hosted instance only) or
+   * `none`. Defaults to `geoapify` when `GEOCODER_API_KEY` is set, else `none`.
+   */
+  GEOCODER_PROVIDER: z.enum(['geoapify', 'nominatim', 'none']).optional(),
+  /** The Geoapify API key. A secret: never logged, sent in the `x-api-key` header. */
+  GEOCODER_API_KEY: z.string().trim().min(1).optional(),
+  /** The self-hosted Nominatim base URL (required for `nominatim`), or another Geoapify base URL. */
+  GEOCODER_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** Provider calls per second across all workers (the queue's limiter). */
+  GEOCODER_RATE_PER_SECOND: positiveInt(2, 50),
 });
 
 /** Outside production, emails go to the local Mailpit with this sender unless configured. */
@@ -148,6 +159,33 @@ export const appEnvSchema = envSchema
         message: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together',
       });
     }
+    const geocoder =
+      env.GEOCODER_PROVIDER ?? (env.GEOCODER_API_KEY === undefined ? 'none' : 'geoapify');
+    if (geocoder === 'geoapify' && env.GEOCODER_API_KEY === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEOCODER_API_KEY'],
+        message: 'is required when GEOCODER_PROVIDER is geoapify',
+      });
+    }
+    if (geocoder === 'nominatim' && env.GEOCODER_URL === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEOCODER_URL'],
+        message: 'is required when GEOCODER_PROVIDER is nominatim (a self-hosted instance)',
+      });
+    }
+    if (
+      geocoder === 'nominatim' &&
+      env.GEOCODER_URL !== undefined &&
+      isPublicNominatim(env.GEOCODER_URL)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEOCODER_URL'],
+        message: 'must not be the public OpenStreetMap Nominatim service (its usage policy)',
+      });
+    }
     if ((env.SMTP_USER === undefined) !== (env.SMTP_PASSWORD === undefined)) {
       ctx.addIssue({
         code: 'custom',
@@ -161,7 +199,14 @@ export const appEnvSchema = envSchema
     SMTP_HOST: env.SMTP_HOST ?? DEVELOPMENT_SMTP_HOST,
     MAIL_FROM: env.MAIL_FROM ?? DEVELOPMENT_MAIL_FROM,
     S3_ENDPOINT: env.S3_ENDPOINT ?? DEVELOPMENT_S3_ENDPOINT,
+    GEOCODER_PROVIDER:
+      env.GEOCODER_PROVIDER ?? (env.GEOCODER_API_KEY === undefined ? 'none' : 'geoapify'),
   }));
+
+/** The public OSM Nominatim, which ATT-05 must not use. */
+function isPublicNominatim(url: string): boolean {
+  return new URL(url).hostname.endsWith('nominatim.openstreetmap.org');
+}
 
 export const migrationEnvSchema = envSchema
   .pick({ NODE_ENV: true, LOG_LEVEL: true, DATABASE_MIGRATION_URL: true })

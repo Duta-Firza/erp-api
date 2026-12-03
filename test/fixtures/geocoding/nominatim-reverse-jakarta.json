@@ -1,0 +1,28 @@
+{
+  "place_id": 123456789,
+  "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+  "osm_type": "way",
+  "osm_id": 987654321,
+  "lat": "-6.2088",
+  "lon": "106.8216",
+  "category": "highway",
+  "type": "primary",
+  "place_rank": 26,
+  "importance": 0.1,
+  "addresstype": "road",
+  "name": "Jalan Jenderal Sudirman",
+  "display_name": "Jalan Jenderal Sudirman, Karet Tengsin, Tanah Abang, Jakarta Pusat, Daerah Khusus Ibukota Jakarta, Jawa, 10220, Indonesia",
+  "address": {
+    "road": "Jalan Jenderal Sudirman",
+    "village": "Karet Tengsin",
+    "city_district": "Tanah Abang",
+    "city": "Jakarta Pusat",
+    "state": "Daerah Khusus Ibukota Jakarta",
+    "ISO3166-2-lvl4": "ID-JK",
+    "region": "Jawa",
+    "postcode": "10220",
+    "country": "Indonesia",
+    "country_code": "id"
+  },
+  "boundingbox": ["-6.2100", "-6.2070", "106.8200", "106.8230"]
+}

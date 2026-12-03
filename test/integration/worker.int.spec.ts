@@ -7,6 +7,7 @@ import {
   ANONYMIZE_SCHEDULE,
   ATTENDANCE_QUEUE,
   AttendanceJob,
+  GEOCODE_SWEEP_SCHEDULE,
 } from '../../src/attendance/jobs/attendance.queue';
 import {
   ATTENDANCE_DAYS_QUEUE,
@@ -123,6 +124,14 @@ describe('worker', () => {
       name: AttendanceJob.AnonymizeLocations,
       pattern: '0 * * * *',
       tz: 'UTC',
+    });
+  });
+
+  it('schedules the hourly geocoding sweep', async () => {
+    const attendanceQueue = worker.get<Queue>(getQueueToken(ATTENDANCE_QUEUE));
+    expect(await attendanceQueue.getJobScheduler(GEOCODE_SWEEP_SCHEDULE.id)).toMatchObject({
+      name: AttendanceJob.GeocodeSweep,
+      pattern: '0 * * * *',
     });
   });
 

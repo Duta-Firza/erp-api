@@ -411,6 +411,10 @@ export class ClockService {
         date: row.localDate,
         eventId: row.id,
       });
+      // ATT-05: an address for events with coordinates outside every work location.
+      if (row.latitude !== null && row.withinLocation !== true) {
+        await this.jobs.geocode({ companyId, eventId: row.id });
+      }
       return {
         created: true,
         event: {

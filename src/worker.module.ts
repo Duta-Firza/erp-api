@@ -37,7 +37,7 @@ export class WorkerModule {
         StorageWorkerModule,
         IamWorkerModule,
         PeopleWorkerModule,
-        AttendanceWorkerModule,
+        AttendanceWorkerModule.forRoot(env),
       ],
       providers: [LifecycleLogger, SystemProcessor],
     };

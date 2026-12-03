@@ -37,6 +37,8 @@ const OFFLINE_ENV: AppEnv = {
   S3_SECRET_ACCESS_KEY: 'test-secret-key',
   S3_FORCE_PATH_STYLE: true,
   MAIL_FROM: 'no-reply@example.test',
+  GEOCODER_PROVIDER: 'none',
+  GEOCODER_RATE_PER_SECOND: 2,
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */

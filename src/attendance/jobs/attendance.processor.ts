@@ -2,11 +2,13 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { GeocodingService, type SweepResult } from '../geocoding/geocoding.service';
 import {
   type AnonymizeLocationsData,
   type AnonymizeLocationsResult,
   ATTENDANCE_QUEUE,
   AttendanceJob,
+  type GeocodeSweepData,
 } from './attendance.queue';
 import { LocationAnonymizer } from './location-anonymizer';
 
@@ -14,14 +16,21 @@ import { LocationAnonymizer } from './location-anonymizer';
 export class AttendanceProcessor extends WorkerHost {
   private readonly logger = new Logger(AttendanceProcessor.name);
 
-  constructor(private readonly anonymizer: LocationAnonymizer) {
+  constructor(
+    private readonly anonymizer: LocationAnonymizer,
+    private readonly geocoding: GeocodingService,
+  ) {
     super();
   }
 
-  async process(job: Job<AnonymizeLocationsData>): Promise<AnonymizeLocationsResult> {
+  async process(
+    job: Job<AnonymizeLocationsData | GeocodeSweepData>,
+  ): Promise<AnonymizeLocationsResult | { companies: number; swept: SweepResult[] }> {
     switch (job.name) {
       case AttendanceJob.AnonymizeLocations:
         return runWithContext(systemContext(job.name), () => this.anonymize(job.data));
+      case AttendanceJob.GeocodeSweep:
+        return runWithContext(systemContext(job.name), () => this.sweep(job.data));
       default:
         throw new UnrecoverableError(`Unknown job "${job.name}" on queue "${ATTENDANCE_QUEUE}"`);
     }
@@ -47,6 +56,22 @@ export class AttendanceProcessor extends WorkerHost {
       this.logger.log(`Anonymized ${anonymized} clock events in ${companyIds.length} companies`);
     }
     return { companies: companyIds.length, anonymized };
+  }
+
+  /** One run of the geocoding sweep (ATT-05): the companies whose local hour is 03. */
+  async sweep(
+    data: GeocodeSweepData,
+    now: Date = new Date(),
+  ): Promise<{ companies: number; swept: SweepResult[] }> {
+    const companyIds =
+      'companyId' in data && typeof data.companyId === 'string'
+        ? [data.companyId]
+        : await this.geocoding.dueCompanies(now);
+    const swept: SweepResult[] = [];
+    for (const companyId of companyIds) {
+      swept.push(await this.geocoding.sweep(companyId, now));
+    }
+    return { companies: companyIds.length, swept };
   }
 
   @OnWorkerEvent('failed')
