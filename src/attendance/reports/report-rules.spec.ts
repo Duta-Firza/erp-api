@@ -34,6 +34,7 @@ describe('the recap (ATT-10)', () => {
     earlyOutMinutes: 0,
     shortMinutes: 0,
     workedMinutes: 0,
+    leavePortion: null,
     ...values,
   });
 
@@ -46,11 +47,11 @@ describe('the recap (ATT-10)', () => {
       day('2026-12-05', { status: 'day_off', expected: false }),
       day('2026-12-06', { status: 'holiday', expected: false }),
       day('2026-12-07', { earlyOutMinutes: 30, shortMinutes: 20, workedMinutes: 400 }),
-      day('2026-12-08', { status: 'on_leave' }),
+      day('2026-12-08', { status: 'on_leave', expected: false, leavePortion: 'full' }),
       day('2026-12-09', { status: 'pending' }),
     ];
     expect(recapOf(days, '2026-12-31')).toEqual({
-      expectedDays: 7,
+      expectedDays: 6,
       presentDays: 4,
       lateDays: 2,
       lateMinutes: 20,
@@ -66,5 +67,25 @@ describe('the recap (ATT-10)', () => {
     });
     expect(recapOf(days, '2026-12-02')).toMatchObject({ expectedDays: 2, presentDays: 2 });
     expect(recapOf([], '2026-12-31').expectedDays).toBe(0);
+  });
+
+  it('counts leave, expected and absent days in halves (ATT-13)', () => {
+    const days = [
+      // A full day of leave on a working day, and on a weekend of a calendar-day leave.
+      day('2026-12-07', { status: 'on_leave', expected: false, leavePortion: 'full' }),
+      day('2026-12-12', { status: 'on_leave', expected: false, leavePortion: 'full' }),
+      // A morning leave, then present; an afternoon leave, then absent.
+      day('2026-12-08', { status: 'present', leavePortion: 'first_half', workedMinutes: 240 }),
+      day('2026-12-09', { status: 'absent', leavePortion: 'second_half' }),
+      day('2026-12-10', { status: 'present', workedMinutes: 480 }),
+      day('2026-12-11', { status: 'absent' }),
+    ];
+    expect(recapOf(days, '2026-12-31')).toMatchObject({
+      onLeaveDays: 3,
+      expectedDays: 3,
+      absentDays: 1.5,
+      presentDays: 2,
+      workedMinutes: 720,
+    });
   });
 });

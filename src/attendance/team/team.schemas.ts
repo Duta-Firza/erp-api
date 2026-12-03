@@ -8,7 +8,8 @@ import {
 } from '../../common/schemas/common.schemas';
 import { directoryCardSchema } from '../../people/directory/directory.schemas';
 import { attendanceEventFlagSchema, clockEventKindSchema } from '../clock/clock.schemas';
-import { attendanceDayStatusSchema } from '../days/day-view.schemas';
+import { attendanceDayFlagSchema, attendanceDayStatusSchema } from '../days/day-view.schemas';
+import { attendanceDayLeaveSchema } from '../leave/leave-day.schemas';
 import { TEAM_FILTERS, TEAM_SCOPES } from './team-rules';
 
 export const teamScopeSchema = z.enum(TEAM_SCOPES).meta({
@@ -22,7 +23,8 @@ export const teamFilterSchema = z.enum(TEAM_FILTERS).meta({
   id: 'TeamFilter',
   description:
     'The count tiles: present (Hadir: present, open, incomplete), late, pending, absent, ' +
-    'incomplete, off (holiday and day off).',
+    'incomplete, off (holiday and day off), onLeave (Cuti: a full day of approved leave, ATT-13; ' +
+    'never counted as pending, absent or off).',
 });
 
 const locationRefSchema = z
@@ -73,7 +75,10 @@ export const teamPersonSchema = z
       })
       .nullable()
       .meta({ description: "The day's latest clock event, for the place label. No coordinates." }),
-    flags: z.array(attendanceEventFlagSchema),
+    flags: z.array(attendanceDayFlagSchema),
+    leave: attendanceDayLeaveSchema.nullable().meta({
+      description: 'ATT-13: "Cuti" with the type on a full day, "½ cuti" on a half day.',
+    }),
   })
   .meta({ id: 'TeamAttendancePerson' });
 

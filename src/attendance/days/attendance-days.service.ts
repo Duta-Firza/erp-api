@@ -9,6 +9,7 @@ import {
 } from '../../db/schema';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { HolidayCalendar } from '../holidays/holiday-calendar';
+import { LeaveDays, leaveOfDay } from '../leave/leave-days';
 import { AttendancePolicyService } from '../policy/attendance-policy.service';
 import type { AttendancePolicy } from '../policy/policy-rules';
 import { ScheduleResolver } from '../schedules/schedule-resolver';
@@ -55,6 +56,7 @@ export class AttendanceDaysService {
     private readonly policies: AttendancePolicyService,
     private readonly resolver: ScheduleResolver,
     private readonly calendar: HolidayCalendar,
+    private readonly leaveDays: LeaveDays,
   ) {}
 
   /** Whether a clock event is visible (the day job waits for its trigger). */
@@ -133,6 +135,14 @@ export class AttendanceDaysService {
             : { id: resolved.schedule.id, snapshot: snapshotOf(resolved, date) };
       }
       const holiday = await this.calendar.isObservedHoliday(companyId, date);
+      const leave = leaveOfDay(
+        await this.leaveDays.approvedDays({
+          companyId,
+          employeeIds: [employeeId],
+          from: date,
+          to: date,
+        }),
+      );
       const computed = computeDay({
         date,
         timezone,
@@ -143,6 +153,7 @@ export class AttendanceDaysService {
         schedule,
         holidayId: holiday?.id ?? null,
         events,
+        leave: leave === null ? null : { requestId: leave.requestId, portion: leave.portion },
       });
       if (computed === null) {
         if (existing !== undefined) {

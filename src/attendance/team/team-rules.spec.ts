@@ -1,28 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { defaultScope, inTile, teamCounts } from './team-rules';
+import { defaultScope, inTile, type TeamDay, teamCounts } from './team-rules';
 
 describe('the team counts (ATT-09)', () => {
   it('counts each tile, with late days whatever their status and no-row days left out', () => {
+    const day = (status: TeamDay['status'], lateMinutes = 0): TeamDay => ({
+      status,
+      lateMinutes,
+      fullDayLeave: false,
+    });
     expect(
       teamCounts([
-        { status: 'present', lateMinutes: 0 },
-        { status: 'present', lateMinutes: 12 },
-        { status: 'open', lateMinutes: 5 },
-        { status: 'incomplete', lateMinutes: 0 },
-        { status: 'pending', lateMinutes: 0 },
-        { status: 'absent', lateMinutes: 0 },
-        { status: 'holiday', lateMinutes: 0 },
-        { status: 'day_off', lateMinutes: 0 },
-        { status: null, lateMinutes: 0 },
+        day('present'),
+        day('present', 12),
+        day('open', 5),
+        day('incomplete'),
+        day('pending'),
+        day('absent'),
+        day('holiday'),
+        day('day_off'),
+        day('on_leave'),
+        day(null),
       ]),
-    ).toEqual({ present: 4, late: 2, pending: 1, absent: 1, incomplete: 1, off: 2 });
+    ).toEqual({ present: 4, late: 2, pending: 1, absent: 1, incomplete: 1, off: 2, onLeave: 1 });
+  });
+
+  it('counts a full day of leave as Cuti only, and a half day by its status (ATT-13)', () => {
+    const leave = (status: TeamDay['status']): TeamDay => ({
+      status,
+      lateMinutes: 0,
+      fullDayLeave: true,
+    });
+    // A row not recomputed yet, or none at all, still counts as leave.
+    expect(teamCounts([leave('pending'), leave('absent'), leave('day_off'), leave(null)])).toEqual({
+      present: 0,
+      late: 0,
+      pending: 0,
+      absent: 0,
+      incomplete: 0,
+      off: 0,
+      onLeave: 4,
+    });
+    expect(inTile({ status: 'absent', lateMinutes: 0, fullDayLeave: false }, 'absent')).toBe(true);
   });
 
   it('filters by tile', () => {
-    expect(inTile({ status: 'open', lateMinutes: 0 }, 'present')).toBe(true);
-    expect(inTile({ status: 'day_off', lateMinutes: 0 }, 'absent')).toBe(false);
-    expect(inTile({ status: 'absent', lateMinutes: 0 }, 'off')).toBe(false);
-    expect(inTile({ status: null, lateMinutes: 0 }, 'pending')).toBe(false);
+    const day = (status: TeamDay['status']): TeamDay => ({
+      status,
+      lateMinutes: 0,
+      fullDayLeave: false,
+    });
+    expect(inTile(day('open'), 'present')).toBe(true);
+    expect(inTile(day('day_off'), 'absent')).toBe(false);
+    expect(inTile(day('absent'), 'off')).toBe(false);
+    expect(inTile(day(null), 'pending')).toBe(false);
+    expect(inTile(day('on_leave'), 'onLeave')).toBe(true);
   });
 
   it('resolves the default scope', () => {

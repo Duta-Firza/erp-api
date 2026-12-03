@@ -32,6 +32,7 @@ import {
 } from '../../db/schema';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
 import type { Ref } from '../../people/employees/employee-reader';
+import { type DayLeave, LeaveDays, leaveByDay, leaveKey, viewLeave } from '../leave/leave-days';
 import { AttendanceTimezone } from '../time/attendance-timezone';
 import {
   MAX_DETAIL_DAYS,
@@ -93,6 +94,8 @@ export interface ReportPlace {
 export interface DailyRow {
   readonly employee: ReportEmployee;
   readonly day: AttendanceDayRow;
+  /** ATT-13: the day's approved leave. */
+  readonly leave: DayLeave | null;
   readonly firstInPlace: ReportPlace | null;
   readonly lastOutPlace: ReportPlace | null;
 }
@@ -146,7 +149,8 @@ interface EmployeeColumns {
  * events, with the same filters, paginated by name (then employee, date or time). The recap and the
  * daily view read `attendance_days` (ATT-07), the events view `attendance_events`. Ended employments
  * are included for the days they were active. Names, departments and employment fields come from a
- * read-only display join on the people tables. Every query runs in the company's tenant context.
+ * read-only display join on the people tables; leave type names from the `LeaveDays` port (ATT-13).
+ * Every query runs in the company's tenant context.
  */
 @Injectable()
 export class AttendanceReportsService {
@@ -154,6 +158,7 @@ export class AttendanceReportsService {
     private readonly db: DbContext,
     private readonly timezone: AttendanceTimezone,
     private readonly locations: WorkLocationsService,
+    private readonly leaveDays: LeaveDays,
   ) {}
 
   /** `422 DATE_RANGE_INVALID` or `DATE_RANGE_TOO_LONG` for a period the view cannot cover. */
@@ -407,6 +412,7 @@ export class AttendanceReportsService {
         earlyOutMinutes: attendanceDays.earlyOutMinutes,
         shortMinutes: attendanceDays.shortMinutes,
         workedMinutes: attendanceDays.workedMinutes,
+        leavePortion: attendanceDays.leavePortion,
       })
       .from(attendanceDays)
       .where(
@@ -481,6 +487,13 @@ export class AttendanceReportsService {
         event,
       ]),
     );
+    const entries = await this.leaveDays.approvedDays({
+      companyId,
+      employeeIds: [...new Set(rows.map((row) => row.employeeId))],
+      from: dates[0] ?? '',
+      to: dates.at(-1) ?? '',
+    });
+    const approved = leaveByDay(entries);
     const refs = await this.locationRefs(companyId);
     const placeOf = (
       row: EmployeeColumns & { day: AttendanceDayRow },
@@ -496,6 +509,11 @@ export class AttendanceReportsService {
     return rows.map((row) => ({
       employee: toEmployee(row, refs),
       day: row.day,
+      leave: viewLeave(
+        row.day,
+        approved.get(leaveKey(row.employeeId, row.day.localDate)) ?? null,
+        entries,
+      ),
       firstInPlace: placeOf(row, 'in', row.day.firstInAt),
       lastOutPlace: placeOf(row, 'out', row.day.lastOutAt),
     }));

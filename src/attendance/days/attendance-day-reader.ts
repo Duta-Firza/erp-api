@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { DbContext } from '../../db/db-context';
 import {
+  type AttendanceDayFlag,
   type AttendanceDayRow,
   type AttendanceDayStatus,
-  type AttendanceEventFlag,
   attendanceDays,
   type EmployeeRow,
   type ScheduleSnapshot,
@@ -13,6 +13,14 @@ import {
 import { ClockService, type EventView } from '../clock/clock.service';
 import { HolidayCalendar } from '../holidays/holiday-calendar';
 import type { CalendarEntry } from '../holidays/holiday-rules';
+import {
+  type DayLeave,
+  type LeaveDayEntry,
+  LeaveDays,
+  leaveByDay,
+  leaveKey,
+  viewLeave,
+} from '../leave/leave-days';
 import {
   type MonthSummary,
   monthBounds,
@@ -43,7 +51,9 @@ export interface DayView {
   readonly earlyOutMinutes: number;
   readonly shortMinutes: number;
   readonly eventCount: number;
-  readonly flags: AttendanceEventFlag[];
+  readonly flags: AttendanceDayFlag[];
+  /** The day's approved leave (ATT-13). */
+  readonly leave: DayLeave | null;
 }
 
 export interface MonthView {
@@ -58,8 +68,9 @@ export interface MonthView {
 /**
  * Reads attendance days for the views (ATT-08, and ATT-09 for a team): a month with its summary, and
  * one day with its events. Stored rows are shown as they are; future days and days without a row
- * are built from the schedule and holiday resolvers, with no status. Every read runs in the
- * company's tenant context.
+ * are built from the schedule and holiday resolvers and the approved leave (ATT-13), with no
+ * status, except `on_leave` for a full-day leave (the computation always gives it). Every read runs
+ * in the company's tenant context.
  */
 @Injectable()
 export class AttendanceDayReader {
@@ -70,6 +81,7 @@ export class AttendanceDayReader {
     private readonly resolver: ScheduleResolver,
     private readonly calendar: HolidayCalendar,
     private readonly clock: ClockService,
+    private readonly leaveDays: LeaveDays,
   ) {}
 
   /** The employee's current month in their attendance timezone (`YYYY-MM`). */
@@ -91,15 +103,24 @@ export class AttendanceDayReader {
     const dates = monthDates(month, employee, policy.attendanceStartDate, new Set(byDate.keys()));
     const holidays = await this.holidaysByDate(companyId, from, to);
     const scheduleOn = await this.resolver.timeline(companyId, employee.id, from, to);
+    const entries = await this.leaveEntries(companyId, employee.id, from, to);
+    const approved = leaveByDay(entries);
     const today = localDateOf(zone, now);
     const days = dates.map((date) => {
       const row = byDate.get(date);
       const holiday = holidays.get(date) ?? null;
+      const leave = viewLeave(row, approved.get(leaveKey(employee.id, date)) ?? null, entries);
       if (row !== undefined) {
-        return fromRow(row, holiday);
+        return fromRow(row, holiday, leave);
       }
       const resolved = scheduleOn(date);
-      return planned(date, zone, resolved === null ? null : snapshotOf(resolved, date), holiday);
+      return planned(
+        date,
+        zone,
+        resolved === null ? null : snapshotOf(resolved, date),
+        holiday,
+        leave,
+      );
     });
     return {
       month,
@@ -116,6 +137,7 @@ export class AttendanceDayReader {
           workedMinutes: day.workedMinutes,
           lateMinutes: day.lateMinutes,
           earlyOutMinutes: day.earlyOutMinutes,
+          leavePortion: day.leave?.portion ?? null,
         })),
         today,
       ),
@@ -137,9 +159,15 @@ export class AttendanceDayReader {
     }
     const [row] = await this.rows(companyId, employee.id, date, date);
     const holiday = (await this.holidaysByDate(companyId, date, date)).get(date) ?? null;
+    const entries = await this.leaveEntries(companyId, employee.id, date, date);
+    const leave = viewLeave(
+      row,
+      leaveByDay(entries).get(leaveKey(employee.id, date)) ?? null,
+      entries,
+    );
     let day: DayView;
     if (row !== undefined) {
-      day = fromRow(row, holiday);
+      day = fromRow(row, holiday, leave);
     } else {
       const resolved = await this.resolver.scheduleFor(companyId, employee.id, date);
       day = planned(
@@ -147,9 +175,21 @@ export class AttendanceDayReader {
         await this.timezone.of(companyId, employee),
         resolved === null ? null : snapshotOf(resolved, date),
         holiday,
+        leave,
       );
     }
     return { day, events: await this.clock.eventsOn(companyId, employee.id, date) };
+  }
+
+  private leaveEntries(
+    companyId: string,
+    employeeId: string,
+    from: string,
+    to: string,
+  ): Promise<LeaveDayEntry[]> {
+    return this.db.withTenant(companyId, () =>
+      this.leaveDays.approvedDays({ companyId, employeeIds: [employeeId], from, to }),
+    );
   }
 
   private async rows(
@@ -189,7 +229,11 @@ export class AttendanceDayReader {
   }
 }
 
-function fromRow(row: AttendanceDayRow, holiday: CalendarEntry | null): DayView {
+function fromRow(
+  row: AttendanceDayRow,
+  holiday: CalendarEntry | null,
+  leave: DayLeave | null,
+): DayView {
   return {
     date: row.localDate,
     timezone: row.timezone,
@@ -207,22 +251,28 @@ function fromRow(row: AttendanceDayRow, holiday: CalendarEntry | null): DayView 
     shortMinutes: row.shortMinutes,
     eventCount: row.eventCount,
     flags: row.flags,
+    leave,
   };
 }
 
-/** A day without a row: only the plan (expected, the holiday, a day off), no status. */
+/**
+ * A day without a row: only the plan (expected, the holiday, a day off, the leave), no status; a
+ * full-day leave is `on_leave` and not expected whatever happens on the day (ATT-13).
+ */
 function planned(
   date: string,
   timezone: Timezone,
   schedule: ScheduleSnapshot | null,
   holiday: CalendarEntry | null,
+  leave: DayLeave | null,
 ): DayView {
   const workingDay = schedule?.day.working === true;
+  const fullDayLeave = leave?.portion === 'full';
   return {
     date,
     timezone,
-    status: null,
-    expected: workingDay && holiday === null,
+    status: fullDayLeave ? 'on_leave' : null,
+    expected: workingDay && holiday === null && !fullDayLeave,
     workingDay,
     holiday,
     schedule,
@@ -235,5 +285,6 @@ function planned(
     shortMinutes: 0,
     eventCount: 0,
     flags: [],
+    leave,
   };
 }

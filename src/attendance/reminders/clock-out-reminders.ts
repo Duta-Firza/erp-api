@@ -125,6 +125,7 @@ export class ClockOutReminders {
           expected: day.expected,
           schedule: day.scheduleSnapshot,
           firstInAt: day.firstInAt,
+          leavePortion: day.leavePortion,
           openInAt: latest.occurredAt,
         },
         reminderMinutes,

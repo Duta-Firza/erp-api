@@ -7,6 +7,7 @@ import { activeCompanyId } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { RequirePermission } from '../../iam/access/require-permission.decorator';
 import { contentDisposition } from '../../platform/storage/file-purposes';
+import { toAttendanceDayLeave } from '../leave/leave-day.schemas';
 import { LocationViewAudit } from '../team/location-view-audit';
 import { TeamAttendanceService } from '../team/team-attendance.service';
 import { AttendanceReportExporter } from './attendance-report-exporter';
@@ -158,6 +159,7 @@ function toDailyRow(row: DailyRow) {
     earlyOutMinutes: day.earlyOutMinutes,
     shortMinutes: day.shortMinutes,
     flags: day.flags,
+    leave: toAttendanceDayLeave(row.leave),
   };
 }
 

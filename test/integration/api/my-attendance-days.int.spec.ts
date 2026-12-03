@@ -131,6 +131,7 @@ describe('GET /api/v1/me/attendance/days', () => {
       incompleteDays: 0,
       workedMinutes: 460,
       holidayDays: 0,
+      onLeaveDays: 0,
     });
   });
 

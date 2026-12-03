@@ -20,7 +20,12 @@ import {
   attendanceEventSourceSchema,
   clockEventKindSchema,
 } from '../clock/clock.schemas';
-import { attendanceDaySchema, attendanceDayStatusSchema } from '../days/day-view.schemas';
+import {
+  attendanceDayFlagSchema,
+  attendanceDaySchema,
+  attendanceDayStatusSchema,
+} from '../days/day-view.schemas';
+import { attendanceDayLeaveSchema } from '../leave/leave-day.schemas';
 import { EXPORT_FORMATS, REPORT_PAGE_SIZE, REPORT_VIEWS } from './report-rules';
 
 export const reportViewSchema = z.enum(REPORT_VIEWS).meta({
@@ -114,7 +119,14 @@ export const reportEmployeeSchema = z
 export const recapRowSchema = z
   .object({
     employee: reportEmployeeSchema,
-    expectedDays: z.number().int().meta({ description: 'Expected working days up to today.' }),
+    expectedDays: z
+      .number()
+      .multipleOf(0.5)
+      .meta({
+        description:
+          'Expected working days up to today, in steps of 0.5: a day with a half day of leave ' +
+          'counts 0.5, a full day of leave 0 (ATT-13).',
+      }),
     presentDays: z.number().int().meta({ description: 'Present, open and incomplete days.' }),
     lateDays: z.number().int(),
     lateMinutes: z.number().int(),
@@ -122,10 +134,14 @@ export const recapRowSchema = z
     earlyOutMinutes: z.number().int(),
     shortDays: z.number().int().meta({ description: 'Flexible days short of the required time.' }),
     shortMinutes: z.number().int(),
-    absentDays: z.number().int(),
+    absentDays: z.number().multipleOf(0.5).meta({
+      description: 'In steps of 0.5: an absent day with a half day of leave counts 0.5 (ATT-13).',
+    }),
     incompleteDays: z.number().int(),
     holidayDays: z.number().int().meta({ description: 'Observed holidays on working days.' }),
-    onLeaveDays: z.number().int().meta({ description: 'ATT-13; zero until leave exists.' }),
+    onLeaveDays: z.number().multipleOf(0.5).meta({
+      description: 'Cuti (ATT-13): a full day of approved leave counts 1, a half day 0.5.',
+    }),
     workedMinutes: z.number().int(),
     flaggedEvents: z
       .object({
@@ -166,7 +182,8 @@ export const dailyRowSchema = z
     lateMinutes: z.number().int(),
     earlyOutMinutes: z.number().int(),
     shortMinutes: z.number().int(),
-    flags: z.array(attendanceEventFlagSchema),
+    flags: z.array(attendanceDayFlagSchema),
+    leave: attendanceDayLeaveSchema.nullable(),
   })
   .meta({ id: 'AttendanceDailyRow' });
 

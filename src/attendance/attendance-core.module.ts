@@ -18,6 +18,7 @@ import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
 import { AttendanceJobs } from './jobs/attendance-jobs';
 import { LocationAnonymizer } from './jobs/location-anonymizer';
+import { LeaveDays } from './leave/leave-days';
 import { AttendanceNotificationTypes } from './notifications/attendance-notification-types';
 import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { AttendanceReportExporter } from './reports/attendance-report-exporter';
@@ -31,7 +32,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
 /**
  * Attendance services without HTTP (ATT): shared by the API (`AttendanceModule`), the worker and the
  * CLI. The calendar and schedule resolvers and the policy are shared with later features (ATT-07,
- * LEV-04). Loading
+ * LEV-04); leave registers with the `LeaveDays` port (ATT-13). Loading
  * it registers the company hooks (`AttendanceCompanyHooks`): any process that creates companies or
  * changes the work week must import it.
  */
@@ -65,6 +66,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceNotificationTypes,
     WorkCalendarChanges,
     WorkingCalendar,
+    LeaveDays,
   ],
   exports: [
     REVERSE_GEOCODER,
@@ -88,6 +90,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceReportExporter,
     WorkCalendarChanges,
     WorkingCalendar,
+    LeaveDays,
   ],
 })
 export class AttendanceCoreModule {}

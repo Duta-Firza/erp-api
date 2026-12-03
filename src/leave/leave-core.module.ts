@@ -14,6 +14,7 @@ import { LeaveLedgerViews } from './ledger/leave-ledger-views';
 import { LeaveReconciliationService } from './ledger/leave-reconciliation.service';
 import { LeaveSettingsService } from './policies/leave-settings.service';
 import { LeaveApprovalHandlers } from './requests/leave-approval-handlers';
+import { LeaveAttendanceDays } from './requests/leave-attendance-days';
 import { LeaveRecountService } from './requests/leave-recount.service';
 import { LeaveRequestChecks } from './requests/leave-request-checks';
 import { LeaveRequestEvaluator } from './requests/leave-request-evaluator';
@@ -43,7 +44,8 @@ const SERVICES = [
 /**
  * Leave (LEV) without HTTP: types, policies, settings, the ledger and its jobs' logic, and the
  * company hook. Shared by the API, the worker and the CLI; leave depends on attendance, approvals
- * and people, never the reverse.
+ * and people, never the reverse. Loading it registers the approved leave days with attendance
+ * (`LeaveAttendanceDays`, ATT-13), so any process that computes attendance days must import it.
  */
 @Module({
   imports: [
@@ -53,7 +55,7 @@ const SERVICES = [
     AttendanceCoreModule,
     ApprovalsCoreModule,
   ],
-  providers: [...SERVICES, LeaveCompanyHooks, LeaveRequestChecks],
+  providers: [...SERVICES, LeaveCompanyHooks, LeaveRequestChecks, LeaveAttendanceDays],
   exports: SERVICES,
 })
 export class LeaveCoreModule {}

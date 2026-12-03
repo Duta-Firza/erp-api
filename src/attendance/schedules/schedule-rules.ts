@@ -1,7 +1,7 @@
 import { ProblemException } from '../../common/problem/problem.exception';
 import type { ProblemFieldError } from '../../common/problem/problem.schema';
 import type { IsoWeekday, ScheduleType, StoredScheduleDay } from '../../db/schema';
-import { addDays, isoWeekdayOf, minutesOfTime } from '../time/local-time';
+import { addDays, isoWeekdayOf, minutesOfTime, timeOfMinutes } from '../time/local-time';
 
 /** The keys of a schedule's `days`: ISO weekdays as strings, `1` = Monday ... `7` = Sunday. */
 export const WEEKDAY_KEYS = ['1', '2', '3', '4', '5', '6', '7'] as const;
@@ -281,6 +281,51 @@ export function plannedMinutes(rules: ScheduleTimingRules, day: ScheduleDay): nu
     return 0;
   }
   return Math.max(0, minutesOfTime(day.end) - minutesOfTime(day.start) - rules.breakMinutes);
+}
+
+/**
+ * The midpoint of a fixed working day (ATT-13): `start + (end − start) / 2`, rounded down to the
+ * minute, in minutes after local midnight; an end not after the start is on the next date. `null`
+ * for days off and days without times.
+ */
+export function midpointMinutes(day: ScheduleDay): number | null {
+  if (!day.working || day.start === null || day.end === null) {
+    return null;
+  }
+  const start = minutesOfTime(day.start);
+  const end =
+    minutesOfTime(day.end) > start ? minutesOfTime(day.end) : minutesOfTime(day.end) + 1440;
+  return start + Math.floor((end - start) / 2);
+}
+
+/**
+ * The schedule's day as a half-day leave leaves it (ATT-13). Fixed days: a morning leave
+ * (`first_half`) starts the day at the midpoint, so lateness counts from the midpoint plus the
+ * grace; an afternoon leave (`second_half`) ends it at the midpoint, so leaving early counts before
+ * the midpoint minus the grace. Flexible days: the required minutes are halved (rounded down), and
+ * a morning leave has no lateness check (no latest start). Days off are unchanged.
+ */
+export function halfDayWindow(
+  type: ScheduleType,
+  day: ScheduleDay,
+  portion: 'first_half' | 'second_half',
+): ScheduleDay {
+  if (!day.working) {
+    return day;
+  }
+  if (type === 'flexible') {
+    return {
+      ...day,
+      requiredMinutes: day.requiredMinutes === null ? null : Math.floor(day.requiredMinutes / 2),
+      latestStart: portion === 'first_half' ? null : day.latestStart,
+    };
+  }
+  const midpoint = midpointMinutes(day);
+  if (midpoint === null) {
+    return day;
+  }
+  const time = timeOfMinutes(midpoint % 1440);
+  return portion === 'first_half' ? { ...day, start: time } : { ...day, end: time };
 }
 
 /** An assignment of a schedule to an employee, as a date range (both ends included). */

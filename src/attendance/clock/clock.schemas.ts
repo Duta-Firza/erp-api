@@ -12,6 +12,7 @@ import {
 } from '../../db/schema';
 import { DEVICE_KINDS } from '../../iam/sessions/user-agent';
 import { holidayScopeSchema, holidayTypeSchema } from '../holidays/holiday.schemas';
+import { attendanceDayLeaveSchema } from '../leave/leave-day.schemas';
 import { locationModeSchema } from '../policy/policy.schemas';
 import { scheduleDaySchema, scheduleTypeSchema } from '../schedules/schedule.schemas';
 import { MAX_CLOCK_OFFSET_MS } from './clock-rules';
@@ -105,7 +106,16 @@ export const attendanceTodaySchema = z
       })
       .nullable()
       .meta({ description: 'An observed holiday on that day ("Libur: <name>").' }),
-    expectedToWork: z.boolean(),
+    leave: attendanceDayLeaveSchema.nullable().meta({
+      description:
+        'ATT-13: the approved leave of that day ("Hari ini Anda cuti", "Cuti setengah hari"). ' +
+        'The clock stays available. On a fixed schedule a half day moves the start (morning ' +
+        'leave) or the end (afternoon leave) to the midpoint, start + (end − start) / 2 rounded ' +
+        'down.',
+    }),
+    expectedToWork: z
+      .boolean()
+      .meta({ description: 'False on days off, holidays and full days of leave.' }),
     state: clockStateSchema,
     openEvent: attendanceEventSchema.nullable(),
     events: z.array(attendanceEventSchema).meta({ description: "The day's events, oldest first." }),

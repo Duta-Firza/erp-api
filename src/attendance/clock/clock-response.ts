@@ -1,3 +1,4 @@
+import { toAttendanceDayLeave } from '../leave/leave-day.schemas';
 import type { EventView, TodayView } from './clock.service';
 
 export function toAttendanceEvent(view: EventView) {
@@ -51,6 +52,7 @@ export function toAttendanceToday(view: TodayView) {
             type: view.holiday.type,
             scope: view.holiday.scope,
           },
+    leave: toAttendanceDayLeave(view.leave),
     expectedToWork: view.expectedToWork,
     state: view.state,
     openEvent: view.openEvent === null ? null : toAttendanceEvent(view.openEvent),

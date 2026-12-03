@@ -16,6 +16,7 @@ import { isGranted } from '../../iam/access/permission-resolution';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
 import { type DirectoryCardView, DirectoryReader } from '../../people/directory/directory-reader';
 import { EmployeeReader } from '../../people/employees/employee-reader';
+import { type DayLeave, LeaveDays, leaveByDay, leaveKey, viewLeave } from '../leave/leave-days';
 import { AttendanceTimezone } from '../time/attendance-timezone';
 import { localDateOf } from '../time/local-time';
 import {
@@ -49,6 +50,8 @@ export interface LocationRef {
 export interface TeamPersonView {
   readonly card: DirectoryCardView;
   readonly day: AttendanceDayRow | null;
+  /** ATT-13: the approved leave of the day. */
+  readonly leave: DayLeave | null;
   /** The day's latest clock event, for the place label. */
   readonly latest: AttendanceEventRow | null;
   readonly nearestLocation: LocationRef | null;
@@ -89,8 +92,8 @@ export interface TeamMapView {
 /**
  * The team view (ATT-09): the people in the viewer's scope with their day, resolved per request.
  * A manager sees their reports (direct, or every level down to ten, as PPL-03's team); holders of
- * `attendance.record.read` see the whole company. Statuses come from `attendance_days` (ATT-07).
- * Every read runs in the company's tenant context.
+ * `attendance.record.read` see the whole company. Statuses come from `attendance_days` (ATT-07),
+ * leave from the `LeaveDays` port (ATT-13). Every read runs in the company's tenant context.
  */
 @Injectable()
 export class TeamAttendanceService {
@@ -100,6 +103,7 @@ export class TeamAttendanceService {
     private readonly employees: EmployeeReader,
     private readonly timezone: AttendanceTimezone,
     private readonly locations: WorkLocationsService,
+    private readonly leaveDays: LeaveDays,
   ) {}
 
   /** Whether the viewer holds `attendance.record.read` in the active company. */
@@ -117,12 +121,18 @@ export class TeamAttendanceService {
       (await this.daysOn(companyId, ids, date)).map((row) => [row.employeeId, row]),
     );
     const latest = await this.latestEvents(companyId, ids, date);
+    const entries = await this.db.withTenant(companyId, () =>
+      this.leaveDays.approvedDays({ companyId, employeeIds: ids, from: date, to: date }),
+    );
+    const approved = leaveByDay(entries);
     const refs = await this.locationRefs(companyId);
     const people = members.map((member) => {
       const event = latest.get(member.employee.id) ?? null;
+      const day = days.get(member.employee.id);
       return {
         card: member.card,
-        day: days.get(member.employee.id) ?? null,
+        day: day ?? null,
+        leave: viewLeave(day, approved.get(leaveKey(member.employee.id, date)) ?? null, entries),
         latest: event,
         nearestLocation:
           event?.nearestLocationId == null ? null : (refs.get(event.nearestLocationId) ?? null),
@@ -131,6 +141,7 @@ export class TeamAttendanceService {
     const asTeamDay = (person: TeamPersonView) => ({
       status: person.day?.status ?? null,
       lateMinutes: person.day?.lateMinutes ?? 0,
+      fullDayLeave: person.leave?.portion === 'full',
     });
     const { status } = query;
     return {

@@ -1,6 +1,8 @@
 import type {
+  AttendanceDayFlag,
   AttendanceDayStatus,
   AttendanceEventFlag,
+  AttendanceLeavePortion,
   ClockEventKind,
   ScheduleSnapshot,
   Timezone,
@@ -9,6 +11,7 @@ import type { ResolvedSchedule } from '../schedules/schedule-resolver';
 import {
   dayOn,
   earlyOutMinutes,
+  halfDayWindow,
   lateMinutes,
   type ScheduleTimingRules,
 } from '../schedules/schedule-rules';
@@ -40,6 +43,8 @@ export interface DayComputationInput {
   /** The observed holiday of that date, if any. */
   readonly holidayId: string | null;
   readonly events: readonly DayEvent[];
+  /** The approved leave of that date (ATT-13), if any. */
+  readonly leave: { readonly requestId: string; readonly portion: AttendanceLeavePortion } | null;
 }
 
 /** The derived columns of an `attendance_days` row. */
@@ -57,7 +62,9 @@ export interface ComputedDay {
   readonly earlyOutMinutes: number;
   readonly shortMinutes: number;
   readonly eventCount: number;
-  readonly flags: AttendanceEventFlag[];
+  readonly flags: AttendanceDayFlag[];
+  readonly leaveRequestId: string | null;
+  readonly leavePortion: AttendanceLeavePortion | null;
 }
 
 /** The snapshot of a resolved schedule's day (ATT-07). */
@@ -93,6 +100,11 @@ function minutesIntoDay(date: string, timezone: Timezone, instant: Date): number
  * - Lateness and early leave apply to expected days only, with the ATT-02 thresholds; short minutes
  *   to present flexible days. The break is deducted once when the presence is over 4 hours. Minutes
  *   are whole, rounded down.
+ * - Approved leave (ATT-13): a full-day leave makes the day `on_leave`, not expected, without late,
+ *   early-out or short minutes, on any date (weekends and holidays of a calendar-day leave
+ *   included); its clock events still count into the presence and add the flag `clocked_on_leave`.
+ *   A half-day leave keeps the status and `expected` of the ATT-07 rules and measures the day
+ *   against the half-day window (`halfDayWindow`).
  */
 export function computeDay(input: DayComputationInput): ComputedDay | null {
   const { date, employment } = input;
@@ -107,7 +119,10 @@ export function computeDay(input: DayComputationInput): ComputedDay | null {
 
   const snapshot = input.schedule?.snapshot ?? null;
   const workingDay = snapshot?.day.working === true;
-  const expected = workingDay && input.holidayId === null;
+  const leave = input.leave;
+  const fullDayLeave = leave?.portion === 'full';
+  const halfDayLeave = leave !== null && leave.portion !== 'full' ? leave.portion : null;
+  const expected = workingDay && input.holidayId === null && !fullDayLeave;
 
   let presenceMs = 0;
   let closedPairs = 0;
@@ -132,7 +147,9 @@ export function computeDay(input: DayComputationInput): ComputedDay | null {
   }
 
   let status: AttendanceDayStatus;
-  if (clockedIn) {
+  if (fullDayLeave) {
+    status = 'on_leave';
+  } else if (clockedIn) {
     status = open ? 'open' : unclosed || closedPairs === 0 ? 'incomplete' : 'present';
   } else if (expected) {
     status = dayClosed(date, input.timezone, input.now) ? 'absent' : 'pending';
@@ -161,22 +178,26 @@ export function computeDay(input: DayComputationInput): ComputedDay | null {
       lateGraceMinutes: snapshot.lateGraceMinutes,
       earlyOutGraceMinutes: snapshot.earlyOutGraceMinutes,
     };
+    const day =
+      halfDayLeave === null
+        ? snapshot.day
+        : halfDayWindow(snapshot.type, snapshot.day, halfDayLeave);
     if (firstInAt !== null) {
-      late = lateMinutes(rules, snapshot.day, minutesIntoDay(date, input.timezone, firstInAt));
+      late = lateMinutes(rules, day, minutesIntoDay(date, input.timezone, firstInAt));
     }
     if (status === 'present' && lastOutAt !== null) {
-      earlyOut = earlyOutMinutes(
-        rules,
-        snapshot.day,
-        minutesIntoDay(date, input.timezone, lastOutAt),
-      );
+      earlyOut = earlyOutMinutes(rules, day, minutesIntoDay(date, input.timezone, lastOutAt));
     }
     if (status === 'present' && snapshot.type === 'flexible') {
-      short = Math.max(0, (snapshot.day.requiredMinutes ?? 0) - workedMinutes);
+      short = Math.max(0, (day.requiredMinutes ?? 0) - workedMinutes);
     }
   }
 
-  const flags = [...new Set(events.flatMap((event) => event.flags))].sort();
+  const flags: AttendanceDayFlag[] = [...new Set(events.flatMap((event) => event.flags))].sort();
+  if (fullDayLeave && events.length > 0) {
+    flags.push('clocked_on_leave');
+    flags.sort();
+  }
   return {
     expected,
     scheduleId: input.schedule?.id ?? null,
@@ -192,5 +213,7 @@ export function computeDay(input: DayComputationInput): ComputedDay | null {
     shortMinutes: short,
     eventCount: events.length,
     flags,
+    leaveRequestId: leave?.requestId ?? null,
+    leavePortion: leave?.portion ?? null,
   };
 }

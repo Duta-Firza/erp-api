@@ -29,6 +29,7 @@ const day = (values: Partial<OpenDay>): OpenDay => ({
   expected: true,
   schedule: fixed,
   firstInAt: new Date('2026-11-16T01:05:00Z'),
+  leavePortion: null,
   ...values,
 });
 
@@ -58,6 +59,27 @@ describe('the expected end of a day (ATT-11)', () => {
     );
     expect(expectedEnd(day({ expected: false })).toISOString()).toBe('2026-11-16T10:05:00.000Z');
     expect(expectedEnd(day({ schedule: null })).toISOString()).toBe('2026-11-16T10:05:00.000Z');
+  });
+
+  it('ends an afternoon leave at the midpoint, and a full day of leave as a day off (ATT-13)', () => {
+    // 08:00–17:00: the midpoint is 12:30 (05:30Z in Jakarta).
+    expect(expectedEnd(day({ leavePortion: 'second_half' })).toISOString()).toBe(
+      '2026-11-16T05:30:00.000Z',
+    );
+    expect(expectedEnd(day({ leavePortion: 'first_half' })).toISOString()).toBe(
+      '2026-11-16T10:00:00.000Z',
+    );
+    // A full day of leave is stored as not expected; the rule holds even if it were not.
+    expect(expectedEnd(day({ leavePortion: 'full', expected: false })).toISOString()).toBe(
+      '2026-11-16T10:05:00.000Z',
+    );
+    expect(expectedEnd(day({ leavePortion: 'full' })).toISOString()).toBe(
+      '2026-11-16T10:05:00.000Z',
+    );
+    // Flexible: half the required minutes plus the break.
+    expect(
+      expectedEnd(day({ schedule: flexible, leavePortion: 'second_half' })).toISOString(),
+    ).toBe('2026-11-16T06:05:00.000Z');
   });
 });
 
