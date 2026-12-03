@@ -210,3 +210,61 @@ function canonicalJson(value: unknown): string {
   }
   return JSON.stringify(value ?? null);
 }
+
+/** The longest clock offset an offline event may carry, either way (ATT-06): 24 hours. */
+export const MAX_CLOCK_OFFSET_MS = 24 * 3_600_000;
+
+/** How far in the future a corrected offline time may be (ATT-06): 5 minutes. */
+export const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+
+/** The corrected time of an offline event: the device time plus the last known clock offset. */
+export function offlineOccurredAt(deviceTime: string, clockOffsetMs: number): Date {
+  return new Date(Date.parse(deviceTime) + clockOffsetMs);
+}
+
+/**
+ * Why an offline event's corrected time is refused (ATT-06), or `null`: more than 5 minutes in the
+ * future (`DEVICE_TIME_INVALID`), or older than `offlineMaxAgeHours` (`OFFLINE_EVENT_TOO_OLD`).
+ */
+export function offlineTimeProblem(
+  occurredAt: Date,
+  now: Date,
+  offlineMaxAgeHours: number,
+): 'DEVICE_TIME_INVALID' | 'OFFLINE_EVENT_TOO_OLD' | null {
+  if (
+    Number.isNaN(occurredAt.getTime()) ||
+    occurredAt.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS
+  ) {
+    return 'DEVICE_TIME_INVALID';
+  }
+  if (now.getTime() - occurredAt.getTime() > offlineMaxAgeHours * 3_600_000) {
+    return 'OFFLINE_EVENT_TOO_OLD';
+  }
+  return null;
+}
+
+/**
+ * Why an offline event breaks the in/out alternation with the events around its corrected time
+ * (ATT-06), or `null`. `open` is the clock-in open at that time (`openClockIn` of the event just
+ * before it); `next` is the event just after it.
+ *
+ * - a clock-in while another is open, or right before a clock-out, is `OFFLINE_EVENT_CONFLICT`;
+ * - a clock-out joins the clock-in open at its time (`NOT_CLOCKED_IN` without one), and is
+ *   `OFFLINE_EVENT_CONFLICT` right before another clock-out.
+ *
+ * A clock-in right before another clock-in is accepted: events are sent one at a time, in order,
+ * so its clock-out may still be on its way.
+ */
+export function offlineTransitionProblem(
+  kind: ClockEventKind,
+  open: ClockEventFact | null,
+  next: ClockEventFact | undefined,
+): 'OFFLINE_EVENT_CONFLICT' | 'NOT_CLOCKED_IN' | null {
+  if (kind === 'in') {
+    return open !== null || next?.kind === 'out' ? 'OFFLINE_EVENT_CONFLICT' : null;
+  }
+  if (open === null) {
+    return 'NOT_CLOCKED_IN';
+  }
+  return next?.kind === 'out' ? 'OFFLINE_EVENT_CONFLICT' : null;
+}

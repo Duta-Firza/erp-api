@@ -75,7 +75,10 @@ events, holidays, past assignments, employment dates through the people port `Em
 start date, `POST /api/v1/attendance/days/recompute`), and `DbContext.afterCommit()` so jobs are queued
 only once their trigger has committed. My attendance (ATT-08): `GET /api/v1/me/attendance/days`
 (a month with its summary) and `/{date}` (a day with its events), read by `AttendanceDayReader`, which
-builds future and uncomputed days from the resolvers. Setup, environment and conventions are in
+builds future and uncomputed days from the resolvers. Offline clock events (ATT-06): `source: offline`
+and `clockOffsetMs` on `POST /api/v1/attendance/events`, stored at the corrected device time with
+the `offline` flag and checked against the events around that time (`offlineTransitionProblem`).
+Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

@@ -14,6 +14,7 @@ import { DEVICE_KINDS } from '../../iam/sessions/user-agent';
 import { holidayScopeSchema, holidayTypeSchema } from '../holidays/holiday.schemas';
 import { locationModeSchema } from '../policy/policy.schemas';
 import { scheduleDaySchema, scheduleTypeSchema } from '../schedules/schedule.schemas';
+import { MAX_CLOCK_OFFSET_MS } from './clock-rules';
 
 export const clockEventKindSchema = z
   .enum(CLOCK_EVENT_KINDS)
@@ -110,6 +111,10 @@ export const attendanceTodaySchema = z
         locationRetentionDays: z.number().int().meta({
           description: 'How long location data is kept, for the consent notice.',
         }),
+        allowOffline: z.boolean().meta({ description: 'ATT-06: offline events are accepted.' }),
+        offlineMaxAgeHours: z.number().int().meta({
+          description: 'ATT-06: queued events older than this are dropped by the app.',
+        }),
       })
       .meta({ id: 'AttendanceTodayPolicy' }),
     consent: z
@@ -136,9 +141,30 @@ export const clockEventRequestSchema = z
     note: z.string().trim().max(500).nullable().optional().meta({
       description: 'At most 500 characters. Required for a flagged event when the policy says so.',
     }),
-    deviceTime: z.iso
-      .datetime({ offset: true })
-      .meta({ description: 'The device clock, for reference only.' }),
+    deviceTime: z.iso.datetime({ offset: true }).meta({
+      description:
+        'The device clock when the event was captured: for reference online, the event time ' +
+        'offline (corrected by clockOffsetMs).',
+    }),
+    source: z
+      .enum(['online', 'offline'])
+      .default('online')
+      .meta({
+        description:
+          '`offline` for an event captured without a network and sent later (ATT-06): stored ' +
+          'at deviceTime + clockOffsetMs with the `offline` flag. Default `online`.',
+      }),
+    clockOffsetMs: z
+      .number()
+      .int()
+      .min(-MAX_CLOCK_OFFSET_MS)
+      .max(MAX_CLOCK_OFFSET_MS)
+      .optional()
+      .meta({
+        description:
+          'The last known server time minus device time, in ms (at most 24 hours either way). ' +
+          'Ignored for online events. Default 0.',
+      }),
   })
   .meta({ id: 'CreateAttendanceEventRequest' });
 

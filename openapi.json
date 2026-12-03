@@ -311,7 +311,7 @@
     },
     "/api/v1/attendance/events": {
       "post": {
-        "description": "Stored with the server time, the attendance day and timezone, the nearest active work location and the policy flags. The same Idempotency-Key and payload again answers 200 with the original event and stores nothing.",
+        "description": "Stored with the server time (offline events: the corrected device time), the attendance day and timezone, the nearest active work location and the policy flags. The same Idempotency-Key and payload again answers 200 with the original event and stores nothing.",
         "operationId": "createAttendanceEvent",
         "parameters": [
           {
@@ -373,7 +373,7 @@
                 }
               }
             },
-            "description": "IDEMPOTENCY_KEY_REUSED (same key, another payload), CONSENT_REQUIRED, ALREADY_CLOCKED_IN, NOT_CLOCKED_IN, or DAILY_EVENT_LIMIT (20 events per day)."
+            "description": "IDEMPOTENCY_KEY_REUSED (same key, another payload), CONSENT_REQUIRED, ALREADY_CLOCKED_IN, NOT_CLOCKED_IN, DAILY_EVENT_LIMIT (20 events per day), or OFFLINE_EVENT_CONFLICT (an offline event breaks the in/out order around its time)."
           },
           "422": {
             "content": {
@@ -383,7 +383,7 @@
                 }
               }
             },
-            "description": "IDEMPOTENCY_KEY_REQUIRED, EMPLOYMENT_NOT_STARTED (joinDate), LOCATION_REQUIRED (field location), CLOCK_IN_TOO_EARLY (opensAt), NOTE_REQUIRED (field note; flags), or VALIDATION_FAILED."
+            "description": "IDEMPOTENCY_KEY_REQUIRED, EMPLOYMENT_NOT_STARTED (joinDate), LOCATION_REQUIRED (field location), CLOCK_IN_TOO_EARLY (opensAt), NOTE_REQUIRED (field note; flags; online only), OFFLINE_NOT_ALLOWED, OFFLINE_EVENT_TOO_OLD (offlineMaxAgeHours), DEVICE_TIME_INVALID (more than 5 minutes in the future), or VALIDATION_FAILED."
           },
           "default": {
             "content": {
@@ -10217,6 +10217,10 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "allowOffline": {
+            "description": "ATT-06: offline events are accepted.",
+            "type": "boolean"
+          },
           "locationMode": {
             "$ref": "#/components/schemas/LocationMode"
           },
@@ -10229,6 +10233,12 @@
           "noteRequiredWhenFlagged": {
             "type": "boolean"
           },
+          "offlineMaxAgeHours": {
+            "description": "ATT-06: queued events older than this are dropped by the app.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "requireLocation": {
             "type": "boolean"
           }
@@ -10238,7 +10248,9 @@
           "accuracyThresholdM",
           "noteRequiredWhenFlagged",
           "locationMode",
-          "locationRetentionDays"
+          "locationRetentionDays",
+          "allowOffline",
+          "offlineMaxAgeHours"
         ],
         "type": "object"
       },
@@ -10902,8 +10914,14 @@
       "CreateAttendanceEventRequest": {
         "additionalProperties": false,
         "properties": {
+          "clockOffsetMs": {
+            "description": "The last known server time minus device time, in ms (at most 24 hours either way). Ignored for online events. Default 0.",
+            "maximum": 86400000,
+            "minimum": -86400000,
+            "type": "integer"
+          },
           "deviceTime": {
-            "description": "The device clock, for reference only.",
+            "description": "The device clock when the event was captured: for reference online, the event time offline (corrected by clockOffsetMs).",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
             "type": "string"
@@ -10944,6 +10962,15 @@
             "description": "At most 500 characters. Required for a flagged event when the policy says so.",
             "maxLength": 500,
             "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "default": "online",
+            "description": "`offline` for an event captured without a network and sent later (ATT-06): stored at deviceTime + clockOffsetMs with the `offline` flag. Default `online`.",
+            "enum": [
+              "online",
+              "offline"
+            ],
             "type": "string"
           }
         },

@@ -61,6 +61,8 @@ export function toAttendanceToday(view: TodayView) {
       noteRequiredWhenFlagged: view.policy.noteRequiredWhenFlagged,
       locationMode: view.policy.locationMode,
       locationRetentionDays: view.policy.locationRetentionDays,
+      allowOffline: view.policy.allowOffline,
+      offlineMaxAgeHours: view.policy.offlineMaxAgeHours,
     },
     consent: view.consent,
   };
