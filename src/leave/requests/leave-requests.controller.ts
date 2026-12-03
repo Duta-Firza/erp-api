@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
 import { ZodResponse } from 'nestjs-zod';
@@ -8,6 +19,10 @@ import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { RequirePermission } from '../../iam/access/require-permission.decorator';
 import { RequestAttachmentUrlDto } from '../../platform/files/file.schemas';
+import { HrCancelDto, HrLeaveRequestsQueryDto } from '../admin/leave-admin.schemas';
+import { LeaveAdminViews } from '../admin/leave-admin-views';
+import { LeaveHrService } from '../admin/leave-hr.service';
+import { LeaveRequestPageDto } from '../balances/balance.schemas';
 import { LeaveLedgerViews } from '../ledger/leave-ledger-views';
 import {
   AttachmentInputDto,
@@ -80,7 +95,29 @@ export class LeaveRequestsController {
   constructor(
     private readonly requests: LeaveRequestsService,
     private readonly views: LeaveRequestViews,
+    private readonly adminViews: LeaveAdminViews,
+    private readonly hr: LeaveHrService,
   ) {}
+
+  @Get()
+  @RequirePermission('leave.record.read')
+  @ApiOperation({
+    summary: 'The leave requests of the company',
+    description:
+      '"Pengajuan" (LEV-08): every request overlapping the period (at most 12 months), newest ' +
+      'first, HR-recorded leave included (`origin: hr`). Rows open `GET /leave-requests/{id}`.',
+  })
+  @ZodResponse({ status: 200, type: LeaveRequestPageDto, description: 'A page of requests.' })
+  @ApiProblems({
+    403: `${TENANT}, or FORBIDDEN (needs leave.record.read).`,
+    422:
+      'DATE_RANGE_INVALID (field from), DATE_RANGE_TOO_LONG (field to: over 12 months), ' +
+      'INVALID_CURSOR or VALIDATION_FAILED.',
+  })
+  async listLeaveRequests(@Query() query: HrLeaveRequestsQueryDto) {
+    this.adminViews.checkPeriod(query.from, query.to);
+    return this.views.list(activeCompanyId(), query);
+  }
 
   @Post('preview')
   @HttpCode(200)
@@ -249,6 +286,29 @@ export class LeaveRequestsController {
       companyId,
       await this.requests.replaceAttachment(companyId, params.id, body.fileId),
     );
+  }
+
+  @Post(':id/hr-cancel')
+  @HttpCode(200)
+  @RequirePermission('leave.request.manage')
+  @ApiOperation({
+    summary: 'Cancel a leave request as HR',
+    description:
+      '"Batalkan cuti" (LEV-08): a pending request is cancelled through the approval engine ' +
+      '(the HR user, reason admin); an approved one directly, after its pending cancellation is ' +
+      'cancelled: a full reversal, inactive days and `cancelKind: hr`. The employee gets ' +
+      '`leave.request.cancelled_by_hr`.',
+  })
+  @ZodResponse({ status: 200, type: LeaveRequestDetailDto, description: 'Cancelled.' })
+  @ApiProblems({
+    403: `${TENANT}, or FORBIDDEN (needs leave.request.manage).`,
+    404: 'NOT_FOUND.',
+    409: 'LEAVE_REQUEST_NOT_CANCELLABLE (rejected or cancelled), APPROVAL_ALREADY_DECIDED.',
+    422: 'VALIDATION_FAILED.',
+  })
+  async hrCancelLeaveRequest(@Param() params: RequestIdParamDto, @Body() body: HrCancelDto) {
+    const companyId = activeCompanyId();
+    return this.views.detail(companyId, await this.hr.cancel(companyId, params.id, body.reason));
   }
 
   @Get(':id/attachment')

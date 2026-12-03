@@ -20,6 +20,7 @@ import { LeaveLedgerService, type NewLedgerEntry } from './leave-ledger.service'
 import {
   closeEntries,
   expiringAmount,
+  grantBlocked,
   type PlannedEntry,
   round2,
   scheduledGrants,
@@ -289,20 +290,7 @@ export class LeaveAccrualTick {
       },
       settings.leaveStartDate,
       today,
-    ).filter(
-      (entry) =>
-        !rows.some(
-          (row) =>
-            (row.entryType === 'grant' || row.entryType === 'accrual') &&
-            row.idempotencyKey !== entry.key &&
-            overlaps({ start: row.periodStart, end: row.periodEnd }, entry.period) &&
-            // A shifted leave year (the join date changed), or another grant of the same year.
-            (row.periodStart !== entry.period.start ||
-              (entry.entryType === 'grant' &&
-                row.entryType === 'grant' &&
-                !entry.key.startsWith('milestone:'))),
-        ),
-    );
+    ).filter((entry) => !grantBlocked(rows, entry));
     await write(due);
     return written;
   }
@@ -318,8 +306,4 @@ function periodsOf(rows: readonly LeaveLedgerRow[]): LeaveYear[] {
     byStart.set(row.periodStart, { start: row.periodStart, end: row.periodEnd });
   }
   return [...byStart.values()];
-}
-
-function overlaps(a: LeaveYear, b: LeaveYear): boolean {
-  return a.start <= b.end && b.start <= a.end;
 }

@@ -185,8 +185,25 @@ LEV-08), `/api/v1/me/leave/balances`, `/api/v1/me/leave/requests` (`LeaveRequest
 pages), `/api/v1/me/leave/usage` (untracked types), and `LeaveCalendarService` with
 `/api/v1/leave/calendar` (at most 42 days; the PPL-03 manager tree, or the company with
 `leave.record.read`); the single `LeaveColor` schema lives in `common.schemas.ts`, so attendance's
-`AttendanceDayLeave.leaveTypeColor` uses it too. Setup, environment and conventions are in
-[README.md](README.md).
+`AttendanceDayLeave.leaveTypeColor` uses it too. HR leave administration (LEV-08):
+`leave_bulk_grants` (tenant, `erp_app` may only read and insert; `leave_ledger.bulk_grant_id` has a
+composite foreign key to it), `leave_balance_imports` and `leave_balance_import_rows` (tenant, one
+running import per company, rows cascade), `src/leave/admin/` (`LeaveAdminViews` for "Saldo" and
+"Mutasi", `LeaveAdjustmentsService` with keys `adjust:{Idempotency-Key}`, `LeaveHrService` for
+HR-recorded leave through `applyApproval` and `hr-cancel`, `LeaveBulkGrantsService` whose policy
+mode writes the tick's own entries and keys, the pure rules in `admin-rules.ts`, and
+`grantBlocked` shared with the tick in `ledger-rules.ts`), the opening-balance import on the PPL-04
+pattern in `src/leave/imports/` (`leave.imports.validate`, `.commit` and the daily `.cleanup` on the
+`leave` queue; `LeaveJobHandlers.register` takes an `onExhausted` hook), the exports in
+`src/leave/reports/` (the generic sheet and file helpers now live in
+`src/common/export/sheet-export.ts`), the permission `leave.report.export`, the notification types
+`leave.balance.adjusted`, `leave.request.recorded` and `leave.request.cancelled_by_hr`,
+`openingBalanceRecorded` on the leave settings, the endpoints `/api/v1/leave/balances`,
+`/api/v1/leave/ledger`, `/api/v1/leave/employees/{id}/balances`, `/adjustments` and
+`/leave-requests`, `/api/v1/leave/bulk-grants(/preview)`, `/api/v1/leave/reports/{view}/export`,
+`GET /api/v1/leave-requests`, `POST /api/v1/leave-requests/{id}/hr-cancel` and
+`/api/v1/leave-balance-imports`; import files take `people.employee.manage` or
+`leave.balance.adjust`. Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 

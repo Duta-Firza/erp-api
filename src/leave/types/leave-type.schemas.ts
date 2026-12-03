@@ -165,6 +165,11 @@ export const leaveSettingsSchema = z
     cancellationWindowDays: z.int(),
     basisLocked: z.boolean(),
     startDateLocked: z.boolean(),
+    openingBalanceRecorded: z.boolean().meta({
+      description:
+        'LEV-08: an opening balance exists (by hand or imported). "Kelola" shows "Saldo awal belum ' +
+        'diisi" while this is false and the start date is less than 60 days old.',
+    }),
     updatedAt: instantSchema,
   })
   .meta({ id: 'LeaveSettings' });

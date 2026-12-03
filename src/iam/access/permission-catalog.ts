@@ -190,6 +190,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Record leave for an employee and cancel any leave request',
   },
+  'leave.report.export': {
+    scope: 'company',
+    description: 'Export the leave balances, requests and ledger to XLSX or CSV',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -249,6 +253,7 @@ export const SYSTEM_ROLES = {
       'leave.balance.adjust',
       'leave.record.read',
       'leave.request.manage',
+      'leave.report.export',
     ],
   },
   hr_admin: {
@@ -287,6 +292,7 @@ export const SYSTEM_ROLES = {
       'leave.balance.adjust',
       'leave.record.read',
       'leave.request.manage',
+      'leave.report.export',
     ],
   },
   /**

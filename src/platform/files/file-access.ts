@@ -12,6 +12,12 @@ import { CompaniesService } from '../../org/companies/companies.service';
 import { OpenableCompanies } from '../../org/tenant/openable-companies';
 import { FILE_PURPOSE_RULES } from '../storage/file-purposes';
 
+/** Who may upload and download import spreadsheets: PPL-04 employees, LEV-08 opening balances. */
+const IMPORT_PERMISSIONS: readonly PermissionCode[] = [
+  'people.employee.manage',
+  'leave.balance.adjust',
+];
+
 /** Who may upload which purpose, and in which companies a user may read files (PLT-02). */
 @Injectable()
 export class FileAccess {
@@ -26,8 +32,9 @@ export class FileAccess {
   /**
    * Checks an upload: the group logo needs `org.group_settings.update` and a company logo
    * `org.company.update` (group permissions); an avatar needs a session only (PPL-05 sets it);
-   * an attachment needs membership of the company, and an import spreadsheet (PPL-04)
-   * `people.employee.manage` there. Company purposes need `companyId`.
+   * an attachment needs membership of the company, and an import spreadsheet
+   * `people.employee.manage` (PPL-04) or `leave.balance.adjust` (LEV-08) there. Company purposes
+   * need `companyId`.
    */
   async requireUpload(
     userId: string,
@@ -56,7 +63,7 @@ export class FileAccess {
         }
         return companyId;
       case 'import':
-        await this.requireCompanyPermission(userId, companyId ?? '', 'people.employee.manage');
+        await this.requireCompanyPermission(userId, companyId ?? '', IMPORT_PERMISSIONS);
         return companyId;
       case 'request_attachment': {
         // LEV-04: an active employment in the company, or leave.request.manage (HR records leave).
@@ -77,8 +84,8 @@ export class FileAccess {
 
   /**
    * Who may get a download URL of a company file they can already see: import spreadsheets
-   * (PPL-04, personal data) need `people.employee.manage` in the company; other files need only
-   * membership.
+   * (PPL-04, LEV-08, personal data) need `people.employee.manage` or `leave.balance.adjust` in the
+   * company; other files need only membership.
    */
   async requireDownload(userId: string, purpose: FilePurpose, companyId: string): Promise<void> {
     if (purpose === 'request_attachment') {
@@ -90,17 +97,21 @@ export class FileAccess {
       });
     }
     if (purpose === 'import') {
-      await this.requireCompanyPermission(userId, companyId, 'people.employee.manage');
+      await this.requireCompanyPermission(userId, companyId, IMPORT_PERMISSIONS);
     }
   }
 
+  /** `403` unless the user can open the company and holds one of the permissions there. */
   private async requireCompanyPermission(
     userId: string,
     companyId: string,
-    permission: PermissionCode,
+    permissions: readonly PermissionCode[],
   ): Promise<void> {
     const access = await this.membership.resolve(userId, companyId);
-    if (!access.canOpen || !access.permissions.company.has(permission)) {
+    if (
+      !access.canOpen ||
+      !permissions.some((permission) => access.permissions.company.has(permission))
+    ) {
       throw forbidden();
     }
   }

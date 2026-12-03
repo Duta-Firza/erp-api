@@ -18,9 +18,14 @@ export type LeaveJobHandler = (data: Record<string, unknown>) => Promise<unknown
 @Injectable()
 export class LeaveJobHandlers {
   readonly handlers = new Map<string, LeaveJobHandler>();
+  /** Called once a job has failed its last attempt (LEV-08: the import is failed). */
+  readonly exhausted = new Map<string, LeaveJobHandler>();
 
-  register(name: string, handler: LeaveJobHandler): void {
+  register(name: string, handler: LeaveJobHandler, onExhausted?: LeaveJobHandler): void {
     this.handlers.set(name, handler);
+    if (onExhausted !== undefined) {
+      this.exhausted.set(name, onExhausted);
+    }
   }
 }
 
@@ -86,8 +91,21 @@ export class LeaveProcessor extends WorkerHost {
   }
 
   @OnWorkerEvent('failed')
-  onFailed(job: Job | undefined, error: Error): void {
+  async onFailed(job: Job<Record<string, unknown>> | undefined, error: Error): Promise<void> {
     this.logger.warn(`Job ${job?.name ?? '?'} (${job?.id ?? '?'}) failed: ${error.message}`);
+    const exhausted = job === undefined ? undefined : this.extra.exhausted.get(job.name);
+    if (
+      job !== undefined &&
+      exhausted !== undefined &&
+      job.attemptsMade >= (job.opts.attempts ?? 1)
+    ) {
+      await runWithContext(systemContext(job.name), () => exhausted(job.data)).catch(
+        (failure: unknown) =>
+          this.logger.warn(
+            `After ${job.name} failed: ${failure instanceof Error ? failure.message : String(failure)}`,
+          ),
+      );
+    }
   }
 }
 
