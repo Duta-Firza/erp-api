@@ -10,6 +10,7 @@ import { UserTokensService } from '../accounts/user-tokens.service';
 import { GroupRoleAssignmentsService } from '../roles/group-role-assignments.service';
 import { disablesLastActiveSuperAdmin } from '../roles/last-admin';
 import { SessionsService } from '../sessions/sessions.service';
+import { UserAccountChanges } from './user-account-changes';
 
 /**
  * The Group Super Admin's account switches (IAM-04): sign a user out everywhere, disable an account
@@ -25,6 +26,7 @@ export class UserAccountsService {
     private readonly sessions: SessionsService,
     private readonly tokens: UserTokensService,
     private readonly groupRoles: GroupRoleAssignmentsService,
+    private readonly accountChanges: UserAccountChanges,
   ) {}
 
   /** Revokes every session of the user (`revoked_by_admin`), audited with the count. */
@@ -87,6 +89,8 @@ export class UserAccountsService {
         changes: { status: { from: 'active', to: 'disabled' } },
         metadata: { revokedSessions, revokedTokens },
       });
+      // APR-01: their pending approval steps move on (a job, after the commit).
+      await this.accountChanges.userDisabled(userId);
     });
   }
 

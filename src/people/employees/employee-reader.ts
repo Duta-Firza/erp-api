@@ -13,6 +13,7 @@ import {
   isNull,
   lte,
   or,
+  sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { currentUserId } from '../../common/context/request-context';
@@ -655,6 +656,100 @@ export class EmployeeReader {
         .orderBy(asc(employees.id))
         .for('update'),
     );
+  }
+
+  /**
+   * The managers above an employee in the company, nearest first, at most ten levels (APR-01
+   * manager steps), each with their user and status.
+   */
+  async managerChain(
+    companyId: string,
+    employeeId: string,
+  ): Promise<{ employeeId: string; userId: string; status: EmploymentStatus }[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const result = await tx.execute<{
+        id: string;
+        user_id: string;
+        status: EmploymentStatus;
+      }>(sql`
+        with recursive chain (id, manager_id, depth) as (
+          select ${employees.id}, ${employees.managerEmployeeId}, 0
+            from ${employees}
+           where ${employees.companyId} = ${companyId} and ${employees.id} = ${employeeId}
+          union all
+          select e.id, e.manager_employee_id, chain.depth + 1
+            from ${employees} e
+            join chain on e.id = chain.manager_id
+           where e.company_id = ${companyId}
+             and chain.depth < 10
+        )
+        select c.id, e.user_id, e.status
+          from chain c
+          join ${employees} e on e.company_id = ${companyId} and e.id = c.id
+         where c.depth > 0
+         order by c.depth`);
+      return result.rows.map((row) => ({
+        employeeId: row.id,
+        userId: row.user_id,
+        status: row.status,
+      }));
+    });
+  }
+
+  /**
+   * Users with an active employment in the company who hold the position on `date`, as a primary
+   * or concurrent position (APR-01 position steps).
+   */
+  async positionHolderUserIds(
+    companyId: string,
+    positionId: string,
+    date: string,
+  ): Promise<string[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .selectDistinct({ userId: employees.userId })
+        .from(employeePositions)
+        .innerJoin(
+          employees,
+          and(
+            eq(employees.companyId, employeePositions.companyId),
+            eq(employees.id, employeePositions.employeeId),
+          ),
+        )
+        .where(
+          and(
+            eq(employeePositions.companyId, companyId),
+            eq(employeePositions.positionId, positionId),
+            eq(employees.status, 'active'),
+            lte(employeePositions.startDate, date),
+            or(isNull(employeePositions.endDate), gt(employeePositions.endDate, date)),
+          ),
+        );
+      return rows.map((row) => row.userId);
+    });
+  }
+
+  /** The active employee record of each user that has one in the company, by user ID. */
+  async activeEmployeeIdsByUser(
+    companyId: string,
+    userIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .select({ id: employees.id, userId: employees.userId })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.companyId, companyId),
+            inArray(employees.userId, [...new Set(userIds)]),
+            eq(employees.status, 'active'),
+          ),
+        );
+      return new Map(rows.map((row) => [row.userId, row.id]));
+    });
   }
 
   /** Summaries of employees of the company. */

@@ -10,13 +10,16 @@ import { createTestApp } from '../support/create-test-app';
  * Routes that need only a session: they act on the signed-in user's own data, or their service
  * checks access that depends on the request: the upload purpose (files, PLT-02), or the data scope
  * of team attendance (ATT-09: a manager's reports, or the company with `attendance.record.read`),
- * and the person's own notifications, settings and push devices (PLT-04).
+ * the person's own notifications, settings and push devices (PLT-04), and approvals, whose
+ * visibility and decisions come from `approval_assignees` (APR-01).
  */
 const SESSION_ONLY = [
+  'approveApproval',
   'changeMyPassword',
   'completeUpload',
   'createUpload',
   'deleteMyPushSubscription',
+  'getApproval',
   'getEmployeeAttendanceDay',
   'getEmployeeAttendanceMonth',
   'getFileUrl',
@@ -29,6 +32,7 @@ const SESSION_ONLY = [
   'getTeamAttendance',
   'getTeamAttendanceMap',
   'getUnreadNotificationCount',
+  'listApprovalRequestTypes',
   'listMyAttendanceEvents',
   'listMyCompanies',
   'listMyNotificationPreferences',
@@ -39,12 +43,14 @@ const SESSION_ONLY = [
   'markAllNotificationsRead',
   'markNotificationRead',
   'registerMyPushSubscription',
+  'rejectApproval',
   'revokeMyOtherSessions',
   'revokeMySession',
   'sendMyTestPush',
   'setMyDefaultCompany',
   'updateMe',
   'updateMyNotificationPreferences',
+  'withdrawApproval',
 ];
 /** Routes that need no session (IAM-01). */
 const PUBLIC = [
