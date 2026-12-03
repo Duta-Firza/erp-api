@@ -4,6 +4,7 @@ import {
   calendarDateSchema,
   instantSchema,
   searchQuerySchema,
+  timezoneSchema,
 } from '../../common/schemas/common.schemas';
 import { directoryCardSchema } from '../../people/directory/directory.schemas';
 import { attendanceEventFlagSchema, clockEventKindSchema } from '../clock/clock.schemas';
@@ -79,6 +80,11 @@ export const teamPersonSchema = z
 export const teamAttendanceSchema = z
   .object({
     date: calendarDateSchema,
+    timezone: timezoneSchema.meta({
+      description:
+        "The company's default timezone: it resolves the default date (today) and is the one to " +
+        'show the times in. Each event and day also keeps its own attendance timezone.',
+    }),
     scope: teamScopeSchema,
     counts: z
       .object(
@@ -108,6 +114,11 @@ const markerEventSchema = z.object({
 export const teamMapSchema = z
   .object({
     date: calendarDateSchema,
+    timezone: timezoneSchema.meta({
+      description:
+        "The company's default timezone: it resolves the default date (today) and is the one to " +
+        'show the times in. Each event and day also keeps its own attendance timezone.',
+    }),
     scope: teamScopeSchema,
     markers: z
       .array(z.object({ employee: directoryCardSchema, event: markerEventSchema }))

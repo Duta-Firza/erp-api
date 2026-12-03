@@ -7,7 +7,7 @@ import { ClockService } from '../../../src/attendance/clock/clock.service';
 import { AttendanceDaysService } from '../../../src/attendance/days/attendance-days.service';
 import { dedupKey, LocationViewAudit } from '../../../src/attendance/team/location-view-audit';
 import { AttendanceTimezone } from '../../../src/attendance/time/attendance-timezone';
-import { zonedInstant } from '../../../src/attendance/time/local-time';
+import { localDateOf, zonedInstant } from '../../../src/attendance/time/local-time';
 import { runWithContext } from '../../../src/common/context/request-context';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
 import { DbContext } from '../../../src/db/db-context';
@@ -106,7 +106,13 @@ interface Person {
 async function teamOf(who: Hired | { token: string }, query: string) {
   const response = await a.call(who, 'GET', `/api/v1/attendance/team?date=${DATE}${query}`);
   expect(response.statusCode, response.body).toBe(200);
-  return response.json<{ scope: string; counts: Record<string, number>; people: Person[] }>();
+  return response.json<{
+    date: string;
+    timezone: string;
+    scope: string;
+    counts: Record<string, number>;
+    people: Person[];
+  }>();
 }
 
 function locationAudits() {
@@ -125,6 +131,7 @@ describe('GET /api/v1/attendance/team', () => {
   it('shows a manager their direct reports, and every level on request', async () => {
     const direct = await teamOf(people.andi, '');
     expect(direct.scope).toBe('direct');
+    expect(direct).toMatchObject({ date: DATE, timezone: 'Asia/Jakarta' });
     expect(direct.people.map((person) => person.employee.fullName)).toEqual([
       'Dewi Team',
       'Siti Team',
@@ -176,6 +183,19 @@ describe('GET /api/v1/attendance/team', () => {
   });
 });
 
+describe('the team date and timezone', () => {
+  it("defaults the date to today in the company's timezone, which it returns", async () => {
+    const before = localDateOf('Asia/Jakarta', new Date());
+    for (const path of ['team', 'team/map']) {
+      const response = await a.call(a.hr, 'GET', `/api/v1/attendance/${path}`);
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json<{ date: string; timezone: string }>();
+      expect(body.timezone).toBe('Asia/Jakarta');
+      expect([before, localDateOf('Asia/Jakarta', new Date())]).toContain(body.date);
+    }
+  });
+});
+
 describe('GET /api/v1/attendance/team/map', () => {
   it("lists each person's latest event and audits others' coordinates once a day", async () => {
     const before = (await locationAudits()).length;
@@ -186,6 +206,7 @@ describe('GET /api/v1/attendance/team/map', () => {
     );
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json<{
+      timezone: string;
       markers: { employee: { fullName: string }; event: { kind: string; latitude: number } }[];
       withoutLocation: unknown[];
       locations: { code: string }[];
@@ -196,6 +217,7 @@ describe('GET /api/v1/attendance/team/map', () => {
     ]);
     expect(body.markers[0]?.event.latitude).toBe(NEAR_HQ.latitude);
     expect(body.locations.map((location) => location.code)).toEqual(['HQ']);
+    expect(body.timezone).toBe('Asia/Jakarta');
     const audits = await locationAudits();
     expect(audits).toHaveLength(before + 1);
     expect(audits.at(-1)).toMatchObject({
