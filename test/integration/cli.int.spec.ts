@@ -14,7 +14,10 @@ import {
   SEED_PASSWORD,
   SEED_SUPER_ADMIN,
 } from '../../src/cli/commands/seed.command';
-import { SEED_GROUP_HOLIDAYS } from '../../src/cli/commands/seed-attendance';
+import {
+  SEED_FLEXIBLE_SCHEDULE,
+  SEED_GROUP_HOLIDAYS,
+} from '../../src/cli/commands/seed-attendance';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
@@ -22,6 +25,7 @@ import {
   companies,
   companyRoleAssignments,
   departments,
+  employeeSchedules,
   employees,
   groupRoleAssignments,
   groupSettings,
@@ -29,6 +33,7 @@ import {
   roles,
   sessions,
   users,
+  workSchedules,
 } from '../../src/db/schema';
 import { PasswordHasher } from '../../src/iam/passwords/password-hasher';
 import { GroupRoleAssignmentsService } from '../../src/iam/roles/group-role-assignments.service';
@@ -373,6 +378,32 @@ describe('pnpm cli db:seed', () => {
       ),
     );
     expect(dfHolidays).toEqual([{ name: 'Ulang Tahun DF (contoh)', type: 'company' }]);
+
+    // ATT-02: every company has its default schedule; DF also has a flexible one for two people.
+    const schedulesOf = async (companyId: string) =>
+      asSystem(() =>
+        testDb.dbContext.withTenant(companyId, (tx) =>
+          tx
+            .select({
+              id: workSchedules.id,
+              code: workSchedules.code,
+              isDefault: workSchedules.isDefault,
+            })
+            .from(workSchedules)
+            .orderBy(workSchedules.code),
+        ),
+      );
+    expect(await schedulesOf(df?.id ?? '')).toEqual([
+      { id: expect.any(String), code: 'FLEKSIBEL', isDefault: false },
+      { id: expect.any(String), code: 'REGULER', isDefault: true },
+    ]);
+    expect(await schedulesOf(dft?.id ?? '')).toEqual([
+      { id: expect.any(String), code: 'REGULER', isDefault: true },
+    ]);
+    const flexibleAssignments = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) => tx.select().from(employeeSchedules)),
+    );
+    expect(flexibleAssignments).toHaveLength(SEED_FLEXIBLE_SCHEDULE.employees.length);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

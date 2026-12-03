@@ -2,16 +2,38 @@ import { Module } from '@nestjs/common';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
+import { AttendanceCompanyHooks } from './attendance-company-hooks';
 import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
+import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
+import { ScheduleResolver } from './schedules/schedule-resolver';
+import { WorkSchedulesService } from './schedules/work-schedules.service';
+import { AttendanceTimezone } from './time/attendance-timezone';
 
 /**
  * Attendance services without HTTP (ATT): shared by the API (`AttendanceModule`), the worker and the
- * CLI. The calendar resolver is shared with later features (ATT-07, LEV-04).
+ * CLI. The calendar and schedule resolvers are shared with later features (ATT-07, LEV-04). Loading
+ * it registers the company hooks (`AttendanceCompanyHooks`): any process that creates companies or
+ * changes the work week must import it.
  */
 @Module({
   imports: [IamCoreModule, OrgCoreModule, PeopleCoreModule],
-  providers: [HolidaysService, HolidayCalendar],
-  exports: [HolidaysService, HolidayCalendar],
+  providers: [
+    AttendanceTimezone,
+    HolidaysService,
+    HolidayCalendar,
+    WorkSchedulesService,
+    EmployeeSchedulesService,
+    ScheduleResolver,
+    AttendanceCompanyHooks,
+  ],
+  exports: [
+    AttendanceTimezone,
+    HolidaysService,
+    HolidayCalendar,
+    WorkSchedulesService,
+    EmployeeSchedulesService,
+    ScheduleResolver,
+  ],
 })
 export class AttendanceCoreModule {}

@@ -102,6 +102,14 @@ export const PERMISSIONS = {
     scope: 'group',
     description: 'Manage the group calendar of national holidays and collective leave',
   },
+  'attendance.schedule.read': {
+    scope: 'company',
+    description: 'List and view work schedules and their assignments',
+  },
+  'attendance.schedule.manage': {
+    scope: 'company',
+    description: 'Create, edit, archive and restore work schedules, assign them, make the default',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -142,6 +150,8 @@ export const SYSTEM_ROLES = {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.holiday.manage',
+      'attendance.schedule.read',
+      'attendance.schedule.manage',
     ],
   },
   hr_admin: {
@@ -161,6 +171,8 @@ export const SYSTEM_ROLES = {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.holiday.manage',
+      'attendance.schedule.read',
+      'attendance.schedule.manage',
     ],
   },
   /**

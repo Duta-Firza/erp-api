@@ -55,7 +55,12 @@ file purpose, `/api/v1/employee-imports`, the `people-imports` queue (`people.im
 guard (ADR 0011). Holidays (ATT-01): `holidays` (mixed: the group calendar has no company; group
 rows are written in the group context only) and `holiday_exclusions` (tenant), `/api/v1/group/holidays`,
 `/api/v1/holidays` with the observance switch, and the shared calendar resolver `HolidayCalendar`
-(`src/attendance/holidays/`). Setup, environment and conventions are in
+(`src/attendance/holidays/`). Work schedules (ATT-02): `work_schedules` and `employee_schedules`
+(tenant; a `btree_gist` exclusion constraint keeps an employee's assignments from overlapping),
+`/api/v1/work-schedules` with bulk assignment (replace semantics), `/api/v1/employee-schedules/{id}/end`,
+`/api/v1/employees/{id}/schedule(s)`, the default schedule "Reguler" created with each company and
+kept in sync with the company work week through `CompanyLifecycle` (`src/org/companies/`), the
+shared `ScheduleResolver` and the pure lateness thresholds in `schedule-rules.ts`. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -98,7 +103,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
-| `src/attendance/` | `AttendanceCoreModule` (holidays and the calendar resolver), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the company hooks), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers and the attendance timezone. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
@@ -158,6 +163,8 @@ change is any change to a route, a zod request or response schema, a status code
   (`src/iam/access/employment-directory.ts`). The people module registers itself with both at
   startup (`PeopleLookups`), because it depends on those cores and not the other way round. Any
   process that needs employees as members (API, worker, CLI) must import `PeopleCoreModule`.
+  Attendance registers with `CompanyLifecycle` (company created, work week changed) the same way,
+  so any process that creates companies or changes the work week must import `AttendanceCoreModule`.
   Display reads may join other modules' tables read-only (as the audit viewer does); rules and
   writes go through the owning module's service.
 - **Account tokens.** Links in emails carry single-use tokens from `UserTokensService` in the URL

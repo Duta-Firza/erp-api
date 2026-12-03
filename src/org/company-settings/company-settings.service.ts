@@ -5,6 +5,7 @@ import { DbContext, type Transaction } from '../../db/db-context';
 import {
   type CompanySettingsRow,
   companySettings,
+  DEFAULT_WORK_WEEK,
   type IsoWeekday,
   type Locale,
   type Timezone,
@@ -12,6 +13,7 @@ import {
 import { AuditService } from '../../platform/audit/audit.service';
 import { diffChanges, hasChanges } from '../../platform/audit/audit-changes';
 import { CompaniesService } from '../companies/companies.service';
+import { CompanyLifecycle } from '../companies/company-lifecycle';
 import { GroupSettingsService } from '../group-settings/group-settings.service';
 import { createDefaultCompanySettings } from './default-settings';
 import { normalizeWorkWeek } from './work-week';
@@ -40,6 +42,7 @@ export class CompanySettingsService {
     private readonly audit: AuditService,
     private readonly companies: CompaniesService,
     private readonly groupSettings: GroupSettingsService,
+    private readonly lifecycle: CompanyLifecycle,
   ) {}
 
   async get(companyId: string): Promise<CompanySettingsView> {
@@ -65,10 +68,28 @@ export class CompanySettingsService {
   }
 
   /**
-   * Updates the given fields in one transaction. A timezone change is audited as
-   * `company · update` on `defaultTimezone`; the rest as `company_settings · update`.
+   * Locks the company's settings row for the caller's transaction and returns its work week (the
+   * default when the row is missing). ATT-02 locks it before touching the default schedule, so the
+   * schedule and the work week are always locked in the same order.
    */
-  async update(companyId: string, patch: CompanySettingsPatch): Promise<CompanySettingsView> {
+  async lockWorkWeek(companyId: string): Promise<IsoWeekday[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const row = await this.row(tx, companyId, true);
+      return row?.workWeek ?? [...DEFAULT_WORK_WEEK];
+    });
+  }
+
+  /**
+   * Updates the given fields in one transaction. A timezone change is audited as
+   * `company · update` on `defaultTimezone`; the rest as `company_settings · update` (with
+   * `metadata.via` when another setting drove the change, such as the default schedule). A work
+   * week change runs the company hooks (ATT-02: the default schedule follows it).
+   */
+  async update(
+    companyId: string,
+    patch: CompanySettingsPatch,
+    options: { via?: string } = {},
+  ): Promise<CompanySettingsView> {
     const workWeek = patch.workWeek === undefined ? undefined : normalizeWorkWeek(patch.workWeek);
     return this.db.withTenant(companyId, async (tx) => {
       await this.companies.require(companyId);
@@ -102,7 +123,11 @@ export class CompanySettingsService {
           action: 'update',
           companyId,
           changes,
+          metadata: options.via === undefined ? null : { via: options.via },
         });
+        if (changes.workWeek !== undefined && workWeek !== undefined) {
+          await this.lifecycle.workWeekChanged(companyId, workWeek);
+        }
       }
       return this.get(companyId);
     });
