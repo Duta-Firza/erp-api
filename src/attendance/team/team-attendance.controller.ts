@@ -59,6 +59,7 @@ export class TeamAttendanceController {
     const view = await this.team.team(activeCompanyId(), query);
     return {
       date: view.date,
+      timezone: view.timezone,
       scope: view.scope,
       counts: view.counts,
       people: view.people.map(toTeamPerson),
@@ -92,6 +93,7 @@ export class TeamAttendanceController {
     );
     return {
       date: view.date,
+      timezone: view.timezone,
       scope: view.scope,
       markers: view.markers.map(({ card, event, nearestLocation }) => ({
         employee: toCard(card),

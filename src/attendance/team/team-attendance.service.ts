@@ -9,6 +9,7 @@ import {
   attendanceDays,
   attendanceEvents,
   type EmployeeRow,
+  type Timezone,
 } from '../../db/schema';
 import { forbidden } from '../../iam/access/permission.guard';
 import { isGranted } from '../../iam/access/permission-resolution';
@@ -16,6 +17,7 @@ import { WorkLocationsService } from '../../org/work-locations/work-locations.se
 import { type DirectoryCardView, DirectoryReader } from '../../people/directory/directory-reader';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { AttendanceTimezone } from '../time/attendance-timezone';
+import { localDateOf } from '../time/local-time';
 import {
   defaultScope,
   inTile,
@@ -54,6 +56,8 @@ export interface TeamPersonView {
 
 export interface TeamView {
   readonly date: string;
+  /** The company's default timezone: the one that resolves the default date. */
+  readonly timezone: Timezone;
   readonly scope: TeamScope;
   readonly counts: TeamCounts;
   readonly people: TeamPersonView[];
@@ -61,6 +65,8 @@ export interface TeamView {
 
 export interface TeamMapView {
   readonly date: string;
+  /** The company's default timezone: the one that resolves the default date. */
+  readonly timezone: Timezone;
   readonly scope: TeamScope;
   /** The latest event of each person, with coordinates. */
   readonly markers: {
@@ -103,7 +109,8 @@ export class TeamAttendanceService {
   }
 
   async team(companyId: string, query: TeamQuery): Promise<TeamView> {
-    const date = query.date ?? (await this.timezone.companyToday(companyId));
+    const timezone = await this.timezone.ofCompany(companyId);
+    const date = query.date ?? localDateOf(timezone, new Date());
     const { scope, members } = await this.members(companyId, query, date);
     const ids = members.map((member) => member.employee.id);
     const days = new Map(
@@ -128,6 +135,7 @@ export class TeamAttendanceService {
     const { status } = query;
     return {
       date,
+      timezone,
       scope,
       counts: teamCounts(people.map(asTeamDay)),
       people:
@@ -139,7 +147,8 @@ export class TeamAttendanceService {
 
   /** The latest clock event of each person in scope on a date, plus the work locations. */
   async map(companyId: string, query: TeamQuery): Promise<TeamMapView> {
-    const date = query.date ?? (await this.timezone.companyToday(companyId));
+    const timezone = await this.timezone.ofCompany(companyId);
+    const date = query.date ?? localDateOf(timezone, new Date());
     const { scope, members } = await this.members(companyId, query, date);
     const latest = await this.latestEvents(
       companyId,
@@ -173,7 +182,7 @@ export class TeamAttendanceService {
       longitude: location.longitude,
       radiusM: location.radiusM,
     }));
-    return { date, scope, markers, withoutLocation, locations };
+    return { date, timezone, scope, markers, withoutLocation, locations };
   }
 
   /**
