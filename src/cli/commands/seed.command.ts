@@ -10,6 +10,7 @@ import { CompaniesService } from '../../org/companies/companies.service';
 import { GroupSettingsService } from '../../org/group-settings/group-settings.service';
 import { CliError, type CliIo } from '../cli-io';
 import { runBootstrap } from './bootstrap.command';
+import { seedApprovals } from './seed-approvals';
 import { seedAttendance } from './seed-attendance';
 import { seedNotifications } from './seed-notifications';
 import { seedPeople } from './seed-people';
@@ -132,6 +133,9 @@ export async function runSeed(
 
     // ATT: sample holidays.
     await seedAttendance(app, byCode, io);
+
+    // APR-01: DF's two-step leave flow.
+    await seedApprovals(app, byCode, io);
 
     // PLT-04: a few notifications for the bell.
     await seedNotifications(app, byCode, io);

@@ -86,6 +86,805 @@
         ]
       }
     },
+    "/api/v1/approval-flows": {
+      "get": {
+        "description": "Each registered type with its steps (labels in the caller’s language), `isDefault` while the built-in default is in use, and warnings for steps that would fall back today.",
+        "operationId": "listApprovalFlows",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalFlowList"
+                }
+              }
+            },
+            "description": "The flows."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Approval flows",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approval-flows/{requestType}": {
+      "get": {
+        "description": "With the named users and positions.",
+        "operationId": "getApprovalFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestType",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalFlow"
+                }
+              }
+            },
+            "description": "The flow."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: unknown request type."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "One approval flow",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      },
+      "put": {
+        "description": "1 to 5 steps, each with one resolver. Only new requests use it: pending ones keep their snapshot. Audited as approval_flow · update with a diff.",
+        "operationId": "saveApprovalFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestType",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveApprovalFlow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalFlow"
+                }
+              }
+            },
+            "description": "The saved flow."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: unknown request type."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED with field errors: position_not_found, user_not_member, duplicate_step, too_many_steps, or a level outside 2–10."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Save an approval flow",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approval-flows/{requestType}/preview": {
+      "post": {
+        "description": "Who would approve each step for an employee today, with the saved steps or the ones on screen. Nothing is stored.",
+        "operationId": "previewApprovalFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestType",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewApprovalFlow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalFlowPreview"
+                }
+              }
+            },
+            "description": "Each step."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: unknown request type."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED (employee_not_found, or the flow errors of a save)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Try an approval flow",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approval-flows/{requestType}/reset": {
+      "post": {
+        "description": "Back to the built-in default (one direct-manager step). Audited as a reset.",
+        "operationId": "resetApprovalFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestType",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalFlow"
+                }
+              }
+            },
+            "description": "The flow."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: unknown request type."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Reset an approval flow",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approval-request-types": {
+      "get": {
+        "description": "The request types registered with the engine. Labels are i18n keys in the web app.",
+        "operationId": "listApprovalRequestTypes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestTypeList"
+                }
+              }
+            },
+            "description": "The types."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Approval request types",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approvals/{id}": {
+      "get": {
+        "description": "The requester, the card, the steps with their assignees, the history and what the caller may do. Visible to the requester, every current or past assignee and holders of `approvals.request.read`.",
+        "operationId": "getApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDetail"
+                }
+              }
+            },
+            "description": "The approval."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such approval you may see."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "An approval",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approvals/{id}/approve": {
+      "post": {
+        "description": "As a pending assignee of `step`, with an optional note. The first decision wins. After the last step the request module’s handler runs in the same transaction and may refuse with its own code.",
+        "operationId": "approveApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSummary"
+                }
+              }
+            },
+            "description": "The updated approval."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_NOT_APPROVER: you cannot decide this step. TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such approval you may see."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_ALREADY_DECIDED: the instance or the step is no longer pending; the body adds `approvalStatus` (approved, rejected or cancelled), `decidedBy` ({ fullName } or null) and `decidedAt`. The request module may answer its own code (for example LEAVE_BALANCE_INSUFFICIENT)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Approve a step",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approvals/{id}/reassign": {
+      "post": {
+        "description": "Replaces the current step’s approvers with 1–5 members of the company (not the requester), with a reason. Automatic re-resolution then leaves the step alone.",
+        "operationId": "reassignApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSummary"
+                }
+              }
+            },
+            "description": "The updated approval."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN (needs approvals.request.manage). TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such approval."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_ALREADY_DECIDED: the instance or the step is no longer pending; the body adds `approvalStatus` (approved, rejected or cancelled), `decidedBy` ({ fullName } or null) and `decidedAt`."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "REASSIGN_TARGET_INVALID (userIds.N): the requester or a non-member. VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Reassign the current step",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approvals/{id}/reject": {
+      "post": {
+        "description": "As a pending assignee of `step`, with a reason of 5–500 characters.",
+        "operationId": "rejectApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSummary"
+                }
+              }
+            },
+            "description": "The updated approval."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_NOT_APPROVER: you cannot decide this step. TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such approval you may see."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_ALREADY_DECIDED: the instance or the step is no longer pending; the body adds `approvalStatus` (approved, rejected or cancelled), `decidedBy` ({ fullName } or null) and `decidedAt`."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED (reason)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Reject a request",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/approvals/{id}/withdraw": {
+      "post": {
+        "description": "The requester cancels a pending request (`withdrawn`). The module’s handler runs.",
+        "operationId": "withdrawApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSummary"
+                }
+              }
+            },
+            "description": "The updated approval."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_NOT_REQUESTER: only the requester may withdraw. TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such approval you may see."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "APPROVAL_ALREADY_DECIDED: the instance or the step is no longer pending; the body adds `approvalStatus` (approved, rejected or cancelled), `decidedBy` ({ fullName } or null) and `decidedAt`."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Withdraw my request",
+        "tags": [
+          "approvals"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/attendance-policy": {
       "get": {
         "description": "The defaults when the company never had a policy row.",
@@ -11225,6 +12024,883 @@
         ],
         "type": "object"
       },
+      "ApprovalApprover": {
+        "properties": {
+          "avatarUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "avatarUrl"
+        ],
+        "type": "object"
+      },
+      "ApprovalCard": {
+        "description": "From the request module, already translated.",
+        "properties": {
+          "facts": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "type": "object"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "link": {
+            "description": "Company-relative path of the module’s detail page.",
+            "type": "string"
+          },
+          "period": {
+            "nullable": true,
+            "properties": {
+              "from": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "to": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          "requestStatus": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subtitle": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "subtitle",
+          "period",
+          "link",
+          "facts",
+          "requestStatus"
+        ],
+        "type": "object"
+      },
+      "ApprovalDetail": {
+        "properties": {
+          "can": {
+            "properties": {
+              "approve": {
+                "type": "boolean"
+              },
+              "reassign": {
+                "type": "boolean"
+              },
+              "reject": {
+                "type": "boolean"
+              },
+              "withdraw": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "approve",
+              "reject",
+              "withdraw",
+              "reassign"
+            ],
+            "type": "object"
+          },
+          "cancelReason": {
+            "enum": [
+              "withdrawn",
+              "admin",
+              "requester_left",
+              "expired",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/ApprovalCard"
+          },
+          "currentStep": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalHistoryEntry"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "needsAssignment": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "requestType": {
+            "$ref": "#/components/schemas/ApprovalRequestType"
+          },
+          "requester": {
+            "$ref": "#/components/schemas/ApprovalPerson"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          },
+          "stepStartedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "assignees": {
+                  "items": {
+                    "properties": {
+                      "fullName": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "enum": [
+                          "resolver",
+                          "fallback_hr_admin",
+                          "fallback_company_admin",
+                          "reassigned"
+                        ],
+                        "type": "string"
+                      },
+                      "status": {
+                        "enum": [
+                          "pending",
+                          "approved",
+                          "rejected",
+                          "superseded",
+                          "removed"
+                        ],
+                        "type": "string"
+                      },
+                      "userId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "userId",
+                      "fullName",
+                      "source",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "decidedAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "resolver": {
+                  "$ref": "#/components/schemas/ApprovalStepResolver"
+                },
+                "skipReason": {
+                  "enum": [
+                    "self",
+                    "already_approved",
+                    "manager_changed",
+                    "position_changed",
+                    "role_changed",
+                    "approver_left",
+                    "withdrawn",
+                    "admin",
+                    "requester_left",
+                    "expired",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "waiting",
+                    "pending",
+                    "approved",
+                    "rejected",
+                    "skipped",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                "step": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "step",
+                "resolver",
+                "status",
+                "skipReason",
+                "decidedAt",
+                "assignees"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "submittedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "totalSteps": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requestType",
+          "requestId",
+          "status",
+          "currentStep",
+          "totalSteps",
+          "needsAssignment",
+          "cancelReason",
+          "submittedAt",
+          "stepStartedAt",
+          "decidedAt",
+          "requester",
+          "card",
+          "steps",
+          "history",
+          "can"
+        ],
+        "type": "object"
+      },
+      "ApprovalFlow": {
+        "properties": {
+          "isDefault": {
+            "description": "The built-in default is in use (\"Bawaan\").",
+            "type": "boolean"
+          },
+          "references": {
+            "properties": {
+              "positions": {
+                "items": {
+                  "properties": {
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "archived"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "users": {
+                "items": {
+                  "properties": {
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "fullName"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "users",
+              "positions"
+            ],
+            "type": "object"
+          },
+          "requestType": {
+            "$ref": "#/components/schemas/ApprovalRequestType"
+          },
+          "skipRepeatedApprover": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "label": {
+                  "description": "In the caller’s language.",
+                  "type": "string"
+                },
+                "resolver": {
+                  "$ref": "#/components/schemas/ApprovalStepResolver"
+                }
+              },
+              "required": [
+                "resolver",
+                "label"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "updatedBy": {
+            "nullable": true,
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "enum": [
+                    "user_not_member",
+                    "position_archived",
+                    "position_unfilled",
+                    "role_unassigned"
+                  ],
+                  "type": "string"
+                },
+                "step": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "step",
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requestType",
+          "steps",
+          "skipRepeatedApprover",
+          "isDefault",
+          "updatedAt",
+          "updatedBy",
+          "warnings",
+          "references"
+        ],
+        "type": "object"
+      },
+      "ApprovalFlowList": {
+        "items": {
+          "$ref": "#/components/schemas/ApprovalFlow"
+        },
+        "type": "array"
+      },
+      "ApprovalFlowPreview": {
+        "properties": {
+          "steps": {
+            "items": {
+              "properties": {
+                "approvers": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalApprover"
+                  },
+                  "type": "array"
+                },
+                "outcome": {
+                  "enum": [
+                    "approvers",
+                    "skip",
+                    "needs_assignment"
+                  ],
+                  "type": "string"
+                },
+                "skipReason": {
+                  "enum": [
+                    "self",
+                    "already_approved",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "source": {
+                  "enum": [
+                    "resolver",
+                    "fallback_hr_admin",
+                    "fallback_company_admin",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "step": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "step",
+                "outcome",
+                "source",
+                "skipReason",
+                "approvers"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "ApprovalHistoryEntry": {
+        "properties": {
+          "actedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "submit",
+              "approve",
+              "reject",
+              "skip",
+              "reassign",
+              "cancel"
+            ],
+            "type": "string"
+          },
+          "actor": {
+            "properties": {
+              "fullName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "user",
+                  "system"
+                ],
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "nullable": true,
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "userId",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {},
+            "nullable": true,
+            "type": "object"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "self",
+              "already_approved",
+              "manager_changed",
+              "position_changed",
+              "role_changed",
+              "approver_left",
+              "withdrawn",
+              "admin",
+              "requester_left",
+              "expired",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "step": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "step",
+          "actor",
+          "reason",
+          "reasonCode",
+          "metadata",
+          "actedAt"
+        ],
+        "type": "object"
+      },
+      "ApprovalPerson": {
+        "properties": {
+          "avatarUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "employeeId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "positionTitle": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "employeeId",
+          "fullName",
+          "avatarUrl",
+          "positionTitle"
+        ],
+        "type": "object"
+      },
+      "ApprovalRequestType": {
+        "description": "`test_request` exists only in tests.",
+        "enum": [
+          "leave_request",
+          "leave_cancellation",
+          "attendance_correction",
+          "test_request"
+        ],
+        "type": "string"
+      },
+      "ApprovalRequestTypeList": {
+        "items": {
+          "properties": {
+            "module": {
+              "type": "string"
+            },
+            "type": {
+              "$ref": "#/components/schemas/ApprovalRequestType"
+            }
+          },
+          "required": [
+            "type",
+            "module"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "ApprovalStatus": {
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "ApprovalStepResolver": {
+        "description": "Who approves one step.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "direct_manager"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "level": {
+                "maximum": 10,
+                "minimum": 2,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "manager_level_n"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "level"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "enum": [
+                  "hr_admin",
+                  "company_admin"
+                ],
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "role"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "role"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "positionId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "position"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "positionId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "user"
+                ],
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "userId"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ApprovalSummary": {
+        "properties": {
+          "currentStep": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "needsAssignment": {
+            "type": "boolean"
+          },
+          "pendingApprovers": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "userId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "fullName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requestId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "requestType": {
+            "$ref": "#/components/schemas/ApprovalRequestType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          },
+          "totalSteps": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requestType",
+          "requestId",
+          "status",
+          "currentStep",
+          "totalSteps",
+          "pendingApprovers",
+          "needsAssignment"
+        ],
+        "type": "object"
+      },
+      "ApproveApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "step": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "type": "object"
+      },
       "ArchiveCompanyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -17073,6 +18749,10 @@
       },
       "PermissionCode": {
         "enum": [
+          "approvals.flow.manage",
+          "approvals.flow.read",
+          "approvals.request.manage",
+          "approvals.request.read",
           "attendance.day.recompute",
           "attendance.event.create",
           "attendance.event.manage",
@@ -17246,6 +18926,40 @@
           "code",
           "title",
           "archived"
+        ],
+        "type": "object"
+      },
+      "PreviewApprovalFlow": {
+        "additionalProperties": false,
+        "properties": {
+          "employeeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "skipRepeatedApprover": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "resolver": {
+                  "$ref": "#/components/schemas/ApprovalStepResolver"
+                }
+              },
+              "required": [
+                "resolver"
+              ],
+              "type": "object"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "employeeId"
         ],
         "type": "object"
       },
@@ -17552,6 +19266,37 @@
         ],
         "type": "object"
       },
+      "ReassignApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          },
+          "step": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "userIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "step",
+          "userIds",
+          "reason"
+        ],
+        "type": "object"
+      },
       "RecomputeAttendanceDaysAccepted": {
         "description": "Queued; computed in the background.",
         "properties": {
@@ -17615,6 +19360,26 @@
         ],
         "type": "object"
       },
+      "RejectApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          },
+          "step": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReverseGeocodeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -17670,6 +19435,36 @@
           "employee"
         ],
         "type": "string"
+      },
+      "SaveApprovalFlow": {
+        "additionalProperties": false,
+        "properties": {
+          "skipRepeatedApprover": {
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "resolver": {
+                  "$ref": "#/components/schemas/ApprovalStepResolver"
+                }
+              },
+              "required": [
+                "resolver"
+              ],
+              "type": "object"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps",
+          "skipRepeatedApprover"
+        ],
+        "type": "object"
       },
       "ScheduleAssignmentFailureCode": {
         "enum": [

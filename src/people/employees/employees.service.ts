@@ -317,6 +317,13 @@ export class EmployeesService {
           const [from, to] = [before.joinDate, fields.joinDate].sort() as [string, string];
           await this.changes.datesChanged(companyId, id, from, to);
         }
+        if (
+          fields.managerEmployeeId !== undefined &&
+          fields.managerEmployeeId !== before.managerEmployeeId
+        ) {
+          // APR-01: pending manager steps follow the new manager.
+          await this.changes.reportingChanged(companyId, 'manager_changed');
+        }
       }
       return this.get(companyId, id);
     });
@@ -526,6 +533,8 @@ export class EmployeesService {
       );
     }
     await this.departments.clearHead(companyId, employee.id);
+    // APR-01: the person's pending requests are cancelled, and steps they would approve move on.
+    await this.changes.ended(companyId, employee.id);
     const reports = await tx
       .select({ id: employees.id })
       .from(employees)
@@ -546,6 +555,7 @@ export class EmployeesService {
         'manager_employment_ended',
       );
     }
+    await this.changes.reportingChanged(companyId, 'approver_left');
   }
 
   private async setManager(
@@ -568,6 +578,7 @@ export class EmployeesService {
       changes: { managerEmployeeId: { from, to } },
       metadata: { reason },
     });
+    await this.changes.reportingChanged(companyId, 'manager_changed');
   }
 
   private async setPositionEnd(
@@ -596,6 +607,7 @@ export class EmployeesService {
       changes: { endDate: { from: previous, to: endDate } },
       metadata: { ...metadata, employeeId: row?.employeeId ?? null },
     });
+    await this.changes.reportingChanged(companyId, 'position_changed');
   }
 
   private async insertPosition(
@@ -651,6 +663,7 @@ export class EmployeesService {
       changes: createdValues({ employeeId, ...input }),
       ...(auditMetadata === undefined ? {} : { metadata: auditMetadata }),
     });
+    await this.changes.reportingChanged(companyId, 'position_changed');
   }
 
   private async updatePersonData(companyId: string, before: EmployeeRow, patch: EmployeePatch) {

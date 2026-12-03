@@ -137,6 +137,22 @@ export const PERMISSIONS = {
     description:
       'Export the attendance reports to XLSX or CSV, with coordinates in the events view',
   },
+  'approvals.flow.read': {
+    scope: 'company',
+    description: 'View the approval flows of each request type',
+  },
+  'approvals.flow.manage': {
+    scope: 'company',
+    description: 'Edit, reset and try the approval flows',
+  },
+  'approvals.request.read': {
+    scope: 'company',
+    description: 'View every approval in the company and its history',
+  },
+  'approvals.request.manage': {
+    scope: 'company',
+    description: 'Reassign the current step of a pending approval',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -186,6 +202,10 @@ export const SYSTEM_ROLES = {
       'attendance.report.read',
       'attendance.report.export',
       'attendance.event.manage',
+      'approvals.flow.read',
+      'approvals.flow.manage',
+      'approvals.request.read',
+      'approvals.request.manage',
     ],
   },
   hr_admin: {
@@ -214,6 +234,10 @@ export const SYSTEM_ROLES = {
       'attendance.report.read',
       'attendance.report.export',
       'attendance.event.manage',
+      'approvals.flow.read',
+      'approvals.flow.manage',
+      'approvals.request.read',
+      'approvals.request.manage',
     ],
   },
   /**

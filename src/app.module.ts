@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
+import { ApprovalsModule } from './approvals/approvals.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { RequestContextInterceptor } from './common/context/request-context.interceptor';
 import { LifecycleLogger } from './common/lifecycle/lifecycle-logger';
@@ -49,6 +50,7 @@ export class AppModule {
         OrgModule,
         PeopleModule,
         AttendanceModule,
+        ApprovalsModule,
         AuditViewerModule,
         FilesModule,
         NotificationsModule,

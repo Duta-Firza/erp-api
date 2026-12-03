@@ -250,7 +250,11 @@ the `email` queue, one `notification.push` per active subscription) and `notific
 encrypted Web Push through the `PushSender` adapter, 5 attempts with backoff from 1 minute honouring
 `Retry-After`; `404`, `410` and `403` delete the subscription), plus the daily `notifications.purge`
 (03:30 Jakarta time: notifications older than 180 days, in the group context, and subscriptions of
-ended sessions). The `attendance-geocode` queue
+ended sessions). The `approvals` queue (APR-01) runs the hourly `approvals.remind` (the companies at
+local 08:00: one `approval.reminder` per approver with steps waiting over 24 hours) and
+`approvals.assignees.verify` (local 01:00: steps whose approver left, and instances without one),
+and `approvals.user.disabled` (queued after an account is disabled: its pending steps move on in
+every company). The `attendance-geocode` queue
 fills the `address` of clock events outside every work location (`attendance.geocode`, a BullMQ
 limiter of `GEOCODER_RATE_PER_SECOND` across workers, 5 attempts with backoff from 2 minutes). On the
 `attendance-days` queue (ATT-07) it

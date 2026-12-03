@@ -61,6 +61,17 @@ export class GroupRoleAssignmentsService {
     return row !== undefined;
   }
 
+  /** Active users holding a group role (APR-01: `approval.unassigned` goes to the super admins). */
+  async activeHolderIds(roleCode: GroupRoleCode): Promise<string[]> {
+    const rows = await this.db.executor
+      .selectDistinct({ userId: groupRoleAssignments.userId })
+      .from(groupRoleAssignments)
+      .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+      .innerJoin(users, eq(users.id, groupRoleAssignments.userId))
+      .where(and(eq(roles.code, roleCode), eq(users.status, 'active')));
+    return rows.map((row) => row.userId);
+  }
+
   /** Assigns a group role and audits it. `422 USER_NOT_FOUND`, `409 ROLE_ALREADY_ASSIGNED`. */
   async assign(userId: string, roleCode: GroupRoleCode): Promise<GroupRoleAssignmentView> {
     const result = await this.ensureAssigned(userId, roleCode);

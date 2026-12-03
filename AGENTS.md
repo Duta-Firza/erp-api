@@ -109,7 +109,19 @@ caller's transaction without `RETURNING`, delivery queued after the commit throu
 `fetch`, or `none` without `WEB_PUSH_*` keys), the `notification` email template, the endpoints
 `/api/v1/notifications`, `/api/v1/me/notification-preferences`, `/api/v1/push/config` and
 `/api/v1/me/push-subscriptions`, and `pnpm cli push:vapid-keys`. ATT-11's reminder is the type
-`attendance.clock_out_reminder`. Setup, environment and conventions are in
+`attendance.clock_out_reminder`. Approval engine (APR-01): `approval_flows`, `approval_instances`,
+`approval_assignees` (plus `self_read`) and the append-only `approval_actions` (tenant, forced RLS),
+`ApprovalsCoreModule` (`src/approvals/`): the contract in `engine/contract.ts` (the
+`ApprovalEngine` port, `APPROVAL_ENGINE`, and the `ApprovalHandlerRegistry` request modules
+register their handlers with), `ApprovalEngineService` (submit, decide, cancel, reassign,
+re-resolution, the safety check, the reminder digest; the instance row is locked before any
+handler runs), the pure rules in `engine/step-resolution.ts`, `ApproverDirectory` (manager chain,
+position and role holders, membership through people and IAM), the `approval.*` notification types,
+the hooks `EmploymentChanges.reportingChanged`/`ended`, `CompanyRoleChanges` and
+`UserAccountChanges`, the `approvals` queue (`approvals.remind`, `approvals.assignees.verify`,
+`approvals.user.disabled`), `/api/v1/approval-request-types`, `/api/v1/approval-flows` and
+`/api/v1/approvals/{id}` with approve, reject, withdraw and reassign. Tests use the request type
+`test_request` (`test/support/approvals.ts`). Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

@@ -286,6 +286,17 @@ export class UsersService {
     }));
   }
 
+  /** Users by ID (any status). */
+  async findMany(ids: readonly string[]): Promise<UserRow[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.db.executor
+      .select()
+      .from(users)
+      .where(inArray(users.id, [...new Set(ids)]));
+  }
+
   async findById(id: string): Promise<UserRow | undefined> {
     const [row] = await this.db.executor.select().from(users).where(eq(users.id, id)).limit(1);
     return row;

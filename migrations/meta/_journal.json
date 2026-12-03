@@ -316,6 +316,20 @@
       "when": 1796307523223,
       "tag": "0044_platform_notifications_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796308715455,
+      "tag": "0045_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796308715890,
+      "tag": "0046_approvals_rls",
+      "breakpoints": true
     }
   ]
 }

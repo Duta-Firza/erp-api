@@ -9,9 +9,11 @@ import { InvitationExpiry } from './invitations/invitation-expiry';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
 import { CompanyRoleAssignmentsService } from './roles/company-role-assignments.service';
+import { CompanyRoleChanges } from './roles/company-role-changes';
 import { GroupRoleAssignmentsService } from './roles/group-role-assignments.service';
 import { RolesService } from './roles/roles.service';
 import { SessionsService } from './sessions/sessions.service';
+import { UserAccountChanges } from './users/user-account-changes';
 import { UserAccountsService } from './users/user-accounts.service';
 import { UsersService } from './users/users.service';
 
@@ -36,6 +38,8 @@ import { UsersService } from './users/users.service';
     PasswordsService,
     InvitationExpiry,
     UserAccountsService,
+    CompanyRoleChanges,
+    UserAccountChanges,
   ],
   exports: [
     PasswordHasher,
@@ -53,6 +57,8 @@ import { UsersService } from './users/users.service';
     PasswordsService,
     InvitationExpiry,
     UserAccountsService,
+    CompanyRoleChanges,
+    UserAccountChanges,
   ],
 })
 export class IamCoreModule {}

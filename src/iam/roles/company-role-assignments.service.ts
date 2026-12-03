@@ -13,6 +13,7 @@ import {
   isRoleCode,
   type RoleCode,
 } from '../access/permission-catalog';
+import { CompanyRoleChanges } from './company-role-changes';
 import { removesLastHolder } from './last-admin';
 import { RolesService } from './roles.service';
 
@@ -42,6 +43,7 @@ export class CompanyRoleAssignmentsService {
     private readonly db: DbContext,
     private readonly roles: RolesService,
     private readonly audit: AuditService,
+    private readonly roleChanges: CompanyRoleChanges,
   ) {}
 
   /** Role codes the user holds in the company. */
@@ -205,6 +207,7 @@ export class CompanyRoleAssignmentsService {
           companyId,
           changes: createdValues({ scope: 'company', userId, roleCode }),
         });
+        await this.roleChanges.rolesChanged(companyId, userId);
       }
       const [row] = await this.selectViews().where(
         and(
@@ -301,6 +304,38 @@ export class CompanyRoleAssignmentsService {
         companyId,
         metadata: { scope: 'company', userId: row.userId, roleCode: row.roleCode },
       });
+      await this.roleChanges.rolesChanged(companyId, row.userId);
+    });
+  }
+
+  /** Users holding a company role in the company (APR-01 role steps and the fallback). */
+  async holderUserIds(companyId: string, roleCode: AssignableCompanyRoleCode): Promise<string[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .selectDistinct({ userId: companyRoleAssignments.userId })
+        .from(companyRoleAssignments)
+        .innerJoin(roles, eq(roles.id, companyRoleAssignments.roleId))
+        .where(and(eq(companyRoleAssignments.companyId, companyId), eq(roles.code, roleCode)));
+      return rows.map((row) => row.userId);
+    });
+  }
+
+  /** Which of these users hold any company role in the company (membership, APR-01). */
+  async usersWithAnyRole(companyId: string, userIds: readonly string[]): Promise<Set<string>> {
+    if (userIds.length === 0) {
+      return new Set();
+    }
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .selectDistinct({ userId: companyRoleAssignments.userId })
+        .from(companyRoleAssignments)
+        .where(
+          and(
+            eq(companyRoleAssignments.companyId, companyId),
+            inArray(companyRoleAssignments.userId, [...new Set(userIds)]),
+          ),
+        );
+      return new Set(rows.map((row) => row.userId));
     });
   }
 
