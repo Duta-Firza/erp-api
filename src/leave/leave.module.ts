@@ -4,6 +4,11 @@ import { LeaveQueuesModule } from './jobs/leave-queues.module';
 import { LeaveCoreModule } from './leave-core.module';
 import { LeaveLedgerController, MyLeaveLedgerController } from './ledger/ledger.controller';
 import {
+  LeaveCancellationsController,
+  LeaveRequestsController,
+  MyLeaveTypesController,
+} from './requests/leave-requests.controller';
+import {
   LeaveSettingsController,
   LeaveTypesController,
   LeaveTypeTemplatesController,
@@ -18,6 +23,9 @@ import {
     LeaveSettingsController,
     MyLeaveLedgerController,
     LeaveLedgerController,
+    MyLeaveTypesController,
+    LeaveRequestsController,
+    LeaveCancellationsController,
   ],
 })
 export class LeaveModule {}

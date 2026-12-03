@@ -32,6 +32,8 @@ export const FILE_PURPOSE_RULES: Readonly<Record<FilePurpose, PurposeRules>> = {
   avatar: { mimeTypes: IMAGE_TYPES, maxBytes: 2 * MB, scope: 'shared' },
   attachment: { mimeTypes: ATTACHMENT_TYPES, maxBytes: 10 * MB, scope: 'company' },
   import: { mimeTypes: IMPORT_TYPES, maxBytes: 5 * MB, scope: 'company' },
+  /** LEV-04, ATT-12: downloadable only through the module endpoints that check the request. */
+  request_attachment: { mimeTypes: ATTACHMENT_TYPES, maxBytes: 10 * MB, scope: 'company' },
 };
 
 export type UploadProblem = 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE';

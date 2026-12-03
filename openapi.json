@@ -8993,6 +8993,650 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave-cancellations/{id}/withdraw": {
+      "post": {
+        "description": "\"Tarik permintaan pembatalan\".",
+        "operationId": "withdrawLeaveCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveCancellation"
+                }
+              }
+            },
+            "description": "Withdrawn."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_CANCELLATION_NOT_PENDING, APPROVAL_ALREADY_DECIDED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Withdraw my pending cancellation",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests": {
+      "post": {
+        "description": "Under the employee lock: every rule again, the pending request with its counted days, then the approval engine. If every approval step is skipped, the request comes back approved. The same key and payload again answers 200 with the original.",
+        "operationId": "submitLeaveRequest",
+        "parameters": [
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "Submitted."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), NOT_AN_EMPLOYEE or FORBIDDEN."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_OVERLAP (conflicts: [{ requestId, date }]), IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_UNAVAILABLE, LEAVE_NOT_ELIGIBLE (eligibleFrom), LEAVE_RANGE_INVALID, LEAVE_RANGE_TOO_LONG, LEAVE_OUTSIDE_EMPLOYMENT (joinDate, endDate), LEAVE_BEFORE_START_DATE (leaveStartDate), LEAVE_HALF_DAY_NOT_ALLOWED, LEAVE_NO_WORKING_DAYS, LEAVE_NOTICE_TOO_SHORT (earliestStartDate), LEAVE_BACKDATE_TOO_FAR (earliestStartDate), LEAVE_MAX_DAYS_EXCEEDED (maxDays), LEAVE_PERIOD_LIMIT_EXCEEDED (limitDays, usedDays, unit), LEAVE_ATTACHMENT_REQUIRED, LEAVE_ATTACHMENT_NOT_ALLOWED, ATTACHMENT_INVALID, HANDOVER_INVALID, LEAVE_BALANCE_INSUFFICIENT (periodStart, available, requested), IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Submit a leave request",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/preview": {
+      "post": {
+        "description": "Every date with why it counts or not, the effect on each leave year, warnings and errors.",
+        "operationId": "previewLeaveRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeavePreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePreview"
+                }
+              }
+            },
+            "description": "The preview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), NOT_AN_EMPLOYEE or FORBIDDEN."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_UNAVAILABLE, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Preview a leave request",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/{id}": {
+      "get": {
+        "description": "Its days, effect per leave year, attachment name, handover, approval summary, latest cancellation and `can`. For the requester, its approvers and `leave.record.read`.",
+        "operationId": "getLeaveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "The request."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "A leave request",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/{id}/attachment": {
+      "get": {
+        "description": "A presigned URL valid for 5 minutes, for whoever may read the request.",
+        "operationId": "getLeaveAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAttachmentUrl"
+                }
+              }
+            },
+            "description": "The URL."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND (no such request you may read, or no attachment)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download the attachment",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
+      "put": {
+        "description": "The requester, while pending.",
+        "operationId": "replaceLeaveAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveAttachmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "The request."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_REQUEST_NOT_PENDING."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_ATTACHMENT_REQUIRED, LEAVE_ATTACHMENT_NOT_ALLOWED, ATTACHMENT_INVALID."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Replace or remove the attachment",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/{id}/cancellations": {
+      "post": {
+        "description": "\"Ajukan pembatalan\": goes through approval; the leave stays approved meanwhile.",
+        "operationId": "requestLeaveCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestLeaveCancellation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveCancellation"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveCancellation"
+                }
+              }
+            },
+            "description": "Submitted."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (not the requester)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_REQUEST_NOT_APPROVED, LEAVE_CANCELLATION_PENDING, IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_CANCELLATION_TOO_LATE (lastDate), IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Ask to cancel my approved leave",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/{id}/withdraw": {
+      "post": {
+        "description": "\"Batalkan pengajuan\".",
+        "operationId": "withdrawLeaveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "Withdrawn."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (not the requester)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_REQUEST_NOT_PENDING, APPROVAL_ALREADY_DECIDED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Withdraw my pending leave request",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/leave-settings": {
       "get": {
         "description": "With the basis and start-date locks.",
@@ -10547,6 +11191,49 @@
           }
         },
         "summary": "My leave ledger",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/me/leave/types": {
+      "get": {
+        "description": "Active, self-service types for my employment type, with their rules and eligibility.",
+        "operationId": "listMyLeaveTypes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLeaveTypeList"
+                }
+              }
+            },
+            "description": "The types."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or NOT_AN_EMPLOYEE."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My requestable leave types",
         "tags": [
           "leave"
         ],
@@ -18914,7 +19601,8 @@
           "company_logo",
           "avatar",
           "attachment",
-          "import"
+          "import",
+          "request_attachment"
         ],
         "type": "string"
       },
@@ -19847,6 +20535,126 @@
         ],
         "type": "object"
       },
+      "LeaveApprovalSummary": {
+        "nullable": true,
+        "properties": {
+          "currentStep": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "needsAssignment": {
+            "type": "boolean"
+          },
+          "pendingApprovers": {
+            "items": {
+              "properties": {
+                "fullName": {
+                  "type": "string"
+                },
+                "userId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "fullName"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApprovalStatus"
+          },
+          "totalSteps": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "currentStep",
+          "totalSteps",
+          "pendingApprovers",
+          "needsAssignment"
+        ],
+        "type": "object"
+      },
+      "LeaveAttachmentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "fileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      },
+      "LeaveCancellation": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/LeaveApprovalSummary"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "decisionNote": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveRequestId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeaveRequestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "leaveRequestId",
+          "reason",
+          "status",
+          "approval",
+          "decidedAt",
+          "decisionNote",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "LeaveCategory": {
         "enum": [
           "annual",
@@ -20295,6 +21103,206 @@
         },
         "type": "object"
       },
+      "LeavePreview": {
+        "properties": {
+          "attachment": {
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "required",
+              "allowed"
+            ],
+            "type": "object"
+          },
+          "days": {
+            "items": {
+              "properties": {
+                "amount": {
+                  "type": "number"
+                },
+                "attendanceRecorded": {
+                  "type": "boolean"
+                },
+                "counted": {
+                  "type": "boolean"
+                },
+                "date": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "holidayName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "periodStart": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "reason": {
+                  "enum": [
+                    "counted",
+                    "day_off",
+                    "holiday",
+                    "outside_employment",
+                    "before_start_date"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "date",
+                "counted",
+                "amount",
+                "reason",
+                "holidayName",
+                "periodStart",
+                "attendanceRecorded"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "daysCount": {
+            "type": "number"
+          },
+          "errors": {
+            "description": "The codes that block, with their members (for example `eligibleFrom`).",
+            "items": {
+              "additionalProperties": {},
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "periods": {
+            "items": {
+              "properties": {
+                "after": {
+                  "type": "number"
+                },
+                "available": {
+                  "type": "number"
+                },
+                "periodEnd": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "periodStart": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "projected": {
+                  "description": "Includes grants not written yet (\"perkiraan\").",
+                  "type": "boolean"
+                },
+                "requested": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "periodStart",
+                "periodEnd",
+                "available",
+                "requested",
+                "after",
+                "projected"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "dates": {
+                  "items": {
+                    "example": "2026-12-25",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "daysCount",
+          "periods",
+          "attachment",
+          "warnings",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "LeavePreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "endDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "halfDayPart": {
+            "enum": [
+              "first_half",
+              "second_half",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "startDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      },
       "LeaveReconciliationLatest": {
         "description": "The latest run of the company.",
         "properties": {
@@ -20429,6 +21437,315 @@
           "runId"
         ],
         "type": "object"
+      },
+      "LeaveRequestDetail": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/LeaveApprovalSummary"
+          },
+          "attachment": {
+            "nullable": true,
+            "properties": {
+              "fileName": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileName",
+              "mimeType"
+            ],
+            "type": "object"
+          },
+          "can": {
+            "properties": {
+              "hrCancel": {
+                "type": "boolean"
+              },
+              "replaceAttachment": {
+                "type": "boolean"
+              },
+              "requestCancellation": {
+                "type": "boolean"
+              },
+              "withdraw": {
+                "type": "boolean"
+              },
+              "withdrawCancellation": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "withdraw",
+              "requestCancellation",
+              "withdrawCancellation",
+              "replaceAttachment",
+              "hrCancel"
+            ],
+            "type": "object"
+          },
+          "cancelKind": {
+            "enum": [
+              "withdrawn",
+              "cancellation_approved",
+              "hr",
+              "employment_ended",
+              "no_days_left",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancellation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeaveCancellation"
+              }
+            ],
+            "nullable": true
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "properties": {
+                "active": {
+                  "type": "boolean"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "date": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "freedReason": {
+                  "enum": [
+                    "recount",
+                    "employment_ended",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "periodStart": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "portion": {
+                  "enum": [
+                    "full",
+                    "first_half",
+                    "second_half"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "date",
+                "portion",
+                "amount",
+                "periodStart",
+                "active",
+                "freedReason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "daysCount": {
+            "type": "number"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "decisionNote": {
+            "nullable": true,
+            "type": "string"
+          },
+          "employee": {
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "endDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "halfDayPart": {
+            "enum": [
+              "first_half",
+              "second_half",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "handover": {
+            "nullable": true,
+            "properties": {
+              "employeeId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "fullName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "employeeId",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveType": {
+            "properties": {
+              "category": {
+                "$ref": "#/components/schemas/LeaveCategory"
+              },
+              "code": {
+                "type": "string"
+              },
+              "color": {
+                "$ref": "#/components/schemas/LeaveColor"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name",
+              "color",
+              "category"
+            ],
+            "type": "object"
+          },
+          "origin": {
+            "enum": [
+              "self",
+              "hr"
+            ],
+            "type": "string"
+          },
+          "periods": {
+            "items": {
+              "properties": {
+                "days": {
+                  "description": "Net effect on the balance (negative: taken).",
+                  "type": "number"
+                },
+                "periodStart": {
+                  "example": "2026-12-25",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "periodStart",
+                "days"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "startDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeaveRequestStatus"
+          }
+        },
+        "required": [
+          "id",
+          "employee",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "halfDayPart",
+          "daysCount",
+          "reason",
+          "status",
+          "origin",
+          "attachment",
+          "handover",
+          "approval",
+          "decidedAt",
+          "decisionNote",
+          "cancelledAt",
+          "cancelKind",
+          "cancelReason",
+          "createdAt",
+          "days",
+          "periods",
+          "cancellation",
+          "can"
+        ],
+        "type": "object"
+      },
+      "LeaveRequestStatus": {
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "type": "string"
       },
       "LeaveSettings": {
         "properties": {
@@ -21023,6 +22340,144 @@
         ],
         "type": "object"
       },
+      "MyLeaveTypeList": {
+        "items": {
+          "properties": {
+            "category": {
+              "$ref": "#/components/schemas/LeaveCategory"
+            },
+            "code": {
+              "type": "string"
+            },
+            "color": {
+              "$ref": "#/components/schemas/LeaveColor"
+            },
+            "description": {
+              "nullable": true,
+              "type": "string"
+            },
+            "eligible": {
+              "type": "boolean"
+            },
+            "eligibleFrom": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "ruleLine": {
+              "type": "string"
+            },
+            "rules": {
+              "properties": {
+                "allowHalfDay": {
+                  "type": "boolean"
+                },
+                "attachmentMode": {
+                  "enum": [
+                    "none",
+                    "optional",
+                    "required"
+                  ],
+                  "type": "string"
+                },
+                "attachmentRequiredFromDays": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "counting": {
+                  "enum": [
+                    "working_days",
+                    "calendar_days"
+                  ],
+                  "type": "string"
+                },
+                "eligibleGender": {
+                  "enum": [
+                    "any",
+                    "female",
+                    "male"
+                  ],
+                  "type": "string"
+                },
+                "maxBackdateDays": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "maxDaysPerRequest": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "minNoticeDays": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "periodLimitDays": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "periodLimitUnit": {
+                  "enum": [
+                    "month",
+                    "leave_year",
+                    "employment",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string"
+                },
+                "tracksBalance": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "counting",
+                "tracksBalance",
+                "allowHalfDay",
+                "minNoticeDays",
+                "maxBackdateDays",
+                "maxDaysPerRequest",
+                "periodLimitDays",
+                "periodLimitUnit",
+                "attachmentMode",
+                "attachmentRequiredFromDays",
+                "eligibleGender"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "code",
+            "name",
+            "category",
+            "color",
+            "description",
+            "paid",
+            "eligible",
+            "eligibleFrom",
+            "ruleLine",
+            "rules"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "MySession": {
         "description": "One of the signed-in user’s active sessions.",
         "properties": {
@@ -21340,6 +22795,9 @@
           "iam.user.read",
           "leave.balance.adjust",
           "leave.balance.read",
+          "leave.record.read",
+          "leave.request.create",
+          "leave.request.manage",
           "leave.type.manage",
           "leave.type.read",
           "org.company.access_any",
@@ -21949,6 +23407,45 @@
         ],
         "type": "object"
       },
+      "RequestAttachmentUrl": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "fileName",
+          "mimeType"
+        ],
+        "type": "object"
+      },
+      "RequestLeaveCancellation": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReverseGeocodeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -22369,6 +23866,61 @@
         },
         "required": [
           "fileId"
+        ],
+        "type": "object"
+      },
+      "SubmitLeaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentFileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "endDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "halfDayPart": {
+            "enum": [
+              "first_half",
+              "second_half",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "handoverEmployeeId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
+          "startDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "startDate",
+          "endDate",
+          "reason"
         ],
         "type": "object"
       },

@@ -15,6 +15,7 @@ import { CompaniesService } from '../../org/companies/companies.service';
 import { GroupSettingsService } from '../../org/group-settings/group-settings.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { WorkCalendarChanges } from '../calendar/work-calendar-changes';
 import { AttendanceJobs } from '../jobs/attendance-jobs';
 import { addDays, localDateOf, yearBounds } from '../time/local-time';
 import { holidayDates, holidayDuplicate } from './holiday-rules';
@@ -63,6 +64,7 @@ export class HolidaysService {
     private readonly groupSettings: GroupSettingsService,
     private readonly companies: CompaniesService,
     private readonly jobs: AttendanceJobs,
+    private readonly calendarChanges: WorkCalendarChanges,
   ) {}
 
   /** The current year in the group timezone (the default of `/group/holidays`). */
@@ -375,6 +377,8 @@ export class HolidaysService {
           refreshSchedule: false,
           reason: 'holiday',
         });
+        // ATT-13: leave recounts the requests on these dates (LEV-05).
+        await this.calendarChanges.changed({ companyId, employeeIds: 'all', from, to });
       }
     }
   }

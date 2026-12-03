@@ -29,6 +29,7 @@ import type { EmployeeRef } from '../../org/structure/employee-lookup';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges } from '../../platform/audit/audit-changes';
+import { WorkCalendarChanges } from '../calendar/work-calendar-changes';
 import { AttendanceJobs } from '../jobs/attendance-jobs';
 import { AttendanceTimezone } from '../time/attendance-timezone';
 import { addDays } from '../time/local-time';
@@ -77,6 +78,7 @@ export class EmployeeSchedulesService {
     private readonly schedules: WorkSchedulesService,
     private readonly timezone: AttendanceTimezone,
     private readonly jobs: AttendanceJobs,
+    private readonly calendarChanges: WorkCalendarChanges,
   ) {}
 
   /**
@@ -193,6 +195,12 @@ export class EmployeeSchedulesService {
           refreshSchedule: true,
           reason: 'assignment',
         });
+        await this.calendarChanges.changed({
+          companyId,
+          employeeIds: result.assigned,
+          from: effectiveFrom,
+          to: null,
+        });
       }
       return result;
     });
@@ -267,6 +275,17 @@ export class EmployeeSchedulesService {
                 : effectiveTo,
           refreshSchedule: true,
           reason: 'assignment',
+        });
+        await this.calendarChanges.changed({
+          companyId,
+          employeeIds: [before.employeeId],
+          from: addDays(earlier, 1),
+          to:
+            before.effectiveTo === null
+              ? null
+              : before.effectiveTo > effectiveTo
+                ? before.effectiveTo
+                : effectiveTo,
         });
       }
       const [view] = await this.views(tx, companyId, [{ ...before, effectiveTo }]);

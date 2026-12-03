@@ -4,6 +4,7 @@ import { ProblemException } from '../../common/problem/problem.exception';
 import { fieldProblem } from '../../common/problem/problems';
 import type { FilePurpose } from '../../db/schema';
 import { AccessService } from '../../iam/access/access.service';
+import { EmploymentDirectory } from '../../iam/access/employment-directory';
 import { MembershipService } from '../../iam/access/membership.service';
 import type { PermissionCode } from '../../iam/access/permission-catalog';
 import { resolvePermissions } from '../../iam/access/permission-resolution';
@@ -19,6 +20,7 @@ export class FileAccess {
     private readonly membership: MembershipService,
     private readonly companies: CompaniesService,
     private readonly openable: OpenableCompanies,
+    private readonly employments: EmploymentDirectory,
   ) {}
 
   /**
@@ -56,6 +58,20 @@ export class FileAccess {
       case 'import':
         await this.requireCompanyPermission(userId, companyId ?? '', 'people.employee.manage');
         return companyId;
+      case 'request_attachment': {
+        // LEV-04: an active employment in the company, or leave.request.manage (HR records leave).
+        const access = await this.membership.resolve(userId, companyId ?? '');
+        if (
+          !access.canOpen ||
+          !(
+            (await this.employments.activeEmploymentCount(userId, companyId ?? '')) > 0 ||
+            access.permissions.company.has('leave.request.manage')
+          )
+        ) {
+          throw forbidden();
+        }
+        return companyId;
+      }
     }
   }
 
@@ -65,6 +81,14 @@ export class FileAccess {
    * membership.
    */
   async requireDownload(userId: string, purpose: FilePurpose, companyId: string): Promise<void> {
+    if (purpose === 'request_attachment') {
+      // LEV-04: only the module endpoints, which check who may see the request, hand these out.
+      throw new ProblemException({
+        status: 404,
+        code: 'NOT_FOUND',
+        detail: 'Download this file from its request.',
+      });
+    }
     if (purpose === 'import') {
       await this.requireCompanyPermission(userId, companyId, 'people.employee.manage');
     }

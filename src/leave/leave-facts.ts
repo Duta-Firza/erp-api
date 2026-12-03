@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { and, countDistinct, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { DbContext } from '../db/db-context';
-import { leaveLedger } from '../db/schema';
+import { leaveLedger, leaveRequestDays, leaveRequests } from '../db/schema';
 
 /**
  * Facts about a company's leave that several rules need (LEV-01 to LEV-03): usage counts, the
@@ -12,8 +12,15 @@ import { leaveLedger } from '../db/schema';
 export class LeaveFacts {
   constructor(private readonly db: DbContext) {}
 
-  async pendingRequestCounts(_companyId: string): Promise<Map<string, number>> {
-    return new Map();
+  /** Pending requests per type. */
+  async pendingRequestCounts(companyId: string): Promise<Map<string, number>> {
+    const rows = await this.db
+      .requireTransaction()
+      .select({ typeId: leaveRequests.leaveTypeId, value: count() })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.companyId, companyId), eq(leaveRequests.status, 'pending')))
+      .groupBy(leaveRequests.leaveTypeId);
+    return new Map(rows.map((row) => [row.typeId, row.value]));
   }
 
   /** Employees with ledger rows, per type. */
@@ -54,24 +61,73 @@ export class LeaveFacts {
     );
   }
 
-  /** Pending counted days of an employee and type, by leave year (LEV-04 fills it in). */
+  /** Pending counted days of an employee and type, by leave year (LEV-03, LEV-04). */
   async pendingDays(
-    _companyId: string,
-    _employeeId: string,
-    _leaveTypeId: string,
+    companyId: string,
+    employeeId: string,
+    leaveTypeId: string,
+    excludeRequestId?: string,
   ): Promise<Map<string, number>> {
-    return new Map();
+    const rows = await this.pendingRows(companyId, employeeId, leaveTypeId, excludeRequestId);
+    const sums = new Map<string, number>();
+    for (const row of rows) {
+      sums.set(
+        row.periodStart,
+        Math.round(((sums.get(row.periodStart) ?? 0) + row.amount) * 100) / 100,
+      );
+    }
+    return sums;
   }
 
-  /** Pending counted days of a leave year dated on or before `date` (LEV-04 fills it in). */
+  /** Pending counted days of a leave year dated on or before `date` (carried-days expiry). */
   async pendingDaysUpTo(
-    _companyId: string,
-    _employeeId: string,
-    _leaveTypeId: string,
-    _periodStart: string,
-    _date: string,
+    companyId: string,
+    employeeId: string,
+    leaveTypeId: string,
+    periodStart: string,
+    date: string,
   ): Promise<number> {
-    return 0;
+    const rows = await this.pendingRows(companyId, employeeId, leaveTypeId);
+    return (
+      Math.round(
+        rows
+          .filter((row) => row.periodStart === periodStart && row.date <= date)
+          .reduce((sum, row) => sum + row.amount, 0) * 100,
+      ) / 100
+    );
+  }
+
+  private pendingRows(
+    companyId: string,
+    employeeId: string,
+    leaveTypeId: string,
+    excludeRequestId?: string,
+  ) {
+    return this.db
+      .requireTransaction()
+      .select({
+        periodStart: leaveRequestDays.periodStart,
+        date: leaveRequestDays.date,
+        amount: leaveRequestDays.amount,
+      })
+      .from(leaveRequestDays)
+      .innerJoin(
+        leaveRequests,
+        and(
+          eq(leaveRequests.companyId, leaveRequestDays.companyId),
+          eq(leaveRequests.id, leaveRequestDays.leaveRequestId),
+        ),
+      )
+      .where(
+        and(
+          eq(leaveRequestDays.companyId, companyId),
+          eq(leaveRequestDays.employeeId, employeeId),
+          eq(leaveRequests.leaveTypeId, leaveTypeId),
+          eq(leaveRequests.status, 'pending'),
+          eq(leaveRequestDays.active, true),
+          excludeRequestId === undefined ? undefined : ne(leaveRequests.id, excludeRequestId),
+        ),
+      );
   }
 
   private async exists(condition: ReturnType<typeof and>): Promise<boolean> {

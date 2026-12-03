@@ -5,6 +5,8 @@ import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCompanyHooks } from './attendance-company-hooks';
+import { WorkCalendarChanges } from './calendar/work-calendar-changes';
+import { WorkingCalendar } from './calendar/working-calendar';
 import { ClockService } from './clock/clock.service';
 import { HrClockOutService } from './clock/hr-clock-out.service';
 import { AttendanceDayReader } from './days/attendance-day-reader';
@@ -61,6 +63,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceReportExporter,
     AttendanceCompanyHooks,
     AttendanceNotificationTypes,
+    WorkCalendarChanges,
+    WorkingCalendar,
   ],
   exports: [
     REVERSE_GEOCODER,
@@ -82,6 +86,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     TeamAttendanceService,
     AttendanceReportsService,
     AttendanceReportExporter,
+    WorkCalendarChanges,
+    WorkingCalendar,
   ],
 })
 export class AttendanceCoreModule {}

@@ -71,6 +71,8 @@ describe('permission catalog', () => {
       'leave.type.manage',
       'leave.balance.read',
       'leave.balance.adjust',
+      'leave.record.read',
+      'leave.request.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -104,6 +106,8 @@ describe('permission catalog', () => {
       'leave.type.manage',
       'leave.balance.read',
       'leave.balance.adjust',
+      'leave.record.read',
+      'leave.request.manage',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',
@@ -112,6 +116,7 @@ describe('permission catalog', () => {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.event.create',
+      'leave.request.create',
     ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);
   });

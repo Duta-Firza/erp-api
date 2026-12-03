@@ -140,8 +140,17 @@ pure close, expiry and grant rules in `ledger/ledger-rules.ts`, `LeaveAccrualTic
 with `registerCheck`), the `leave` queue (`leave.accrual.tick`, `leave.expiry.warn`,
 `leave.reconcile`, all hourly by local hour), `/api/v1/me/leave/ledger`,
 `/api/v1/leave/employees/{id}/ledger`, `/api/v1/leave/reconciliation(/run)` and
-`pnpm cli leave:reconcile [--company <code>]` (exit code 1 on errors). Setup, environment and
-conventions are in
+`pnpm cli leave:reconcile [--company <code>]` (exit code 1 on errors). Leave requests (LEV-04,
+LEV-05): `leave_requests`, `leave_request_days` (an exclusion constraint on employee, date and the
+generated `slot` among active days) and `leave_cancellations`; the pure counting in
+`requests/leave-counting.ts` over attendance's `WorkingCalendar`; `LeaveRequestEvaluator` (every
+rule, the available balance with projected grants and carry-in); `LeaveRequestsService` (preview,
+submit under the employee lock then `ApprovalEngine.submit`, `Idempotency-Key`, attachments on the
+restricted `request_attachment` purpose, withdrawal, cancellation requests);
+`LeaveApprovalHandlers` (`leave_request` and `leave_cancellation`); `LeaveRecountService`
+(`leave.requests.recount` after attendance's `WorkCalendarChanges` and people's employment date
+changes); the endpoints `/api/v1/me/leave/types`, `/api/v1/leave-requests` and
+`/api/v1/leave-cancellations/{id}/withdraw`. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
