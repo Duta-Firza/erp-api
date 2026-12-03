@@ -11,7 +11,7 @@ export interface CompanyLifecycleListener {
   /** A company was just created (ORG-02), with its settings row (ORG-07). */
   companyCreated(companyId: string, settings: { readonly workWeek: IsoWeekday[] }): Promise<void>;
   /** The company work week changed (ORG-07). */
-  workWeekChanged(companyId: string, workWeek: IsoWeekday[]): Promise<void>;
+  workWeekChanged?(companyId: string, workWeek: IsoWeekday[]): Promise<void>;
 }
 
 /**
@@ -35,7 +35,7 @@ export class CompanyLifecycle {
 
   async workWeekChanged(companyId: string, workWeek: IsoWeekday[]): Promise<void> {
     for (const listener of this.listeners) {
-      await listener.workWeekChanged(companyId, workWeek);
+      await listener.workWeekChanged?.(companyId, workWeek);
     }
   }
 }

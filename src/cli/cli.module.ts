@@ -6,6 +6,7 @@ import type { AppEnv } from '../config/env';
 import { DatabaseModule } from '../db/database.module';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { queueRootModule } from '../jobs/queue-root.module';
+import { LeaveCoreModule } from '../leave/leave-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { EmailModule } from '../platform/email/email.module';
@@ -39,6 +40,7 @@ export class CliModule {
         PeopleCoreModule,
         AttendanceCoreModule,
         ApprovalsCoreModule,
+        LeaveCoreModule,
         ...(options.queues === true ? [queueRootModule(), EmailModule] : []),
       ],
     };

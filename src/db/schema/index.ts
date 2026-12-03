@@ -4,6 +4,7 @@ export * from './approvals';
 export * from './attendance';
 export * from './columns';
 export * from './iam';
+export * from './leave';
 export * from './org';
 export * from './people';
 export * from './platform';

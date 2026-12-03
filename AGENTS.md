@@ -125,7 +125,14 @@ the hooks `EmploymentChanges.reportingChanged`/`ended`, `CompanyRoleChanges` and
 (`/api/v1/approvals/summary`, `/inbox`, `/mine`, `GET /api/v1/approvals` for
 `approvals.request.read`, and the self-context `/api/v1/me/approvals/summary`), bulk approval
 (`/api/v1/approvals/bulk-approve`, `@OwnTransactions()`: each item in its own tenant transaction),
-and `canApprove` on `/me` companies through the IAM port `CompanyCapabilities`. Setup, environment
+and `canApprove` on `/me` companies through the IAM port `CompanyCapabilities`. Leave types and
+policies (LEV-01, LEV-02): `leave_settings`, `leave_types` and `leave_policies` (tenant, forced
+RLS, no deletes), `LeaveCoreModule` (`src/leave/`): the statutory templates in code
+(`types/leave-type-templates.ts`, copied into each company by the migration backfill and by
+`CompanyLifecycle` through `LeaveSetupService`), the pure rules in `policies/policy-rules.ts` (policy
+validation, leave years, eligibility, proration, monthly accrual, milestones), `/api/v1/leave-types`
+(with `/policy`, `/archive`, `/restore`, `/mark-reviewed`), `/api/v1/leave-type-templates` and
+`/api/v1/leave-settings`. `LeaveFacts` answers the usage and lock questions. Setup, environment
 and conventions are in
 [README.md](README.md).
 

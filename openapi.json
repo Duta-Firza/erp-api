@@ -8993,6 +8993,739 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave-settings": {
+      "get": {
+        "description": "With the basis and start-date locks.",
+        "operationId": "getLeaveSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveSettings"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Leave settings",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
+      "patch": {
+        "description": "Audited with a diff.",
+        "operationId": "updateLeaveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLeaveSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveSettings"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_YEAR_BASIS_LOCKED, LEAVE_START_DATE_LOCKED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_START_DATE_INVALID (more than a year from today), VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Change the leave settings",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-type-templates": {
+      "get": {
+        "description": "Templates not in the company, plus those whose type is archived (archivedTypeId).",
+        "operationId": "listLeaveTypeTemplates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeTemplateList"
+                }
+              }
+            },
+            "description": "The templates."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Leave type templates",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types": {
+      "get": {
+        "description": "Grouped by category, each with its policy, review state and usage counts.",
+        "operationId": "listLeaveTypes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeArchived",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeList"
+                }
+              }
+            },
+            "description": "The types."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Leave types",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "From a template (`templateCode`) or a custom type with the LEV-02 defaults for every policy field not sent. Audited as leave_type · create.",
+        "operationId": "createLeaveType",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveType"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type with its policy."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_CODE_TAKEN (code or templateCode), LEAVE_TEMPLATE_UNKNOWN, VALIDATION_FAILED with field errors: entitlement_required, balance_required, milestone_required, period_limit_incomplete, notice_and_backdate, attachment_threshold_mode."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Add a leave type",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types/{id}": {
+      "get": {
+        "description": "With its policy and template code.",
+        "operationId": "getLeaveType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "A leave type",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
+      "patch": {
+        "description": "Audited with a diff. Editing does not mark the type reviewed.",
+        "operationId": "updateLeaveType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLeaveType"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_CODE_TAKEN (code), VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Edit a leave type",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types/{id}/archive": {
+      "post": {
+        "description": "It leaves the request form and the ledger jobs; pending requests continue.",
+        "operationId": "archiveLeaveType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_ALREADY_ARCHIVED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Archive a leave type",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types/{id}/mark-reviewed": {
+      "post": {
+        "description": "\"Tandai sudah diverifikasi\". Audited as leave_type · review.",
+        "operationId": "markLeaveTypeReviewed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Mark a leave type reviewed",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types/{id}/policy": {
+      "patch": {
+        "description": "Any policy field. Applies to requests submitted afterwards and to the next ledger run; written entries never change.",
+        "operationId": "updateLeavePolicy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeavePolicyPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type with its policy."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_IN_USE: the type has ledger entries, so its balance cannot be turned off."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED with field errors: entitlement_required, balance_required, milestone_required, period_limit_incomplete, notice_and_backdate, attachment_threshold_mode."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Edit a leave policy",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-types/{id}/restore": {
+      "post": {
+        "description": "\"Pulihkan\".",
+        "operationId": "restoreLeaveType",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveType"
+                }
+              }
+            },
+            "description": "The type."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_NOT_ARCHIVED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Restore a leave type",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/me": {
       "get": {
         "description": "Profile, group roles and permissions, and the companies the user can open. Display only: the API enforces every permission itself.",
@@ -16169,6 +16902,45 @@
         ],
         "type": "object"
       },
+      "CreateLeaveType": {
+        "additionalProperties": false,
+        "description": "`{ templateCode }`, or a custom type: code, name, category, color, paid (required).",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/LeaveCategory"
+          },
+          "code": {
+            "pattern": "^[A-Z0-9_]{1,30}$",
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/LeaveColor"
+          },
+          "description": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/LeavePolicyPatch"
+          },
+          "templateCode": {
+            "description": "Create from this template; send nothing else.",
+            "maxLength": 30,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreatePositionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -18825,6 +19597,520 @@
         ],
         "type": "object"
       },
+      "LeaveCategory": {
+        "enum": [
+          "annual",
+          "sick",
+          "menstrual",
+          "maternity",
+          "miscarriage",
+          "paternity",
+          "special",
+          "long_rest",
+          "religious",
+          "other",
+          "unpaid"
+        ],
+        "type": "string"
+      },
+      "LeaveColor": {
+        "enum": [
+          "blue",
+          "green",
+          "amber",
+          "red",
+          "purple",
+          "teal",
+          "pink",
+          "gray"
+        ],
+        "type": "string"
+      },
+      "LeavePolicy": {
+        "properties": {
+          "accrualMethod": {
+            "enum": [
+              "upfront",
+              "monthly",
+              "milestone",
+              "none"
+            ],
+            "type": "string"
+          },
+          "allowHalfDay": {
+            "type": "boolean"
+          },
+          "attachmentMode": {
+            "enum": [
+              "none",
+              "optional",
+              "required"
+            ],
+            "type": "string"
+          },
+          "attachmentRequiredFromDays": {
+            "maximum": 366,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "carryOverExpiryMonths": {
+            "description": "Null: never.",
+            "maximum": 24,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "carryOverMaxDays": {
+            "description": "Null: no limit.",
+            "maximum": 365,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "counting": {
+            "enum": [
+              "working_days",
+              "calendar_days"
+            ],
+            "type": "string"
+          },
+          "eligibilityMonths": {
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "eligibleEmploymentTypes": {
+            "items": {
+              "enum": [
+                "permanent",
+                "contract",
+                "probation",
+                "intern",
+                "freelance"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "eligibleGender": {
+            "enum": [
+              "any",
+              "female",
+              "male"
+            ],
+            "type": "string"
+          },
+          "entitlementDays": {
+            "maximum": 365,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "firstYearProration": {
+            "type": "boolean"
+          },
+          "maxBackdateDays": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxDaysPerRequest": {
+            "maximum": 366,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "milestoneYears": {
+            "maximum": 20,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "minNoticeDays": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "negativeLimitDays": {
+            "maximum": 30,
+            "minimum": 0,
+            "type": "number"
+          },
+          "periodLimitDays": {
+            "maximum": 366,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "periodLimitUnit": {
+            "enum": [
+              "month",
+              "leave_year",
+              "employment",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "selfService": {
+            "type": "boolean"
+          },
+          "tracksBalance": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "counting",
+          "tracksBalance",
+          "accrualMethod",
+          "entitlementDays",
+          "eligibilityMonths",
+          "milestoneYears",
+          "firstYearProration",
+          "carryOverMaxDays",
+          "carryOverExpiryMonths",
+          "negativeLimitDays",
+          "allowHalfDay",
+          "minNoticeDays",
+          "maxBackdateDays",
+          "maxDaysPerRequest",
+          "periodLimitDays",
+          "periodLimitUnit",
+          "attachmentMode",
+          "attachmentRequiredFromDays",
+          "eligibleEmploymentTypes",
+          "eligibleGender",
+          "selfService"
+        ],
+        "type": "object"
+      },
+      "LeavePolicyPatch": {
+        "additionalProperties": false,
+        "description": "Any policy field; the rest keep their value.",
+        "properties": {
+          "accrualMethod": {
+            "enum": [
+              "upfront",
+              "monthly",
+              "milestone",
+              "none"
+            ],
+            "type": "string"
+          },
+          "allowHalfDay": {
+            "type": "boolean"
+          },
+          "attachmentMode": {
+            "enum": [
+              "none",
+              "optional",
+              "required"
+            ],
+            "type": "string"
+          },
+          "attachmentRequiredFromDays": {
+            "maximum": 366,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "carryOverExpiryMonths": {
+            "description": "Null: never.",
+            "maximum": 24,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "carryOverMaxDays": {
+            "description": "Null: no limit.",
+            "maximum": 365,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "counting": {
+            "enum": [
+              "working_days",
+              "calendar_days"
+            ],
+            "type": "string"
+          },
+          "eligibilityMonths": {
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "eligibleEmploymentTypes": {
+            "items": {
+              "enum": [
+                "permanent",
+                "contract",
+                "probation",
+                "intern",
+                "freelance"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "eligibleGender": {
+            "enum": [
+              "any",
+              "female",
+              "male"
+            ],
+            "type": "string"
+          },
+          "entitlementDays": {
+            "maximum": 365,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "firstYearProration": {
+            "type": "boolean"
+          },
+          "maxBackdateDays": {
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxDaysPerRequest": {
+            "maximum": 366,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "milestoneYears": {
+            "maximum": 20,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "minNoticeDays": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "negativeLimitDays": {
+            "maximum": 30,
+            "minimum": 0,
+            "type": "number"
+          },
+          "periodLimitDays": {
+            "maximum": 366,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "periodLimitUnit": {
+            "enum": [
+              "month",
+              "leave_year",
+              "employment",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "selfService": {
+            "type": "boolean"
+          },
+          "tracksBalance": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LeaveSettings": {
+        "properties": {
+          "basisLocked": {
+            "type": "boolean"
+          },
+          "cancellationWindowDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "expiryWarningDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "leaveStartDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "leaveYearBasis": {
+            "enum": [
+              "calendar",
+              "anniversary"
+            ],
+            "type": "string"
+          },
+          "startDateLocked": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveYearBasis",
+          "leaveStartDate",
+          "expiryWarningDays",
+          "cancellationWindowDays",
+          "basisLocked",
+          "startDateLocked",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "LeaveType": {
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "balanceHolderCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "category": {
+            "$ref": "#/components/schemas/LeaveCategory"
+          },
+          "code": {
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/LeaveColor"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "pendingRequestCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/LeavePolicy"
+          },
+          "reviewed": {
+            "description": "False: \"Belum diverifikasi\".",
+            "type": "boolean"
+          },
+          "reviewedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "ruleLine": {
+            "description": "In Indonesian, for example \"12 hari/tahun · …\".",
+            "type": "string"
+          },
+          "sortOrder": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "templateCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "category",
+          "description",
+          "color",
+          "paid",
+          "templateCode",
+          "reviewed",
+          "reviewedAt",
+          "sortOrder",
+          "archived",
+          "policy",
+          "ruleLine",
+          "pendingRequestCount",
+          "balanceHolderCount",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "LeaveTypeList": {
+        "items": {
+          "$ref": "#/components/schemas/LeaveType"
+        },
+        "type": "array"
+      },
+      "LeaveTypeTemplateList": {
+        "items": {
+          "properties": {
+            "archivedTypeId": {
+              "description": "Set when the company archived this template’s type: offer \"Pulihkan\".",
+              "format": "uuid",
+              "nullable": true,
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "category": {
+              "$ref": "#/components/schemas/LeaveCategory"
+            },
+            "legalBasis": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "templateCode": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "templateCode",
+            "name",
+            "category",
+            "summary",
+            "legalBasis",
+            "archivedTypeId"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "Locale": {
         "enum": [
           "id",
@@ -19549,6 +20835,8 @@
           "iam.role_assignment.read",
           "iam.user.manage",
           "iam.user.read",
+          "leave.type.manage",
+          "leave.type.read",
           "org.company.access_any",
           "org.company.archive",
           "org.company.create",
@@ -21386,6 +22674,69 @@
             "example": 3,
             "maximum": 99,
             "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateLeaveSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellationWindowDays": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expiryWarningDays": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "leaveStartDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "leaveYearBasis": {
+            "enum": [
+              "calendar",
+              "anniversary"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateLeaveType": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/LeaveCategory"
+          },
+          "code": {
+            "pattern": "^[A-Z0-9_]{1,30}$",
+            "type": "string"
+          },
+          "color": {
+            "$ref": "#/components/schemas/LeaveColor"
+          },
+          "description": {
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           }
         },
