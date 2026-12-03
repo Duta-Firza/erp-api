@@ -729,6 +729,24 @@ export class EmployeeReader {
     });
   }
 
+  /** Whether the employee has active direct reports (APR-02 `canApprove`). */
+  async hasActiveReports(companyId: string, employeeId: string): Promise<boolean> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.companyId, companyId),
+            eq(employees.managerEmployeeId, employeeId),
+            eq(employees.status, 'active'),
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
+    });
+  }
+
   /** The active employee record of each user that has one in the company, by user ID. */
   async activeEmployeeIdsByUser(
     companyId: string,
