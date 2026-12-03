@@ -8,6 +8,7 @@ import { queueRootModule } from '../jobs/queue-root.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { EmailModule } from '../platform/email/email.module';
+import { NotificationsCoreModule } from '../platform/notifications/notifications-core.module';
 import { PlatformModule } from '../platform/platform.module';
 import { StorageModule } from '../platform/storage/storage.module';
 
@@ -30,6 +31,7 @@ export class CliModule {
         ConfigModule.forRoot(env),
         DatabaseModule,
         PlatformModule,
+        NotificationsCoreModule,
         StorageModule,
         IamCoreModule,
         OrgCoreModule,

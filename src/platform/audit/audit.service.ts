@@ -29,6 +29,12 @@ export interface AuditEntry {
    * login or a failed login for an existing account.
    */
   readonly actorUserId?: string;
+  /**
+   * Records the entry as the system's even inside a user's request, for what the system does on
+   * its own as a consequence (an approval step re-resolved after an HR change, a push subscription
+   * removed over the limit, PLT-04 and APR-01).
+   */
+  readonly asSystem?: boolean;
 }
 
 /**
@@ -49,7 +55,10 @@ export class AuditService {
     if (context === undefined) {
       throw new Error('AuditService.record() needs a request, job or CLI context');
     }
-    const actor = actorColumns(context.actor, entry.actorUserId);
+    const actor =
+      entry.asSystem === true
+        ? { actorType: 'system' as const, actorUserId: null }
+        : actorColumns(context.actor, entry.actorUserId);
     const active = this.db.current;
     const companyId =
       entry.companyId !== undefined

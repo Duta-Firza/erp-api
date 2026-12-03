@@ -16,6 +16,7 @@ import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
 import { AttendanceJobs } from './jobs/attendance-jobs';
 import { LocationAnonymizer } from './jobs/location-anonymizer';
+import { AttendanceNotificationTypes } from './notifications/attendance-notification-types';
 import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { AttendanceReportExporter } from './reports/attendance-report-exporter';
 import { AttendanceReportsService } from './reports/attendance-reports.service';
@@ -59,6 +60,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceReportsService,
     AttendanceReportExporter,
     AttendanceCompanyHooks,
+    AttendanceNotificationTypes,
   ],
   exports: [
     REVERSE_GEOCODER,

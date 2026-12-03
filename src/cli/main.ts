@@ -6,6 +6,7 @@ import { CliModule } from './cli.module';
 import { CliError, type CliIo } from './cli-io';
 import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
 import { runEmailTest } from './commands/email-test.command';
+import { runPushVapidKeys } from './commands/push-vapid-keys.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
 import { runStorageSetup } from './commands/storage-setup.command';
@@ -26,6 +27,8 @@ Commands:
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
   storage:setup
       Sets the bucket's CORS rule so browsers on APP_ORIGIN can upload and download. Idempotent.
+  push:vapid-keys
+      Prints a new Web Push (VAPID) key pair for WEB_PUSH_VAPID_PUBLIC_KEY and _PRIVATE_KEY.
 
 Passwords are asked twice on the terminal, or read from standard input with --password-stdin.
 They are never accepted as arguments.
@@ -78,6 +81,7 @@ function parse(argv: string[]) {
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
       case 'storage:setup':
+      case 'push:vapid-keys':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
       case 'email:test': {
@@ -110,6 +114,12 @@ async function main(): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`${message}\n\n${USAGE}`);
     process.exitCode = 2;
+    return;
+  }
+
+  if (parsed.command === 'push:vapid-keys') {
+    // Needs no database or configuration.
+    runPushVapidKeys(out);
     return;
   }
 

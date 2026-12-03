@@ -96,7 +96,20 @@ the shared CSV writer in `src/common/export/csv-writer.ts`. Missing clock-out (A
 `attendance_clock_out_reminder` email), `incompleteDays` on Today, and the HR clock-out
 (`HrClockOutService`, source `hr`, flag `manual`) at
 `POST /api/v1/attendance/employees/{id}/days/{date}/clock-out`; the pure rules are in
-`src/attendance/reminders/clock-out-rules.ts`. Setup, environment and conventions are in
+`src/attendance/reminders/clock-out-rules.ts`. Notifications (PLT-04, ADR 0013): `notifications`
+(per person with an optional company; forced RLS with `self_read`, `self_update` (only `read_at`),
+`tenant_or_group_insert`, `group_read` and `group_purge`), the group-scoped
+`notification_preferences` and `push_subscriptions` (tied to a session), the global
+`NotificationsCoreModule` (`src/platform/notifications/`): the type registry `NotificationTypes`
+(modules register their types at startup, each with a zod payload, defaults and an `id`/`en`
+renderer with `full` and `public` variants), `NotificationService.notify`/`notifyMany` (stored in the
+caller's transaction without `RETURNING`, delivery queued after the commit through
+`NotificationJobs`), the `notifications` queue (`notification.deliver`, `notification.push`, daily
+`notifications.purge`), the `PushSender` adapter (`webpush` with the `web-push` library behind
+`fetch`, or `none` without `WEB_PUSH_*` keys), the `notification` email template, the endpoints
+`/api/v1/notifications`, `/api/v1/me/notification-preferences`, `/api/v1/push/config` and
+`/api/v1/me/push-subscriptions`, and `pnpm cli push:vapid-keys`. ATT-11's reminder is the type
+`attendance.clock_out_reminder`. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -112,7 +125,7 @@ the shared CSV writer in `src/common/export/csv-writer.ts`. Missing clock-out (A
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
-| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup` (README, "Command-line tasks"). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup`, `push:vapid-keys` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
 
 Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
@@ -176,6 +189,11 @@ change is any change to a route, a zod request or response schema, a status code
   use `test/support/api.ts` (`createApiTestApp`, `insertUserWithPassword`, `signIn`, `asSession`).
 - Logging: use Nest's `Logger` (`new Logger(MyService.name)`). It writes through pino and adds the
   request ID automatically.
+- **Notifications.** Send through `NotificationService.notify()` inside the transaction of the
+  change (in a tenant context, `companyId` must be the current company). Define each type with
+  `defineNotificationType()` in the sending module and register it with `NotificationTypes` in an
+  `onModuleInit`. Payloads hold IDs, names, dates and codes; the `public` rendering (push and email)
+  never carries reasons, leave types, balances, places, phone numbers or email addresses.
 - **Email.** Send through `EmailService.send()` (import `EmailModule`), never with nodemailer
   directly. Enqueue after the triggering transaction commits, or, inside a request's tenant
   transaction, as its last step, so a queue failure rolls the change back. A new email is a typed

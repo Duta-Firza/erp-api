@@ -3,11 +3,13 @@ import { attendanceClockOutReminderTemplate } from './attendance-clock-out-remin
 import { emailTestTemplate } from './email-test.template';
 import { invitationActivateTemplate } from './invitation-activate.template';
 import { invitationAddedTemplate } from './invitation-added.template';
+import { notificationTemplate } from './notification.template';
 import { passwordResetTemplate } from './password-reset.template';
 
 /**
  * Every transactional email, by the name used in jobs. Each feature adds its own templates here
- * (password reset in IAM-02, invitations in IAM-03, the clock-out reminder in ATT-11).
+ * (password reset in IAM-02, invitations in IAM-03, the clock-out reminder in ATT-11, the
+ * generic notification email in PLT-04).
  */
 export const EMAIL_TEMPLATES = {
   email_test: emailTestTemplate,
@@ -15,6 +17,7 @@ export const EMAIL_TEMPLATES = {
   invitation_activate: invitationActivateTemplate,
   invitation_added: invitationAddedTemplate,
   attendance_clock_out_reminder: attendanceClockOutReminderTemplate,
+  notification: notificationTemplate,
 } as const;
 
 export type EmailTemplateName = keyof typeof EMAIL_TEMPLATES;

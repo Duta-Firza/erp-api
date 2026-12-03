@@ -75,6 +75,9 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `GEOCODER_API_KEY` | — | API, worker | Geoapify key, required for `geoapify`. A secret: sent in the `x-api-key` header, never in a URL or a log. |
 | `GEOCODER_URL` | — | API, worker | The self-hosted Nominatim base URL (required for `nominatim`), or another Geoapify base URL (`https://api-eu.geoapify.com/v1`). |
 | `GEOCODER_RATE_PER_SECOND` | `2` | worker | Provider calls per second across all workers (the `attendance-geocode` queue's limiter). |
+| `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` | — | API, worker | Web Push (PLT-04, ADR 0013): the VAPID key pair from `pnpm cli push:vapid-keys`. Both or neither; without them push is off (`GET /api/v1/push/config` answers `enabled: false`). The private key is a secret. |
+| `WEB_PUSH_SUBJECT` | `mailto:` + the `MAIL_FROM` address | worker | The VAPID contact, a `mailto:` or `https:` URL (never localhost). |
+| `WEB_PUSH_ALLOWED_HOSTS` | — | API | Extra push service hosts, comma-separated, on top of `fcm.googleapis.com`, `push.services.mozilla.com`, `push.apple.com` and `notify.windows.com`. |
 
 ## Commands
 
@@ -113,6 +116,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
+| `pnpm cli push:vapid-keys` | Prints a new VAPID key pair (`WEB_PUSH_VAPID_PUBLIC_KEY=…`, `WEB_PUSH_VAPID_PRIVATE_KEY=…`). Needs no database. Rotating the keys makes every device subscribe again at its next start. |
 | `pnpm cli email:test --to <email>` | Queues the `email_test` template on the `email` queue and waits up to 30 seconds for the worker to send it. It goes through the same queue, renderer and SMTP transport as every email, but is tried once (no retries), so a wrong SMTP setting fails at once. Needs Redis and a running worker. |
 
 Seed data: the group ("Duta Firza Group"); the Group Super Admin `admin@example.test`; the companies
@@ -238,8 +242,15 @@ than 90 days and audit `attendance_event · geocode` with the counts). Every 15 
 `attendance.clockout.remind` (ATT-11): for companies with `clockOutReminderMinutes` set, each `open`
 day past its expected end (the fixed schedule's end; the first clock-in plus the required minutes
 and the break on flexible days; the first clock-in plus 9 hours on days off and holidays) plus the
-delay gets one `attendance_clock_out_reminder` email in the person's language and
-`attendance_days.clock_out_reminded_at`; disabled accounts get none. The `attendance-geocode` queue
+delay gets one `attendance.clock_out_reminder` notification (PLT-04: in the app, by push and by
+email with the `attendance_clock_out_reminder` template) and `attendance_days.clock_out_reminded_at`;
+disabled accounts get none. The `notifications` queue (PLT-04) delivers notifications after their
+transaction commits: `notification.deliver` (the person's settings, language and status; the email on
+the `email` queue, one `notification.push` per active subscription) and `notification.push` (one
+encrypted Web Push through the `PushSender` adapter, 5 attempts with backoff from 1 minute honouring
+`Retry-After`; `404`, `410` and `403` delete the subscription), plus the daily `notifications.purge`
+(03:30 Jakarta time: notifications older than 180 days, in the group context, and subscriptions of
+ended sessions). The `attendance-geocode` queue
 fills the `address` of clock events outside every work location (`attendance.geocode`, a BullMQ
 limiter of `GEOCODER_RATE_PER_SECOND` across workers, 5 attempts with backoff from 2 minutes). On the
 `attendance-days` queue (ATT-07) it

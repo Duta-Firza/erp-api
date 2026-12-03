@@ -12,6 +12,8 @@ import { SYSTEM_QUEUE } from './jobs/system/system.queue';
 import { loggingModule } from './logging/logging.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
 import { EmailWorkerModule } from './platform/email/email-worker.module';
+import { NotificationsCoreModule } from './platform/notifications/notifications-core.module';
+import { NotificationsWorkerModule } from './platform/notifications/notifications-worker.module';
 import { PlatformModule } from './platform/platform.module';
 import { StorageModule } from './platform/storage/storage.module';
 import { StorageWorkerModule } from './platform/storage/storage-worker.module';
@@ -30,6 +32,7 @@ export class WorkerModule {
         // Redis for the invitation rate limit (PPL-04 imports invite new accounts, IAM-03).
         RedisModule,
         PlatformModule,
+        NotificationsCoreModule,
         StorageModule,
         queueRootModule(),
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
@@ -38,6 +41,7 @@ export class WorkerModule {
         IamWorkerModule,
         PeopleWorkerModule,
         AttendanceWorkerModule.forRoot(env),
+        NotificationsWorkerModule,
       ],
       providers: [LifecycleLogger, SystemProcessor],
     };

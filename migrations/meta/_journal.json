@@ -302,6 +302,20 @@
       "when": 1796286064215,
       "tag": "0042_attendance_clock_out",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796307518245,
+      "tag": "0043_platform_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796307523223,
+      "tag": "0044_platform_notifications_rls",
+      "breakpoints": true
     }
   ]
 }

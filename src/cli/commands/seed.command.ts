@@ -11,6 +11,7 @@ import { GroupSettingsService } from '../../org/group-settings/group-settings.se
 import { CliError, type CliIo } from '../cli-io';
 import { runBootstrap } from './bootstrap.command';
 import { seedAttendance } from './seed-attendance';
+import { seedNotifications } from './seed-notifications';
 import { seedPeople } from './seed-people';
 
 /** Password of every seeded user. Development data only: `db:seed` refuses to run in production. */
@@ -131,6 +132,9 @@ export async function runSeed(
 
     // ATT: sample holidays.
     await seedAttendance(app, byCode, io);
+
+    // PLT-04: a few notifications for the bell.
+    await seedNotifications(app, byCode, io);
   });
   io.out(
     `Seeded users sign in with the password "${SEED_PASSWORD}", except wahyu.saputra and ` +
