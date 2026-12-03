@@ -363,6 +363,24 @@ export class ClockService {
     });
   }
 
+  /** An employee's events of one attendance day, oldest first, with coordinates (ATT-08). */
+  async eventsOn(companyId: string, employeeId: string, date: string): Promise<EventView[]> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(attendanceEvents)
+        .where(
+          and(
+            eq(attendanceEvents.companyId, companyId),
+            eq(attendanceEvents.employeeId, employeeId),
+            eq(attendanceEvents.localDate, date),
+          ),
+        )
+        .orderBy(asc(attendanceEvents.occurredAt), asc(attendanceEvents.id));
+      return this.views(companyId, rows);
+    });
+  }
+
   /** Whether the employee has any clock event (the dev seed skips those who have). */
   async hasEvents(companyId: string, employeeId: string): Promise<boolean> {
     return this.db.withTenant(companyId, async (tx) => {
