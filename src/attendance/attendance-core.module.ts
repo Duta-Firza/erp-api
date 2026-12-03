@@ -16,6 +16,8 @@ import { HolidaysService } from './holidays/holidays.service';
 import { AttendanceJobs } from './jobs/attendance-jobs';
 import { LocationAnonymizer } from './jobs/location-anonymizer';
 import { AttendancePolicyService } from './policy/attendance-policy.service';
+import { AttendanceReportExporter } from './reports/attendance-report-exporter';
+import { AttendanceReportsService } from './reports/attendance-reports.service';
 import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
 import { ScheduleResolver } from './schedules/schedule-resolver';
 import { WorkSchedulesService } from './schedules/work-schedules.service';
@@ -52,6 +54,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceRecomputeService,
     AttendanceDayReader,
     TeamAttendanceService,
+    AttendanceReportsService,
+    AttendanceReportExporter,
     AttendanceCompanyHooks,
   ],
   exports: [
@@ -71,6 +75,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceRecomputeService,
     AttendanceDayReader,
     TeamAttendanceService,
+    AttendanceReportsService,
+    AttendanceReportExporter,
   ],
 })
 export class AttendanceCoreModule {}

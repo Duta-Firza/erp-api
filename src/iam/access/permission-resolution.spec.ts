@@ -60,6 +60,8 @@ describe('permission catalog', () => {
       'attendance.policy.update',
       'attendance.day.recompute',
       'attendance.record.read',
+      'attendance.report.read',
+      'attendance.report.export',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -82,6 +84,8 @@ describe('permission catalog', () => {
       'attendance.policy.update',
       'attendance.day.recompute',
       'attendance.record.read',
+      'attendance.report.read',
+      'attendance.report.export',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',
