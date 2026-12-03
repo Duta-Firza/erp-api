@@ -448,7 +448,26 @@ describe('validate and commit (PPL-04)', () => {
     const lines = report.body.split('\r\n');
     expect(lines[0]).toBe(`﻿${[...IMPORT_COLUMNS, 'kesalahan'].join(',')}`);
     expect(lines[1]).toContain('wati.susanti@example.test');
-    expect(lines[1]?.endsWith(',kode_departemen: department_not_found')).toBe(true);
+    expect(lines[1]?.endsWith(',Kode departemen: Tidak ada departemen dengan kode ini.')).toBe(
+      true,
+    );
+
+    // In the downloader's language (users.locale).
+    const toEnglish = await asSession(app, hr.token, {
+      method: 'PATCH',
+      url: '/api/v1/me',
+      payload: { locale: 'en' },
+    });
+    expect(toEnglish.statusCode).toBe(200);
+    const english = await call(hr, 'GET', `/api/v1/employee-imports/${xlsxImport.id}/error-report`);
+    expect(
+      english.body.split('\r\n')[1]?.endsWith(',Department code: No department has this code.'),
+    ).toBe(true);
+    await asSession(app, hr.token, {
+      method: 'PATCH',
+      url: '/api/v1/me',
+      payload: { locale: 'id' },
+    });
     expect(lines).toHaveLength(3);
   });
 
@@ -493,7 +512,9 @@ describe('validate and commit (PPL-04)', () => {
     const report = await call(hr, 'GET', `/api/v1/employee-imports/${imported.id}/error-report`);
     const lines = report.body.split('\r\n');
     expect(lines[1]).toContain('oki.pratama@example.test');
-    expect(lines[1]).toContain('nomor_pegawai: employee_no_taken');
+    expect(lines[1]).toContain(
+      'Nomor pegawai: Nomor pegawai ini sudah dipakai oleh pegawai aktif lain.',
+    );
     // Formula-like cells are neutralized.
     expect(lines[2]?.startsWith('\'=cmd|calc,"Evil, Inc",,\'=1+1,')).toBe(true);
   });
@@ -556,6 +577,74 @@ describe('one import at a time (PPL-04)', () => {
     expect(code(reused)).toBe('FILE_NOT_FOUND');
     const foreign = await call(hr, 'POST', '/api/v1/employee-imports', { fileId: second }, df);
     expect(code(foreign)).toBe('FILE_NOT_FOUND');
+  });
+
+  it('fails a stalled running import, so a new one can start, and cancels a validated one', async () => {
+    const [first, second, third] = [
+      await uploadId(fixture('contoh-impor.csv'), 'text/csv', df18),
+      await uploadId(fixture('contoh-impor.csv'), 'text/csv', df18),
+      await uploadId(fixture('contoh-impor.csv'), 'text/csv', df18),
+    ];
+    const longAgo = new Date(Date.now() - 31 * 60_000);
+    const insertRunning = (fileId: string, status: 'validating' | 'importing') =>
+      asSystem(() =>
+        testDb.dbContext.withTenant(df18, async (tx) => {
+          const [row] = await tx
+            .insert(employeeImports)
+            .values({ companyId: df18, fileId, format: 'csv', status, updatedAt: longAgo })
+            .returning();
+          return row?.id ?? '';
+        }),
+      );
+    const failEntries = (importId: string) =>
+      asSystem(() =>
+        testDb.dbContext.withTenant(df18, (tx) =>
+          tx
+            .select({ actorType: auditLogs.actorType, metadata: auditLogs.metadata })
+            .from(auditLogs)
+            .where(
+              and(
+                eq(auditLogs.entityType, 'employee_import'),
+                eq(auditLogs.entityId, importId),
+                eq(auditLogs.action, 'fail'),
+              ),
+            ),
+        ),
+      );
+
+    // Reading a stalled import fails it.
+    const stalledRead = await insertRunning(first ?? '', 'validating');
+    const read = await call(hr, 'GET', `/api/v1/employee-imports/${stalledRead}`, undefined, df18);
+    expect(read.json()).toMatchObject({ status: 'failed', errorCode: 'IMPORT_STALLED' });
+    expect(await failEntries(stalledRead)).toEqual([
+      { actorType: 'system', metadata: expect.objectContaining({ errorCode: 'IMPORT_STALLED' }) },
+    ]);
+
+    // Starting a new import fails the stalled one and proceeds.
+    const stalledRunning = await insertRunning(second ?? '', 'importing');
+    const next = await start(third ?? '', df18);
+    expect(next.status).toBe('validating');
+    const old = await call(
+      hr,
+      'GET',
+      `/api/v1/employee-imports/${stalledRunning}`,
+      undefined,
+      df18,
+    );
+    expect(old.json()).toMatchObject({ status: 'failed', errorCode: 'IMPORT_STALLED' });
+    expect(await failEntries(stalledRunning)).toHaveLength(1);
+
+    // Cancel before confirming also works once validated.
+    expect((await settled(next.id, df18)).status).toBe('validated');
+    const cancelled = await call(
+      hr,
+      'POST',
+      `/api/v1/employee-imports/${next.id}/cancel`,
+      undefined,
+      df18,
+    );
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect(cancelled.json()).toMatchObject({ status: 'cancelled' });
   });
 
   it('refuses to confirm a file with errors only', async () => {

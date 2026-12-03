@@ -50,6 +50,8 @@ interface SeedEmployee {
   readonly contractEndDate?: string;
   /** A new account without a password, to try invitations (IAM-03). */
   readonly withoutPassword?: true;
+  /** Shows the phone in the directory (PPL-05, PPL-03), as a local example. */
+  readonly showPhoneInDirectory?: true;
 }
 
 const LEVELS = [
@@ -144,9 +146,9 @@ export const SEED_STRUCTURE: Readonly<Record<string, SeedCompanyStructure>> = {
 
 /**
  * Fourteen employments across DF, DF18 and DFT. Rina Wijaya works for both DF and DF18 (one person,
- * one login, two employee records). Managers come first within each company. The last two DFT
- * employees have no password yet (IAM-03 invitations); every other one signs in with the seed
- * password.
+ * one login, two employee records). Siti Rahayu shows her phone in the directory (PPL-03). Managers
+ * come first within each company. The last two DFT employees have no password yet (IAM-03
+ * invitations); every other one signs in with the seed password.
  */
 export const SEED_EMPLOYEES: readonly SeedEmployee[] = [
   {
@@ -165,6 +167,8 @@ export const SEED_EMPLOYEES: readonly SeedEmployee[] = [
   {
     email: 'siti.rahayu@example.test',
     fullName: 'Siti Rahayu',
+    phone: '+6281211110002',
+    showPhoneInDirectory: true,
     company: 'DF',
     employeeNo: 'DF-0002',
     employmentType: 'permanent',
@@ -373,6 +377,13 @@ export async function seedPeople(
             phone: seed.phone ?? null,
             locale: await app.get(CompanySettingsService).defaultLocale(companyId),
             passwordHash: seed.withoutPassword === true ? null : passwordHash,
+          });
+        }
+        if (seed.showPhoneInDirectory === true && !user.showPhoneInDirectory) {
+          // Also on an earlier seed: the phone only when the person has none yet.
+          user = await users.updateProfile(user.id, {
+            showPhoneInDirectory: true,
+            ...(user.phone === null && seed.phone !== undefined ? { phone: seed.phone } : {}),
           });
         }
         const existing = await app.get(EmployeeReader).activeIdOfUser(companyId, user.id);

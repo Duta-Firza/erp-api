@@ -119,7 +119,8 @@ export class EmployeeImportsController {
     summary: 'Start an import',
     description:
       'Validates an uploaded `import` file in the background (status validating, then ' +
-      'validated or failed). A validated import that was not confirmed yet is cancelled.',
+      'validated or failed). A validated import that was not confirmed yet is cancelled; a ' +
+      'running one without progress for 30 minutes is failed with IMPORT_STALLED.',
   })
   @ZodResponse({ status: 201, type: EmployeeImportDto, description: 'The import.' })
   @ApiProblems({
@@ -133,7 +134,12 @@ export class EmployeeImportsController {
 
   @Get(':id')
   @RequirePermission('people.employee.manage')
-  @ApiOperation({ summary: 'Get an import', description: 'Status, counts and progress.' })
+  @ApiOperation({
+    summary: 'Get an import',
+    description:
+      'Status, counts and progress. A validating or importing import without progress for 30 ' +
+      'minutes is failed with IMPORT_STALLED.',
+  })
   @ZodResponse({ status: 200, type: EmployeeImportDto, description: 'The import.' })
   @ApiProblems({ 403: MANAGE, 404: NOT_FOUND })
   async getEmployeeImport(@Param() params: EmployeeImportIdParamDto) {
@@ -177,7 +183,10 @@ export class EmployeeImportsController {
   @Post(':id/cancel')
   @HttpCode(200)
   @RequirePermission('people.employee.manage')
-  @ApiOperation({ summary: 'Cancel an import', description: 'Before it is confirmed.' })
+  @ApiOperation({
+    summary: 'Cancel an import',
+    description: 'Before it is confirmed: while validating or validated.',
+  })
   @ZodResponse({ status: 200, type: EmployeeImportDto, description: 'The import.' })
   @ApiProblems({
     403: MANAGE,
@@ -193,8 +202,10 @@ export class EmployeeImportsController {
   @ApiOperation({
     summary: 'Download the error report',
     description:
-      'UTF-8 CSV with a BOM: the original columns plus `kesalahan` (`field: code` pairs) for ' +
-      'the invalid and skipped rows. Cells that look like formulas are prefixed with an apostrophe.',
+      'UTF-8 CSV with a BOM: the original columns plus `kesalahan` for the invalid and skipped ' +
+      'rows. `kesalahan` is text in the language of the caller (`users.locale`): ' +
+      '`<column>: <message>` joined by `; `. Cells that look like formulas are prefixed with an ' +
+      'apostrophe.',
   })
   @ApiProduces('text/csv')
   @ApiOkResponse({
