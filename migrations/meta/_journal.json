@@ -211,6 +211,20 @@
       "when": 1796255590504,
       "tag": "0029_people_employee_imports_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796277992350,
+      "tag": "0030_attendance_holidays",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796277994983,
+      "tag": "0031_attendance_holidays_rls",
+      "breakpoints": true
     }
   ]
 }

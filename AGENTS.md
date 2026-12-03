@@ -52,7 +52,10 @@ revocation and the disable/enable switch (`iam.user.manage`), and the `disabled`
 import (PPL-04): `employee_imports` and `employee_import_rows` (tenant, forced RLS), the `import`
 file purpose, `/api/v1/employee-imports`, the `people-imports` queue (`people.import.validate`,
 `.commit`, daily `.cleanup`), `read-excel-file`, `write-excel-file` and `csv-parse` behind the ZIP
-guard (ADR 0011). Setup, environment and conventions are in
+guard (ADR 0011). Holidays (ATT-01): `holidays` (mixed: the group calendar has no company; group
+rows are written in the group context only) and `holiday_exclusions` (tenant), `/api/v1/group/holidays`,
+`/api/v1/holidays` with the observance switch, and the shared calendar resolver `HolidayCalendar`
+(`src/attendance/holidays/`). Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -95,6 +98,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays and the calendar resolver), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |

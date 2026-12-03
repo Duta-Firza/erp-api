@@ -33,9 +33,12 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
  * | `group_read`             | SELECT  | `app.scope`                 | mixed table (`company_id` nullable)    |
  * | `tenant_or_group_insert` | INSERT  | `app.company_id`            | mixed table (`company_id` nullable)    |
  * | `shared_read`            | SELECT  | nothing: `company_id IS NULL` only | mixed table                     |
- * | `shared_update`          | UPDATE  | `app.user_id`, `app.scope`, `company_id IS NULL` | mixed table       |
+ * | `shared_update`          | UPDATE  | `app.scope`, `company_id IS NULL` | mixed table                   |
  *
- * Business tables never get a group or shared policy: their `company_id` is NOT NULL.
+ * `shared_update` limits writes to shared rows in the group context; `files` also lets the owner
+ * (`app.user_id`) update their own shared rows, while the group calendar of `holidays` (ATT-01) is
+ * written in the group context only. Business tables never get a group or shared policy: their
+ * `company_id` is NOT NULL.
  */
 export const POLICY_CONVENTION: Readonly<
   Record<
@@ -63,7 +66,7 @@ export const POLICY_CONVENTION: Readonly<
   },
   shared_update: {
     command: 'UPDATE',
-    settings: ['app.user_id', 'app.scope'],
+    settings: ['app.scope'],
     requires: 'company_id IS NULL',
     table: 'mixed',
   },

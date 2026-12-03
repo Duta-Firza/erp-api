@@ -10,6 +10,7 @@ import { CompaniesService } from '../../org/companies/companies.service';
 import { GroupSettingsService } from '../../org/group-settings/group-settings.service';
 import { CliError, type CliIo } from '../cli-io';
 import { runBootstrap } from './bootstrap.command';
+import { seedAttendance } from './seed-attendance';
 import { seedPeople } from './seed-people';
 
 /** Password of every seeded user. Development data only: `db:seed` refuses to run in production. */
@@ -56,7 +57,7 @@ export const SEED_COMPANIES: readonly {
 ];
 
 /**
- * `pnpm cli db:seed` (ORG-01, ORG-02, PPL-01): development and staging demo data. Idempotent:
+ * `pnpm cli db:seed` (ORG-01, ORG-02, PPL-01, ATT): development and staging demo data. Idempotent:
  * existing rows are left as they are. Refuses to run when `NODE_ENV=production`.
  */
 export async function runSeed(
@@ -127,6 +128,9 @@ export async function runSeed(
 
     // PPL-01: company structure and about twelve employees, one of them in both DF and DF18.
     await seedPeople(app, byCode, SEED_PASSWORD, io);
+
+    // ATT: sample holidays.
+    await seedAttendance(app, byCode, io);
   });
   io.out(
     `Seeded users sign in with the password "${SEED_PASSWORD}", except wahyu.saputra and ` +

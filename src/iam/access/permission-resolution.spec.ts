@@ -33,7 +33,7 @@ describe('permission catalog', () => {
     }
   });
 
-  it('matches the approved system roles of IAM-05, ORG-04 to ORG-07, PPL-01, IAM-03 and PPL-03', () => {
+  it('matches the approved system roles of IAM-05, ORG-04 to ORG-07, PPL-01, IAM-03, PPL-03 and ATT', () => {
     expect(rolePermissions('company_admin')).toEqual([
       'org.company.read',
       'iam.role.read',
@@ -52,6 +52,8 @@ describe('permission catalog', () => {
       'people.employee.manage',
       'iam.invitation.manage',
       'people.directory.read',
+      'attendance.holiday.read',
+      'attendance.holiday.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -66,12 +68,15 @@ describe('permission catalog', () => {
       'people.employee.manage',
       'iam.invitation.manage',
       'people.directory.read',
+      'attendance.holiday.read',
+      'attendance.holiday.manage',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',
       'org.work_location.read',
       'org.department.read',
       'people.directory.read',
+      'attendance.holiday.read',
     ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);
   });
