@@ -7,7 +7,9 @@ import { fieldProblem, notFoundProblem } from '../../common/problem/problems';
 import { DbContext } from '../../db/db-context';
 import type { FilePurpose } from '../../db/schema';
 import {
+  CSV_MIME_TYPE,
   contentDisposition,
+  contentMatches,
   FILE_PURPOSE_RULES,
   SNIFF_BYTES,
   sniffMimeType,
@@ -107,13 +109,18 @@ export class UploadsService {
           detail: 'The file has not been uploaded yet.',
         });
       }
-      const head = await this.storage.read(source, SNIFF_BYTES);
+      const sizeOk =
+        stored.sizeBytes === intent.sizeBytes &&
+        uploadProblem(intent.purpose, intent.mimeType, stored.sizeBytes) === null;
+      // CSV has no magic number: its whole content is checked (at most 5 MB, PPL-04).
+      const head = sizeOk
+        ? await this.storage.read(
+            source,
+            intent.mimeType === CSV_MIME_TYPE ? undefined : SNIFF_BYTES,
+          )
+        : null;
       const sniffed = head === null ? null : sniffMimeType(head.body);
-      if (
-        stored.sizeBytes !== intent.sizeBytes ||
-        uploadProblem(intent.purpose, intent.mimeType, stored.sizeBytes) !== null ||
-        sniffed !== intent.mimeType
-      ) {
+      if (!sizeOk || head === null || !contentMatches(intent.mimeType, head.body)) {
         await this.storage.delete(source);
         await this.intents.delete(uploadId);
         this.logger.warn(
@@ -169,6 +176,7 @@ export class UploadsService {
       for (const companyId of await this.access.readableCompanyIds()) {
         const row = await this.files.findInCompany(companyId, id);
         if (row !== undefined) {
+          await this.access.requireDownload(requireUser(), row.purpose, companyId);
           return this.files.downloadUrl(row);
         }
       }

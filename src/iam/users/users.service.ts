@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, ilike, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, ilike, inArray, ne, or } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { fieldProblem } from '../../common/problem/problems';
 import { DbContext } from '../../db/db-context';
@@ -69,7 +69,13 @@ export class UsersService {
    * Creates an active user and audits it (never the password hash). The entry is group-level unless
    * `auditCompanyId` names the company whose action created the account (PPL-01).
    */
-  async create(input: NewUser, options: { auditCompanyId?: string | null } = {}): Promise<UserRow> {
+  async create(
+    input: NewUser,
+    options: {
+      auditCompanyId?: string | null;
+      auditMetadata?: Readonly<Record<string, unknown>>;
+    } = {},
+  ): Promise<UserRow> {
     return this.db.transaction(async (tx) => {
       const now = new Date();
       const [user] = await tx
@@ -99,6 +105,7 @@ export class UsersService {
           status: user.status,
           passwordSet: user.passwordHash !== null,
         }),
+        ...(options.auditMetadata === undefined ? {} : { metadata: options.auditMetadata }),
       });
       return user;
     });
@@ -259,6 +266,24 @@ export class UsersService {
       .where(eq(users.email, email.trim()))
       .limit(1);
     return row;
+  }
+
+  /** Accounts of these emails (case-insensitive), for bulk checks (PPL-04 import). */
+  async findManyByEmail(
+    emails: readonly string[],
+  ): Promise<{ id: string; email: string; passwordSet: boolean }[]> {
+    if (emails.length === 0) {
+      return [];
+    }
+    const rows = await this.db.executor
+      .select({ id: users.id, email: users.email, passwordHash: users.passwordHash })
+      .from(users)
+      .where(inArray(users.email, [...new Set(emails.map((email) => email.trim()))]));
+    return rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      passwordSet: row.passwordHash !== null,
+    }));
   }
 
   async findById(id: string): Promise<UserRow | undefined> {

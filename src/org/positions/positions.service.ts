@@ -48,6 +48,25 @@ export class PositionsService {
   ) {}
 
   /** Ordered by title, then ID. Active positions only, unless `includeArchived`. */
+  /** Every position of the company by code, archived ones flagged (PPL-04 import checks). */
+  async codes(
+    companyId: string,
+  ): Promise<{ id: string; code: string; title: string; archived: boolean }[]> {
+    const rows = await this.db.withTenant(companyId, (tx) =>
+      tx
+        .select({
+          id: positions.id,
+          code: positions.code,
+          title: positions.title,
+          archivedAt: positions.archivedAt,
+        })
+        .from(positions)
+        .where(eq(positions.companyId, companyId))
+        .orderBy(asc(positions.code)),
+    );
+    return rows.map(({ archivedAt, ...row }) => ({ ...row, archived: archivedAt !== null }));
+  }
+
   async list(
     companyId: string,
     query: PositionQuery,

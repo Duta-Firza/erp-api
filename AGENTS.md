@@ -48,7 +48,11 @@ validation lives in `src/iam/users/person-data.ts`. My companies (PPL-02): `GET 
 companies a user can open come from `OpenableCompanies` (`src/org/tenant/`). Sessions and devices
 (IAM-04): `/api/v1/me/sessions` with the in-house user-agent parser, the group user detail, session
 revocation and the disable/enable switch (`iam.user.manage`), and the `disabled` account status. Directory (PPL-03): `/api/v1/directory`, `/api/v1/me/team` and
-`people.directory.read`; the field-visibility rule is `src/people/directory/visibility.ts`. Setup, environment and conventions are in
+`people.directory.read`; the field-visibility rule is `src/people/directory/visibility.ts`. Employee
+import (PPL-04): `employee_imports` and `employee_import_rows` (tenant, forced RLS), the `import`
+file purpose, `/api/v1/employee-imports`, the `people-imports` queue (`people.import.validate`,
+`.commit`, daily `.cleanup`), `read-excel-file`, `write-excel-file` and `csv-parse` behind the ZIP
+guard (ADR 0011). Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -90,7 +94,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/platform/` | `PlatformModule` (global): `AuditService` and the change-diff builder; `AuditViewerModule` (API only): the audit log viewers; `email/`: `EmailModule` (`EmailService`) and `EmailWorkerModule` (rendering and SMTP); `storage/`: `StorageModule` (global: `ObjectStorage`, `FilesService`) and `StorageWorkerModule`; `files/`: `FilesModule` (API endpoints). |
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
-| `src/people/` | `PeopleCoreModule` (employees), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job). |
+| `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
@@ -157,7 +161,11 @@ change is any change to a route, a zod request or response schema, a status code
   in the body and answer `422 TOKEN_INVALID` for every bad token. `withSelf({ userId })` is only for
   a user proven by such a token.
 - **Files.** Store files only through `FilesService` and `ObjectStorage` (plain S3 API, ADR 0008);
-  new purposes go in `src/platform/storage/file-purposes.ts` with their limits and in their spec.
+  new purposes go in `src/platform/storage/file-purposes.ts` with their limits and in their spec
+  (and the `files_purpose` check, in a migration).
+- **Jobs that read what a request wrote.** A request queues its job as the last step of its
+  transaction, so the worker can run it before the commit. Such a job must retry when the row is not
+  visible yet (see `ImportNotReadyError` in `src/people/imports/`).
   Image URLs in responses are presigned for 5 minutes from the file ID (`FilesService.imageUrl()`).
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,

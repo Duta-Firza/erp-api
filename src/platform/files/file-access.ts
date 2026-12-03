@@ -24,7 +24,8 @@ export class FileAccess {
   /**
    * Checks an upload: the group logo needs `org.group_settings.update` and a company logo
    * `org.company.update` (group permissions); an avatar needs a session only (PPL-05 sets it);
-   * an attachment needs membership of the company. Company purposes need `companyId`.
+   * an attachment needs membership of the company, and an import spreadsheet (PPL-04)
+   * `people.employee.manage` there. Company purposes need `companyId`.
    */
   async requireUpload(
     userId: string,
@@ -52,6 +53,31 @@ export class FileAccess {
           throw forbidden();
         }
         return companyId;
+      case 'import':
+        await this.requireCompanyPermission(userId, companyId ?? '', 'people.employee.manage');
+        return companyId;
+    }
+  }
+
+  /**
+   * Who may get a download URL of a company file they can already see: import spreadsheets
+   * (PPL-04, personal data) need `people.employee.manage` in the company; other files need only
+   * membership.
+   */
+  async requireDownload(userId: string, purpose: FilePurpose, companyId: string): Promise<void> {
+    if (purpose === 'import') {
+      await this.requireCompanyPermission(userId, companyId, 'people.employee.manage');
+    }
+  }
+
+  private async requireCompanyPermission(
+    userId: string,
+    companyId: string,
+    permission: PermissionCode,
+  ): Promise<void> {
+    const access = await this.membership.resolve(userId, companyId);
+    if (!access.canOpen || !access.permissions.company.has(permission)) {
+      throw forbidden();
     }
   }
 

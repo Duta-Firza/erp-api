@@ -197,6 +197,20 @@
       "when": 1796254033498,
       "tag": "0027_iam_users_default_company",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796255590133,
+      "tag": "0028_people_employee_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796255590504,
+      "tag": "0029_people_employee_imports_rls",
+      "breakpoints": true
     }
   ]
 }

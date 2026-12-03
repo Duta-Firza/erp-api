@@ -148,6 +148,7 @@ export class EmployeesService {
   async create(
     companyId: string,
     input: NewEmployee,
+    options: { auditMetadata?: Readonly<Record<string, unknown>> } = {},
   ): Promise<{ employee: EmployeeView; linkedExistingAccount: boolean }> {
     return this.db.withTenant(companyId, async (tx) => {
       requireValidContractEnd(input.employmentType, input.joinDate, input.contractEndDate ?? null);
@@ -189,7 +190,12 @@ export class EmployeesService {
             locale: await this.settings.defaultLocale(companyId),
             passwordHash: null,
           },
-          { auditCompanyId: companyId },
+          {
+            auditCompanyId: companyId,
+            ...(options.auditMetadata === undefined
+              ? {}
+              : { auditMetadata: options.auditMetadata }),
+          },
         ));
       const actor = currentUserId();
       const employee = await writeOrMapConflict(() =>
@@ -217,14 +223,20 @@ export class EmployeesService {
         action: 'create',
         companyId,
         changes: createdValues({ userId: user.id, ...auditedFields(employee) }),
-        metadata: { linkedExistingAccount: existing !== undefined },
+        metadata: { linkedExistingAccount: existing !== undefined, ...options.auditMetadata },
       });
       for (const item of input.positions ?? []) {
-        await this.insertPosition(tx, companyId, employee.id, {
-          positionId: item.positionId,
-          isPrimary: item.isPrimary,
-          startDate: item.startDate ?? input.joinDate,
-        });
+        await this.insertPosition(
+          tx,
+          companyId,
+          employee.id,
+          {
+            positionId: item.positionId,
+            isPrimary: item.isPrimary,
+            startDate: item.startDate ?? input.joinDate,
+          },
+          options.auditMetadata,
+        );
       }
       return {
         employee: await this.get(companyId, employee.id),
@@ -578,6 +590,7 @@ export class EmployeesService {
     companyId: string,
     employeeId: string,
     input: { positionId: string; isPrimary: boolean; startDate: string },
+    auditMetadata?: Readonly<Record<string, unknown>>,
   ) {
     const today = await this.reader.today(companyId);
     const held = await tx
@@ -623,6 +636,7 @@ export class EmployeesService {
       action: 'create',
       companyId,
       changes: createdValues({ employeeId, ...input }),
+      ...(auditMetadata === undefined ? {} : { metadata: auditMetadata }),
     });
   }
 

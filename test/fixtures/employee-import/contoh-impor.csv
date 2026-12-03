@@ -1,0 +1,6 @@
+﻿email,nama_lengkap,telepon,nomor_pegawai,jenis_kepegawaian,pengaturan_kerja,kode_departemen,kode_jabatan,nomor_pegawai_atasan,kode_lokasi,tanggal_bergabung,tanggal_akhir_kontrak
+rudi.hartono@example.test,Rudi Hartono,081311110101,DF-0101,Tetap (PKWTT),Kantor,FIN,FIN-STF,DF-0102,HQ-JKT,2026-11-02,
+sari.puspita@example.test,Sari Puspita,81311110102,DF-0102,Kontrak,Lapangan,OPS-FIELD,FIELD-SPV,DF-0001,SITE-BKS,2026-11-09,2027-11-08
+tono.wibowo@example.test,Tono Wibowo,,DF-0103,Kontrak (PKWT),Lapangan,OPS-FIELD,FIELD-STF,DF-0102,SITE-BKS,09/11/2026,08/11/2027
+wati.susanti@example.test,Wati Susanti,0813-1111-0104,DF-0104,Magang,Kantor,MKT,HR-STF,,HQ-JKT,2026-12-01,2027-05-31
+maya.sari@example.test,Maya Sari,,DF-0105,Lepas,Jarak jauh,FIN,FIN-STF,DF-0101,HQ-JKT,2026-12-01,

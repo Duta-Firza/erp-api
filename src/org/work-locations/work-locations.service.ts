@@ -45,6 +45,25 @@ export class WorkLocationsService {
   ) {}
 
   /** Ordered by name, then ID. Active locations only, unless `includeArchived`. */
+  /** Every work location of the company by code, archived ones flagged (PPL-04 import checks). */
+  async codes(
+    companyId: string,
+  ): Promise<{ id: string; code: string; name: string; archived: boolean }[]> {
+    const rows = await this.db.withTenant(companyId, (tx) =>
+      tx
+        .select({
+          id: workLocations.id,
+          code: workLocations.code,
+          name: workLocations.name,
+          archivedAt: workLocations.archivedAt,
+        })
+        .from(workLocations)
+        .where(eq(workLocations.companyId, companyId))
+        .orderBy(asc(workLocations.code)),
+    );
+    return rows.map(({ archivedAt, ...row }) => ({ ...row, archived: archivedAt !== null }));
+  }
+
   async list(
     companyId: string,
     query: WorkLocationQuery,

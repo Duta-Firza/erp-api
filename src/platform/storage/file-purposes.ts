@@ -4,11 +4,17 @@ const MB = 1024 * 1024;
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export const ATTACHMENT_TYPES = ['application/pdf', 'image/png', 'image/jpeg'] as const;
+export const XLSX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const CSV_MIME_TYPE = 'text/csv';
+/** PPL-04 employee import spreadsheets. */
+export const IMPORT_TYPES = [XLSX_MIME_TYPE, CSV_MIME_TYPE] as const;
 export const FILE_MIME_TYPES = [
   'image/png',
   'image/jpeg',
   'image/webp',
   'application/pdf',
+  XLSX_MIME_TYPE,
+  CSV_MIME_TYPE,
 ] as const;
 export type FileMimeType = (typeof FILE_MIME_TYPES)[number];
 
@@ -25,6 +31,7 @@ export const FILE_PURPOSE_RULES: Readonly<Record<FilePurpose, PurposeRules>> = {
   company_logo: { mimeTypes: IMAGE_TYPES, maxBytes: 2 * MB, scope: 'company' },
   avatar: { mimeTypes: IMAGE_TYPES, maxBytes: 2 * MB, scope: 'shared' },
   attachment: { mimeTypes: ATTACHMENT_TYPES, maxBytes: 10 * MB, scope: 'company' },
+  import: { mimeTypes: IMPORT_TYPES, maxBytes: 5 * MB, scope: 'company' },
 };
 
 export type UploadProblem = 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE';
@@ -45,7 +52,11 @@ export function uploadProblem(
 /** How many leading bytes {@link sniffMimeType} needs. */
 export const SNIFF_BYTES = 12;
 
-/** The type the file's first bytes (magic number) show, or `null` when unknown. */
+/**
+ * The type the file's first bytes (magic number) show, or `null` when unknown. A ZIP archive counts
+ * as XLSX here (the only ZIP type accepted); the import parser then rejects any ZIP that is not a
+ * workbook (PPL-04). CSV has no magic number: see {@link isCsvText}.
+ */
 export function sniffMimeType(bytes: Uint8Array): FileMimeType | null {
   const starts = (signature: readonly number[], offset = 0) =>
     signature.every((byte, index) => bytes[offset + index] === byte);
@@ -63,7 +74,29 @@ export function sniffMimeType(bytes: Uint8Array): FileMimeType | null {
   if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) {
     return 'application/pdf';
   }
+  // PK\x03\x04: a ZIP archive (local file header).
+  if (starts([0x50, 0x4b, 0x03, 0x04])) {
+    return XLSX_MIME_TYPE;
+  }
   return null;
+}
+
+/** The content check of a CSV upload (PPL-04): UTF-8 (a BOM is allowed) without NUL bytes. */
+export function isCsvText(bytes: Uint8Array): boolean {
+  if (bytes.length === 0 || bytes.includes(0)) {
+    return false;
+  }
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether an uploaded object matches its declared type (magic number, or the CSV text check). */
+export function contentMatches(mimeType: string, bytes: Uint8Array): boolean {
+  return mimeType === CSV_MIME_TYPE ? isCsvText(bytes) : sniffMimeType(bytes) === mimeType;
 }
 
 /** Where an upload waits until it is completed (deleted by the daily cleanup after 24 hours). */
