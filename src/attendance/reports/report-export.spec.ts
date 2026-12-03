@@ -160,7 +160,7 @@ describe('the export columns (ATT-10)', () => {
     const leave = {
       requestId: '0190f0f0-0000-7000-8000-000000000009',
       leaveTypeName: 'Cuti tahunan',
-      leaveTypeColor: 'blue',
+      leaveTypeColor: 'blue' as const,
       portion: 'full' as const,
     };
     const rows: DailyRow[] = [

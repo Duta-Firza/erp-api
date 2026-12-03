@@ -4,6 +4,8 @@ import { AttendanceCoreModule } from '../attendance/attendance-core.module';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
+import { LeaveBalancesService } from './balances/leave-balances.service';
+import { LeaveCalendarService } from './calendar/leave-calendar.service';
 import { LeaveJobs } from './jobs/leave-jobs';
 import { LeaveCompanyHooks } from './leave-company-hooks';
 import { LeaveFacts } from './leave-facts';
@@ -39,11 +41,13 @@ const SERVICES = [
   LeaveApprovalHandlers,
   LeaveRecountService,
   LeaveRequestViews,
+  LeaveBalancesService,
+  LeaveCalendarService,
 ];
 
 /**
- * Leave (LEV) without HTTP: types, policies, settings, the ledger and its jobs' logic, and the
- * company hook. Shared by the API, the worker and the CLI; leave depends on attendance, approvals
+ * Leave (LEV) without HTTP: types, policies, settings, the ledger and its jobs' logic, requests,
+ * balances, the team calendar, and the company hook. Shared by the API, the worker and the CLI; leave depends on attendance, approvals
  * and people, never the reverse. Loading it registers the approved leave days with attendance
  * (`LeaveAttendanceDays`, ATT-13), so any process that computes attendance days must import it.
  */

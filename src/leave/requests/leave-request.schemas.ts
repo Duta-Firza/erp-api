@@ -1,7 +1,11 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { approvalStatusSchema } from '../../approvals/approval.schemas';
-import { calendarDateSchema, instantSchema } from '../../common/schemas/common.schemas';
+import {
+  calendarDateSchema,
+  instantSchema,
+  leaveColorSchema,
+} from '../../common/schemas/common.schemas';
 import {
   ATTACHMENT_MODES,
   ELIGIBLE_GENDERS,
@@ -12,7 +16,7 @@ import {
   LEAVE_REQUEST_STATUSES,
   PERIOD_LIMIT_UNITS,
 } from '../../db/schema';
-import { leaveCategorySchema, leaveColorSchema } from '../types/leave-type.schemas';
+import { leaveCategorySchema } from '../types/leave-type.schemas';
 
 export const leaveRequestStatusSchema = z
   .enum(LEAVE_REQUEST_STATUSES)

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AttendanceLeavePortion } from '../../db/schema';
+import type { AttendanceLeavePortion, LeaveColor } from '../../db/schema';
 
 /** One active day of an approved leave request, as attendance reads it (ATT-13). */
 export interface LeaveDayEntry {
@@ -9,7 +9,7 @@ export interface LeaveDayEntry {
   readonly portion: AttendanceLeavePortion;
   readonly leaveRequestId: string;
   readonly leaveTypeName: string;
-  readonly leaveTypeColor: string;
+  readonly leaveTypeColor: LeaveColor;
 }
 
 export interface LeaveDaysQuery {
@@ -58,7 +58,7 @@ export interface DayLeave {
   readonly requestId: string;
   readonly portion: AttendanceLeavePortion;
   readonly leaveTypeName: string;
-  readonly leaveTypeColor: string;
+  readonly leaveTypeColor: LeaveColor;
 }
 
 /**
