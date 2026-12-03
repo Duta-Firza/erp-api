@@ -21,6 +21,8 @@ import { PeopleModule } from './people/people.module';
 import { AuditViewerModule } from './platform/audit-viewer.module';
 import { EmailModule } from './platform/email/email.module';
 import { FilesModule } from './platform/files/files.module';
+import { NotificationsModule } from './platform/notifications/notifications.module';
+import { NotificationsCoreModule } from './platform/notifications/notifications-core.module';
 import { PlatformModule } from './platform/platform.module';
 import { StorageModule } from './platform/storage/storage.module';
 import { RedisModule } from './redis/redis.module';
@@ -39,6 +41,7 @@ export class AppModule {
         // BullMQ producers: the API enqueues jobs (emails, PLT-03) for the worker.
         queueRootModule(),
         PlatformModule,
+        NotificationsCoreModule,
         EmailModule,
         StorageModule,
         HealthModule,
@@ -48,6 +51,7 @@ export class AppModule {
         AttendanceModule,
         AuditViewerModule,
         FilesModule,
+        NotificationsModule,
       ],
       providers: [
         LifecycleLogger,

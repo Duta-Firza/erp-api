@@ -1,17 +1,19 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   inet,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { timestamptz } from './columns';
-import { users } from './iam';
+import { sessions, users } from './iam';
 import { companies } from './org';
 
 export const AUDIT_ACTOR_TYPES = ['user', 'system', 'cli'] as const;
@@ -114,3 +116,122 @@ export const files = pgTable(
 );
 
 export type FileRow = typeof files.$inferSelect;
+
+export const NOTIFICATION_CATEGORIES = [
+  'approvals',
+  'requests',
+  'attendance',
+  'leave',
+  'account',
+] as const;
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+/**
+ * Notifications (PLT-04): one person's messages across companies. `company_id` is the company a
+ * notification is about (null for account-level ones), so the table has forced RLS: `self_read` and
+ * `self_update` (only `read_at`, by column grant) for the person, `tenant_or_group_insert` so a
+ * company context can create notifications about itself but never read them, and `group_purge` for
+ * the retention job. Senders insert without `RETURNING`; the ID is the app's UUIDv7. Types without
+ * an in-app entry (`in_app = false`, for example the daily approval reminder) are stored for
+ * delivery and deduplication only, and never listed or counted.
+ */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    companyId: uuid().references(() => companies.id),
+    type: text().notNull(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    inApp: boolean().notNull().default(true),
+    dedupeKey: text(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    readAt: timestamptz(),
+  },
+  (t) => [
+    index('notifications_user_created_idx').on(
+      t.userId,
+      t.createdAt.desc().nullsFirst(),
+      t.id.desc().nullsFirst(),
+    ),
+    index('notifications_user_unread_idx')
+      .on(t.userId)
+      .where(sql`${t.readAt} is null and ${t.inApp}`),
+    index('notifications_created_idx').on(t.createdAt),
+    index('notifications_company_idx').on(t.companyId),
+    uniqueIndex('notifications_user_type_dedupe_key')
+      .on(t.userId, t.type, t.dedupeKey)
+      .where(sql`${t.dedupeKey} is not null`),
+    check('notifications_type_format', sql`${t.type} ~ '^[a-z][a-z_]*([.][a-z][a-z_]*)+$'`),
+    check('notifications_payload_size', sql`octet_length(${t.payload}::text) <= 4096`),
+    check('notifications_dedupe_key_length', sql`char_length(${t.dedupeKey}) between 1 and 200`),
+  ],
+);
+
+export type NotificationRow = typeof notifications.$inferSelect;
+
+/**
+ * A person's notification settings (PLT-04): one row per type they changed. Null keeps the type's
+ * default. Group-scoped (no RLS); unknown types are ignored.
+ */
+export const notificationPreferences = pgTable(
+  'notification_preferences',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    type: text().notNull(),
+    email: boolean(),
+    push: boolean(),
+    updatedAt: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: 'notification_preferences_pkey', columns: [t.userId, t.type] })],
+);
+
+export type NotificationPreferenceRow = typeof notificationPreferences.$inferSelect;
+
+/** What the IAM-04 user-agent parser says about a push device. */
+export interface PushSubscriptionDevice {
+  readonly label: string | null;
+  readonly kind: 'desktop' | 'mobile' | 'tablet' | 'unknown';
+}
+
+/**
+ * Web Push subscriptions (PLT-04, ADR 0013): one per browser profile, keyed by endpoint, owned by
+ * the session that registered it (deleted with it). Group-scoped, like `sessions`. The keys are
+ * never logged.
+ */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    sessionId: uuid()
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    endpoint: text().notNull(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    /** A short hash of the VAPID public key the device subscribed with. */
+    vapidKeyId: text().notNull(),
+    device: jsonb().$type<PushSubscriptionDevice>().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    lastSuccessAt: timestamptz(),
+    lastFailureAt: timestamptz(),
+    /** Consecutive failures. */
+    failureCount: integer().notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('push_subscriptions_endpoint_key').on(t.endpoint),
+    index('push_subscriptions_user_id_idx').on(t.userId, t.createdAt),
+    index('push_subscriptions_session_id_idx').on(t.sessionId),
+    check('push_subscriptions_endpoint_length', sql`char_length(${t.endpoint}) between 9 and 1000`),
+    check('push_subscriptions_failure_count', sql`${t.failureCount} >= 0`),
+  ],
+);
+
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

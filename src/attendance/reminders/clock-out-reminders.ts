@@ -6,7 +6,7 @@ import { UsersService } from '../../iam/users/users.service';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
 import { EmployeeReader } from '../../people/employees/employee-reader';
-import { EmailService } from '../../platform/email/email.service';
+import { NotificationService } from '../../platform/notifications/notification.service';
 import { AttendancePolicyService } from '../policy/attendance-policy.service';
 import { localMinutesOf, timeOfMinutes } from '../time/local-time';
 import { reminderDue } from './clock-out-rules';
@@ -22,10 +22,10 @@ export interface ReminderRunResult {
 /**
  * The clock-out reminder (ATT-11), run every 15 minutes by `attendance.clockout.remind`: for each
  * company with `clockOutReminderMinutes` set, the days still `open` (ATT-07) whose expected end
- * plus the delay has passed get one email in the employee's language, and
- * `attendance_days.clock_out_reminded_at`, so a person gets at most one reminder a day. The day is
- * marked and the email queued in one tenant transaction, so a queue failure leaves the day for the
- * next run. Disabled accounts get none. Days whose clock-in has expired (`incomplete`) are never
+ * plus the delay has passed get one `attendance.clock_out_reminder` notification (PLT-04: in the app,
+ * by push and by email, with the ATT-11 email template) and `attendance_days.clock_out_reminded_at`,
+ * so a person gets at most one reminder a day. The day is marked and the notification stored in one
+ * tenant transaction; delivery is queued after the commit. Disabled accounts get none. Days whose clock-in has expired (`incomplete`) are never
  * reminded.
  */
 @Injectable()
@@ -39,7 +39,7 @@ export class ClockOutReminders {
     private readonly employees: EmployeeReader,
     private readonly users: UsersService,
     private readonly locations: WorkLocationsService,
-    private readonly emails: EmailService,
+    private readonly notifications: NotificationService,
   ) {}
 
   async run(now: Date = new Date(), companyId?: string): Promise<ReminderRunResult> {
@@ -157,14 +157,12 @@ export class ClockOutReminders {
         latest.withinLocation === true && latest.nearestLocationId !== null
           ? await this.locations.find(company.id, latest.nearestLocationId)
           : undefined;
-      await this.emails.send({
-        template: 'attendance_clock_out_reminder',
-        to: user.email,
-        locale: user.locale,
+      await this.notifications.notify({
+        userId: user.id,
         companyId: company.id,
-        data: {
-          fullName: user.fullName,
-          companyCode: company.code,
+        type: 'attendance.clock_out_reminder',
+        dedupeKey: `${day.employeeId}:${day.localDate}`,
+        payload: {
           date: day.localDate,
           clockInTime: timeOfMinutes(localMinutesOf(latest.timezone, latest.occurredAt)),
           timezone: latest.timezone,

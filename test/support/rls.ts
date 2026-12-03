@@ -34,11 +34,14 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
  * | `tenant_or_group_insert` | INSERT  | `app.company_id`            | mixed table (`company_id` nullable)    |
  * | `shared_read`            | SELECT  | nothing: `company_id IS NULL` only | mixed table                     |
  * | `shared_update`          | UPDATE  | `app.scope`, `company_id IS NULL` | mixed table                   |
+ * | `self_update`            | UPDATE  | `app.user_id`               | a table with `company_id` and `user_id`|
+ * | `group_purge`            | DELETE  | `app.scope`                 | mixed table                            |
  *
  * `shared_update` limits writes to shared rows in the group context; `files` also lets the owner
  * (`app.user_id`) update their own shared rows, while the group calendar of `holidays` (ATT-01) is
  * written in the group context only. Business tables never get a group or shared policy: their
- * `company_id` is NOT NULL.
+ * `company_id` is NOT NULL. `self_update` and `group_purge` (PLT-04) let a person mark their own
+ * notifications read and the retention job delete old ones.
  */
 export const POLICY_CONVENTION: Readonly<
   Record<
@@ -70,6 +73,8 @@ export const POLICY_CONVENTION: Readonly<
     requires: 'company_id IS NULL',
     table: 'mixed',
   },
+  self_update: { command: 'UPDATE', settings: ['app.user_id'], table: 'any', needsUserId: true },
+  group_purge: { command: 'DELETE', settings: ['app.scope'], table: 'mixed' },
 };
 
 interface PolicyRow {

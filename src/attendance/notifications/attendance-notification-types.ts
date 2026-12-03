@@ -1,0 +1,77 @@
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { TIMEZONES, type Timezone } from '../../db/schema';
+import { formatDate } from '../../platform/notifications/notification-links';
+import {
+  defineNotificationType,
+  NotificationTypes,
+  REMINDER_PUSH_TTL_SECONDS,
+} from '../../platform/notifications/notification-types';
+
+const ZONE_LABELS: Readonly<Record<Timezone, string>> = {
+  'Asia/Jakarta': 'WIB',
+  'Asia/Makassar': 'WITA',
+  'Asia/Jayapura': 'WIT',
+};
+
+export const clockOutReminderPayloadSchema = z.strictObject({
+  /** The attendance day, `YYYY-MM-DD`. */
+  date: z.iso.date(),
+  /** The local clock-in time, `HH:mm`. */
+  clockInTime: z.string().regex(/^\d{2}:\d{2}$/),
+  timezone: z.enum(TIMEZONES),
+  /** The work location or address: only in the app and the email template of ATT-11. */
+  place: z.string().min(1).max(500).nullable(),
+});
+
+/**
+ * ATT-11 on PLT-04: the missing clock-out reminder, in the app, by push and by email by default.
+ * Its email keeps the `attendance_clock_out_reminder` template. Push carries no place.
+ */
+export const clockOutReminderType = defineNotificationType({
+  type: 'attendance.clock_out_reminder',
+  category: 'attendance',
+  inApp: true,
+  email: true,
+  push: true,
+  ttlSeconds: REMINDER_PUSH_TTL_SECONDS,
+  schema: clockOutReminderPayloadSchema,
+  render: (locale, payload, variant) => {
+    const time = `${payload.clockInTime} ${ZONE_LABELS[payload.timezone]}`;
+    const date = formatDate(payload.date, locale);
+    const place = variant === 'full' && payload.place !== null ? payload.place : null;
+    return locale === 'en'
+      ? {
+          title: 'You have not clocked out yet',
+          body: `You clocked in on ${date} at ${time}${place === null ? '' : ` at ${place}`}. Clock out when you finish work.`,
+          path: '',
+        }
+      : {
+          title: 'Anda belum absen pulang',
+          body: `Anda absen masuk pada ${date} pukul ${time}${place === null ? '' : ` di ${place}`}. Lakukan absen pulang setelah selesai bekerja.`,
+          path: '',
+        };
+  },
+  tag: (payload) => `attendance.clock_out_reminder:${payload.date}`,
+  emailTemplate: {
+    template: 'attendance_clock_out_reminder',
+    data: (payload, context) => ({
+      fullName: context.user.fullName,
+      companyCode: context.company?.code ?? 'ERP',
+      date: payload.date,
+      clockInTime: payload.clockInTime,
+      timezone: payload.timezone,
+      place: payload.place,
+    }),
+  },
+});
+
+/** Registers the attendance notification types (ATT-11, later ATT-12) at startup. */
+@Injectable()
+export class AttendanceNotificationTypes implements OnModuleInit {
+  constructor(private readonly types: NotificationTypes) {}
+
+  onModuleInit(): void {
+    this.types.register(clockOutReminderType);
+  }
+}

@@ -103,6 +103,44 @@ export const envSchema = z.object({
   GEOCODER_URL: z.url({ protocol: /^https?$/ }).optional(),
   /** Provider calls per second across all workers (the queue's limiter). */
   GEOCODER_RATE_PER_SECOND: positiveInt(2, 50),
+  /**
+   * Web Push (PLT-04, ADR 0013): the VAPID key pair (base64url, from `pnpm cli push:vapid-keys`).
+   * Set both or neither; without them push is off and everything else works. The private key is a
+   * secret.
+   */
+  WEB_PUSH_VAPID_PUBLIC_KEY: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{87}$/, { error: 'must be a base64url P-256 public key (87 chars)' })
+    .optional(),
+  WEB_PUSH_VAPID_PRIVATE_KEY: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{43}$/, { error: 'must be a base64url P-256 private key (43 chars)' })
+    .optional(),
+  /**
+   * The VAPID contact: a `mailto:` or `https:` URL, never localhost. Defaults to the `MAIL_FROM`
+   * address (PLT-04, open question 9).
+   */
+  WEB_PUSH_SUBJECT: z
+    .string()
+    .trim()
+    .refine(isVapidSubject, { error: 'must be a mailto: or https: URL, not localhost' })
+    .optional(),
+  /** Extra push service hosts, comma-separated, on top of the built-in allowlist (PLT-04). */
+  WEB_PUSH_ALLOWED_HOSTS: z
+    .string()
+    .trim()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((host) => host.trim().toLowerCase())
+        .filter((host) => host !== ''),
+    )
+    .refine((hosts) => hosts.every((host) => /^[a-z0-9.-]+$/.test(host)), {
+      error: 'must be a comma-separated list of host names',
+    })
+    .optional(),
 });
 
 /** Outside production, emails go to the local Mailpit with this sender unless configured. */
@@ -186,6 +224,20 @@ export const appEnvSchema = envSchema
         message: 'must not be the public OpenStreetMap Nominatim service (its usage policy)',
       });
     }
+    if (
+      (env.WEB_PUSH_VAPID_PUBLIC_KEY === undefined) !==
+      (env.WEB_PUSH_VAPID_PRIVATE_KEY === undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [
+          env.WEB_PUSH_VAPID_PUBLIC_KEY === undefined
+            ? 'WEB_PUSH_VAPID_PUBLIC_KEY'
+            : 'WEB_PUSH_VAPID_PRIVATE_KEY',
+        ],
+        message: 'WEB_PUSH_VAPID_PUBLIC_KEY and WEB_PUSH_VAPID_PRIVATE_KEY must be set together',
+      });
+    }
     if ((env.SMTP_USER === undefined) !== (env.SMTP_PASSWORD === undefined)) {
       ctx.addIssue({
         code: 'custom',
@@ -202,6 +254,25 @@ export const appEnvSchema = envSchema
     GEOCODER_PROVIDER:
       env.GEOCODER_PROVIDER ?? (env.GEOCODER_API_KEY === undefined ? 'none' : 'geoapify'),
   }));
+
+/** A VAPID subject (RFC 8292): a `mailto:` or `https:` URL that is not localhost. */
+function isVapidSubject(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'mailto:' || url.protocol === 'https:') &&
+      url.hostname !== 'localhost' &&
+      !/@localhost$/i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The address inside `Name <address>` or a bare address. */
+export function mailAddressOf(from: string): string {
+  return /<([^>]+)>/.exec(from)?.[1] ?? from;
+}
 
 /** The public OSM Nominatim, which ATT-05 must not use. */
 function isPublicNominatim(url: string): boolean {

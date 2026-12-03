@@ -4,7 +4,6 @@ import type { AppEnv } from '../config/env';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
-import { EmailModule } from '../platform/email/email.module';
 import { AttendanceCoreModule } from './attendance-core.module';
 import { AttendanceProcessor } from './jobs/attendance.processor';
 import { ATTENDANCE_QUEUE } from './jobs/attendance.queue';
@@ -18,7 +17,7 @@ import { ClockOutReminders } from './reminders/clock-out-reminders';
 /**
  * The attendance part of the worker: the hourly `attendance.location.anonymize` (ATT-04) and
  * `attendance.geocode.sweep` (ATT-05), the 15-minute `attendance.clockout.remind` (ATT-11, which
- * sends emails), the `attendance-days` queue (ATT-07: day and range computations, the hourly tick)
+ * sends notifications, PLT-04), the `attendance-days` queue (ATT-07: day and range computations, the hourly tick)
  * and the rate-limited `attendance-geocode` queue (ATT-05).
  */
 @Module({})
@@ -31,7 +30,6 @@ export class AttendanceWorkerModule {
         OrgCoreModule,
         IamCoreModule,
         PeopleCoreModule,
-        EmailModule,
         AttendanceQueuesModule,
         BullModule.registerQueue({ name: ATTENDANCE_QUEUE }),
       ],
