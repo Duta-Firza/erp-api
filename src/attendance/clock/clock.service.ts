@@ -172,10 +172,12 @@ export class ClockService {
     companyId: string,
     idempotencyKey: string,
     input: ClockEventInput,
-    now: Date = new Date(),
+    at?: Date,
   ): Promise<ClockResult> {
     return this.db.withTenant(companyId, async () => {
-      const employee = await this.subject(companyId, true, now);
+      const employee = await this.subject(companyId, true, at ?? new Date());
+      // The server time is read once the employee lock is held, so concurrent taps are ordered.
+      const now = at ?? new Date();
       return this.recordFor(companyId, employee, idempotencyKey, input, now);
     });
   }
@@ -285,7 +287,13 @@ export class ClockService {
       }
 
       // The events around the event's time, inside the employee lock (ATT-04, ATT-06).
-      const before = await this.latestEvent(tx, companyId, employee.id, occurredAt);
+      // Online: the latest event (the server time is now). Offline: the latest at its own time.
+      const before = await this.latestEvent(
+        tx,
+        companyId,
+        employee.id,
+        source === 'offline' ? occurredAt : undefined,
+      );
       const open = openClockIn(before, occurredAt, policy.maxShiftHours);
       const problem =
         source === 'offline'
