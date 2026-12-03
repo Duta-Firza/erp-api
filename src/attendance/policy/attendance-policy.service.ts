@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { currentUserId } from '../../common/context/request-context';
+import { fieldProblem } from '../../common/problem/problems';
 import { DbContext, type Transaction } from '../../db/db-context';
 import {
   type AttendancePolicyRow,
@@ -8,8 +9,11 @@ import {
   type LocationMode,
   type WorkArrangement,
 } from '../../db/schema';
+import { CompaniesService } from '../../org/companies/companies.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { AttendanceJobs } from '../jobs/attendance-jobs';
+import { addDays, earlierDate, laterDate, localDateOf } from '../time/local-time';
 import {
   type AttendancePolicy,
   normalizeArrangements,
@@ -28,7 +32,11 @@ export interface AttendancePolicyPatch {
   readonly allowOffline?: boolean | undefined;
   readonly offlineMaxAgeHours?: number | undefined;
   readonly locationRetentionDays?: number | undefined;
+  readonly attendanceStartDate?: string | undefined;
 }
+
+/** How far back moving `attendance_start_date` recomputes days (ATT-07). */
+export const START_DATE_RECOMPUTE_DAYS = 93;
 
 /** The policy and when it was last changed (`null` for the defaults of a missing row). */
 export interface AttendancePolicyView {
@@ -38,7 +46,8 @@ export interface AttendancePolicyView {
 
 /**
  * The attendance policy (ATT-03): one row per company, created with the company and backfilled for
- * existing ones; `get` falls back to the defaults when the row is missing. Changes apply to clock
+ * existing ones; `get` falls back to the defaults (and the company's local creation date as the
+ * ATT-07 start date) when the row is missing. Changes apply to clock
  * events received after them; stored events are never re-flagged. Runs in the company's tenant
  * context, joining the request's transaction.
  */
@@ -47,15 +56,29 @@ export class AttendancePolicyService {
   constructor(
     private readonly db: DbContext,
     private readonly audit: AuditService,
+    private readonly companies: CompaniesService,
+    private readonly jobs: AttendanceJobs,
   ) {}
 
   async get(companyId: string): Promise<AttendancePolicyView> {
     return this.db.withTenant(companyId, async (tx) => {
       const row = await this.row(tx, companyId);
       return row === undefined
-        ? { policy: POLICY_DEFAULTS, updatedAt: null }
+        ? {
+            policy: {
+              ...POLICY_DEFAULTS,
+              attendanceStartDate: await this.creationDate(companyId),
+            },
+            updatedAt: null,
+          }
         : { policy: toPolicy(row), updatedAt: row.updatedAt };
     });
+  }
+
+  /** The company's local creation date: its default `attendance_start_date` (ATT-07). */
+  private async creationDate(companyId: string): Promise<string> {
+    const company = await this.companies.require(companyId);
+    return localDateOf(company.defaultTimezone, company.createdAt);
   }
 
   /** The policy fields only, for clock events (ATT-04). */
@@ -70,6 +93,15 @@ export class AttendancePolicyService {
   async update(companyId: string, patch: AttendancePolicyPatch): Promise<AttendancePolicyView> {
     requireAvailableLocationMode(patch.locationMode);
     return this.db.withTenant(companyId, async (tx) => {
+      const company = await this.companies.require(companyId);
+      const today = localDateOf(company.defaultTimezone, new Date());
+      if (patch.attendanceStartDate !== undefined && patch.attendanceStartDate > today) {
+        throw fieldProblem(
+          'ATTENDANCE_START_DATE_INVALID',
+          'attendanceStartDate',
+          'The attendance start date cannot be in the future.',
+        );
+      }
       let before = await this.row(tx, companyId, true);
       if (before === undefined) {
         await this.createDefault(companyId);
@@ -103,6 +135,9 @@ export class AttendancePolicyService {
         ...(patch.locationRetentionDays === undefined
           ? {}
           : { locationRetentionDays: patch.locationRetentionDays }),
+        ...(patch.attendanceStartDate === undefined
+          ? {}
+          : { attendanceStartDate: patch.attendanceStartDate }),
       };
       const changes = diffChanges({ ...toPolicy(before) }, fields);
       if (!hasChanges(changes)) {
@@ -131,6 +166,23 @@ export class AttendancePolicyService {
         companyId,
         changes,
       });
+      if (after.attendanceStartDate !== before.attendanceStartDate) {
+        // ATT-07: days between the old and the new start date change, at most 93 days back.
+        const earlier = earlierDate(after.attendanceStartDate, before.attendanceStartDate);
+        const later = laterDate(after.attendanceStartDate, before.attendanceStartDate);
+        const from = laterDate(earlier, addDays(today, -START_DATE_RECOMPUTE_DAYS));
+        const to = addDays(later, -1);
+        if (from <= to) {
+          await this.jobs.computeRange({
+            companyId,
+            employeeIds: null,
+            from,
+            to,
+            refreshSchedule: false,
+            reason: 'start_date',
+          });
+        }
+      }
       return { policy: toPolicy(after), updatedAt: after.updatedAt };
     });
   }
@@ -148,6 +200,7 @@ export class AttendancePolicyService {
           companyId,
           ...POLICY_DEFAULTS,
           flaggedArrangements: [...POLICY_DEFAULTS.flaggedArrangements],
+          attendanceStartDate: await this.creationDate(companyId),
         })
         .onConflictDoNothing()
         .returning();
@@ -189,5 +242,6 @@ function toPolicy(row: AttendancePolicyRow): AttendancePolicy {
     allowOffline: row.allowOffline,
     offlineMaxAgeHours: row.offlineMaxAgeHours,
     locationRetentionDays: row.locationRetentionDays,
+    attendanceStartDate: row.attendanceStartDate,
   };
 }

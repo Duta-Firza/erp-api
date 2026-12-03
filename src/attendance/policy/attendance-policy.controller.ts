@@ -41,7 +41,9 @@ export class AttendancePolicyController {
   @ZodResponse({ status: 200, type: AttendancePolicyDto, description: 'The updated policy.' })
   @ApiProblems({
     403: `${TENANT_PROBLEMS} (needs attendance.policy.update).`,
-    422: 'LOCATION_MODE_NOT_AVAILABLE (field locationMode: enforce), or VALIDATION_FAILED.',
+    422:
+      'LOCATION_MODE_NOT_AVAILABLE (field locationMode: enforce), ATTENDANCE_START_DATE_INVALID ' +
+      '(field attendanceStartDate: in the future), or VALIDATION_FAILED.',
   })
   async updateAttendancePolicy(@Body() body: UpdateAttendancePolicyDto) {
     return toAttendancePolicy(await this.policies.update(activeCompanyId(), body));

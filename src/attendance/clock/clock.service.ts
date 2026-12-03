@@ -18,6 +18,7 @@ import { EmployeeReader } from '../../people/employees/employee-reader';
 import { AuditService } from '../../platform/audit/audit.service';
 import { HolidayCalendar } from '../holidays/holiday-calendar';
 import type { CalendarEntry } from '../holidays/holiday-rules';
+import { AttendanceJobs } from '../jobs/attendance-jobs';
 import { AttendancePolicyService } from '../policy/attendance-policy.service';
 import type { AttendancePolicy } from '../policy/policy-rules';
 import { type ResolvedSchedule, ScheduleResolver } from '../schedules/schedule-resolver';
@@ -107,6 +108,7 @@ export class ClockService {
     private readonly resolver: ScheduleResolver,
     private readonly calendar: HolidayCalendar,
     private readonly locations: WorkLocationsService,
+    private readonly jobs: AttendanceJobs,
   ) {}
 
   /** The Today card. `403 NOT_AN_EMPLOYEE` without an active employment in the company. */
@@ -329,6 +331,13 @@ export class ClockService {
           flags: row.flags,
         },
       });
+      // ATT-07: the event's day is recomputed once this transaction commits.
+      await this.jobs.computeDay({
+        companyId,
+        employeeId: employee.id,
+        date: row.localDate,
+        eventId: row.id,
+      });
       return {
         created: true,
         event: {
@@ -338,6 +347,19 @@ export class ClockService {
         },
         today: await this.todayOf(tx, companyId, employee, now),
       };
+    });
+  }
+
+  /** The earliest attendance day with a clock event in the company, or `null` (the dev seed). */
+  async earliestEventDate(companyId: string): Promise<string | null> {
+    return this.db.withTenant(companyId, async (tx) => {
+      const [row] = await tx
+        .select({ date: attendanceEvents.localDate })
+        .from(attendanceEvents)
+        .where(eq(attendanceEvents.companyId, companyId))
+        .orderBy(asc(attendanceEvents.localDate))
+        .limit(1);
+      return row?.date ?? null;
     });
   }
 

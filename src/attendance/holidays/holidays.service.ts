@@ -15,7 +15,8 @@ import { CompaniesService } from '../../org/companies/companies.service';
 import { GroupSettingsService } from '../../org/group-settings/group-settings.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
-import { localDateOf, yearBounds } from '../time/local-time';
+import { AttendanceJobs } from '../jobs/attendance-jobs';
+import { addDays, localDateOf, yearBounds } from '../time/local-time';
 import { holidayDates, holidayDuplicate } from './holiday-rules';
 
 /** The calendar a holiday belongs to: a company's ID, or `null` for the group calendar. */
@@ -61,6 +62,7 @@ export class HolidaysService {
     private readonly audit: AuditService,
     private readonly groupSettings: GroupSettingsService,
     private readonly companies: CompaniesService,
+    private readonly jobs: AttendanceJobs,
   ) {}
 
   /** The current year in the group timezone (the default of `/group/holidays`). */
@@ -172,6 +174,7 @@ export class HolidaysService {
       const about = { holidayId, date: holiday.date, name: holiday.name };
       if (observed) {
         if (existing !== undefined) {
+          await this.recompute(companyId, [holiday.date]);
           await tx.delete(holidayExclusions).where(eq(holidayExclusions.id, existing.id));
           await this.audit.record({
             entityType: 'holiday_exclusion',
@@ -184,6 +187,7 @@ export class HolidaysService {
         return;
       }
       if (existing === undefined) {
+        await this.recompute(companyId, [holiday.date]);
         const created = await this.insertExclusion(tx, companyId, holidayId, reason);
         await this.audit.record({
           entityType: 'holiday_exclusion',
@@ -266,6 +270,7 @@ export class HolidaysService {
           metadata: range,
         });
       }
+      await this.recompute(calendar, dates);
       return rows.sort((a, b) => a.date.localeCompare(b.date));
     });
   }
@@ -308,6 +313,9 @@ export class HolidaysService {
         companyId: calendar,
         changes,
       });
+      if (before.archivedAt === null) {
+        await this.recompute(calendar, [before.date, after.date]);
+      }
       return after;
     });
   }
@@ -342,8 +350,33 @@ export class HolidaysService {
         companyId: calendar,
         changes: diffChanges(before, { archivedAt: after.archivedAt }),
       });
+      await this.recompute(calendar, [before.date]);
       return after;
     });
+  }
+
+  /**
+   * ATT-07: after the commit, recomputes every employee of the affected companies (all active ones
+   * for the group calendar) on the changed dates, one range per run of consecutive dates. Dates
+   * after today are skipped by the computation.
+   */
+  private async recompute(calendar: Calendar, dates: readonly string[]): Promise<void> {
+    const companyIds =
+      calendar === null
+        ? (await this.companies.all({ activeOnly: true })).map((company) => company.id)
+        : [calendar];
+    for (const [from, to] of dateRuns(dates)) {
+      for (const companyId of companyIds) {
+        await this.jobs.computeRange({
+          companyId,
+          employeeIds: null,
+          from,
+          to,
+          refreshSchedule: false,
+          reason: 'holiday',
+        });
+      }
+    }
   }
 
   /** Group rows in the group context, company rows in the company's tenant context. */
@@ -387,6 +420,21 @@ export class HolidaysService {
       throw holidayDuplicate(clashes.map((row) => row.date));
     }
   }
+}
+
+/** Distinct dates grouped into runs of consecutive days: `[from, to]` pairs. */
+export function dateRuns(dates: readonly string[]): [string, string][] {
+  const sorted = [...new Set(dates)].sort();
+  const runs: [string, string][] = [];
+  for (const date of sorted) {
+    const last = runs.at(-1);
+    if (last !== undefined && addDays(last[1], 1) === date) {
+      last[1] = date;
+    } else {
+      runs.push([date, date]);
+    }
+  }
+  return runs;
 }
 
 function calendarFilter(calendar: Calendar): SQL {

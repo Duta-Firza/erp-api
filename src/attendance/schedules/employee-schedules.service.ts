@@ -29,7 +29,9 @@ import type { EmployeeRef } from '../../org/structure/employee-lookup';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges } from '../../platform/audit/audit-changes';
+import { AttendanceJobs } from '../jobs/attendance-jobs';
 import { AttendanceTimezone } from '../time/attendance-timezone';
+import { addDays } from '../time/local-time';
 import { assignmentProblem, planReplacement } from './schedule-rules';
 import { WorkSchedulesService } from './work-schedules.service';
 
@@ -74,6 +76,7 @@ export class EmployeeSchedulesService {
     private readonly employees: EmployeeReader,
     private readonly schedules: WorkSchedulesService,
     private readonly timezone: AttendanceTimezone,
+    private readonly jobs: AttendanceJobs,
   ) {}
 
   /**
@@ -180,6 +183,17 @@ export class EmployeeSchedulesService {
         });
         result.assigned.push(employeeId);
       }
+      if (result.assigned.length > 0) {
+        // ATT-07: a past start resolves the schedule again from that day to today.
+        await this.jobs.computeRange({
+          companyId,
+          employeeIds: result.assigned,
+          from: effectiveFrom,
+          to: null,
+          refreshSchedule: true,
+          reason: 'assignment',
+        });
+      }
       return result;
     });
   }
@@ -235,6 +249,24 @@ export class EmployeeSchedulesService {
           action: 'end',
           companyId,
           changes: diffChanges({ effectiveTo: before.effectiveTo }, { effectiveTo }),
+        });
+        // ATT-07: the days between the old and the new end switch schedule.
+        const earlier =
+          before.effectiveTo === null || effectiveTo < before.effectiveTo
+            ? effectiveTo
+            : before.effectiveTo;
+        await this.jobs.computeRange({
+          companyId,
+          employeeIds: [before.employeeId],
+          from: addDays(earlier, 1),
+          to:
+            before.effectiveTo === null
+              ? null
+              : before.effectiveTo > effectiveTo
+                ? before.effectiveTo
+                : effectiveTo,
+          refreshSchedule: true,
+          reason: 'assignment',
         });
       }
       const [view] = await this.views(tx, companyId, [{ ...before, effectiveTo }]);

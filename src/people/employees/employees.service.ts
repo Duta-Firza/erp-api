@@ -20,6 +20,7 @@ import { PositionsService } from '../../org/positions/positions.service';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { EmploymentChanges } from '../employment-changes';
 import {
   canEditPersonData,
   contractEndDateProblem,
@@ -97,6 +98,7 @@ export class EmployeesService {
     private readonly departments: DepartmentsService,
     private readonly positions: PositionsService,
     private readonly locations: WorkLocationsService,
+    private readonly changes: EmploymentChanges,
   ) {}
 
   /** The employee for the caller, or `404 NOT_FOUND`. */
@@ -225,6 +227,7 @@ export class EmployeesService {
         changes: createdValues({ userId: user.id, ...auditedFields(employee) }),
         metadata: { linkedExistingAccount: existing !== undefined, ...options.auditMetadata },
       });
+      await this.changes.datesChanged(companyId, employee.id, employee.joinDate, null);
       for (const item of input.positions ?? []) {
         await this.insertPosition(
           tx,
@@ -310,6 +313,10 @@ export class EmployeesService {
           companyId,
           changes,
         });
+        if (fields.joinDate !== undefined && fields.joinDate !== before.joinDate) {
+          const [from, to] = [before.joinDate, fields.joinDate].sort() as [string, string];
+          await this.changes.datesChanged(companyId, id, from, to);
+        }
       }
       return this.get(companyId, id);
     });
@@ -436,6 +443,12 @@ export class EmployeesService {
       });
       if (immediate) {
         await this.afterEnded(tx, companyId, after);
+      }
+      if (before.endDate !== input.endDate) {
+        // Days after the new last day leave the employment (or, when it moved later, come back).
+        const [from = input.endDate, to = null] =
+          before.endDate === null ? [input.endDate] : [before.endDate, input.endDate].sort();
+        await this.changes.datesChanged(companyId, id, from, to);
       }
       return this.get(companyId, id);
     });

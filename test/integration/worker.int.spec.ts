@@ -9,6 +9,11 @@ import {
   AttendanceJob,
 } from '../../src/attendance/jobs/attendance.queue';
 import {
+  ATTENDANCE_DAYS_QUEUE,
+  AttendanceDaysJob,
+  DAY_TICK_SCHEDULE,
+} from '../../src/attendance/jobs/attendance-jobs';
+import {
   EXPIRE_INVITATIONS_SCHEDULE,
   IAM_QUEUE,
   IamJob,
@@ -116,6 +121,15 @@ describe('worker', () => {
     const attendanceQueue = worker.get<Queue>(getQueueToken(ATTENDANCE_QUEUE));
     expect(await attendanceQueue.getJobScheduler(ANONYMIZE_SCHEDULE.id)).toMatchObject({
       name: AttendanceJob.AnonymizeLocations,
+      pattern: '0 * * * *',
+      tz: 'UTC',
+    });
+  });
+
+  it('schedules the hourly attendance day tick', async () => {
+    const daysQueue = worker.get<Queue>(getQueueToken(ATTENDANCE_DAYS_QUEUE));
+    expect(await daysQueue.getJobScheduler(DAY_TICK_SCHEDULE.id)).toMatchObject({
+      name: AttendanceDaysJob.Tick,
       pattern: '0 * * * *',
       tz: 'UTC',
     });

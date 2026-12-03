@@ -1,8 +1,8 @@
 import { ProblemException } from '../../common/problem/problem.exception';
 import { type LocationMode, WORK_ARRANGEMENTS, type WorkArrangement } from '../../db/schema';
 
-/** The attendance policy of a company (ATT-03), as services and the API use it. */
-export interface AttendancePolicy {
+/** The settings of a company's attendance policy (ATT-03) that have fixed defaults. */
+export interface AttendancePolicySettings {
   /** A clock event needs coordinates (`LOCATION_REQUIRED`); off: events without get `no_location`. */
   readonly requireLocation: boolean;
   /** `record`: store the distance only. `flag`: events outside every location are flagged. */
@@ -25,8 +25,17 @@ export interface AttendancePolicy {
   readonly locationRetentionDays: number;
 }
 
+/** The attendance policy of a company (ATT-03, ATT-07), as services and the API use it. */
+export interface AttendancePolicy extends AttendancePolicySettings {
+  /**
+   * ATT-07: from this local date on, every employee gets a row per day (`pending`, `absent`, ...);
+   * earlier days only when they have clock events.
+   */
+  readonly attendanceStartDate: string;
+}
+
 /** The defaults the owner approved (ATT-03). `GET` falls back to them when the row is missing. */
-export const POLICY_DEFAULTS: AttendancePolicy = {
+export const POLICY_DEFAULTS: AttendancePolicySettings = {
   requireLocation: true,
   locationMode: 'flag',
   flaggedArrangements: ['office'],

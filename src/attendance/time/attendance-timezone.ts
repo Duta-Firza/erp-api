@@ -29,6 +29,21 @@ export class AttendanceTimezone {
     return (await this.companies.require(companyId)).defaultTimezone;
   }
 
+  /**
+   * A resolver for many employees of one company, loading the company and its locations once (the
+   * hourly ATT-07 run).
+   */
+  async resolver(
+    companyId: string,
+  ): Promise<(employee: { readonly workLocationId: string | null }) => Timezone> {
+    const fallback = await this.ofCompany(companyId);
+    const byLocation = await this.locations.timezones(companyId);
+    return (employee) =>
+      employee.workLocationId === null
+        ? fallback
+        : (byLocation.get(employee.workLocationId) ?? fallback);
+  }
+
   /** The company's default timezone. */
   async ofCompany(companyId: string): Promise<Timezone> {
     return (await this.companies.require(companyId)).defaultTimezone;

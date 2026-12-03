@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type ExtractTablesWithRelations, sql } from 'drizzle-orm';
 import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
@@ -30,6 +30,8 @@ export interface ActiveDbContext {
 
 interface ActiveTransaction extends ActiveDbContext {
   readonly tx: Transaction;
+  /** Callbacks to run once the transaction has committed (`afterCommit`). */
+  readonly afterCommit: (() => Promise<void>)[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +67,20 @@ export class DbContext {
   get current(): ActiveDbContext | undefined {
     const store = active.getStore();
     return store === undefined ? undefined : { kind: store.kind, companyId: store.companyId };
+  }
+
+  /**
+   * Runs `fn` once the active transaction has committed, or at once outside a transaction. A
+   * rollback drops it. Use it to enqueue jobs that read what the transaction wrote, so the worker
+   * never sees them before the commit. Errors are logged, never thrown: the work has committed.
+   */
+  async afterCommit(fn: () => Promise<void>): Promise<void> {
+    const store = active.getStore();
+    if (store !== undefined) {
+      store.afterCommit.push(fn);
+      return;
+    }
+    await runAfterCommit([fn]);
   }
 
   /** The active transaction. Throws outside one, for code that must join the caller's work. */
@@ -160,17 +176,35 @@ export class DbContext {
     );
   }
 
-  private open<T>(
+  private async open<T>(
     context: ActiveDbContext,
     fn: (tx: Transaction) => Promise<T>,
     configure?: (tx: Transaction) => Promise<unknown>,
   ): Promise<T> {
-    return this.db.transaction(async (tx) => {
+    const afterCommit: (() => Promise<void>)[] = [];
+    const result = await this.db.transaction(async (tx) => {
       if (configure !== undefined) {
         await configure(tx);
       }
-      return active.run({ ...context, tx }, () => fn(tx));
+      return active.run({ ...context, tx, afterCommit }, () => fn(tx));
     });
+    // Back outside the transaction: callbacks that open transactions open new ones.
+    await runAfterCommit(afterCommit);
+    return result;
+  }
+}
+
+const logger = new Logger('DbContext');
+
+async function runAfterCommit(callbacks: readonly (() => Promise<void>)[]): Promise<void> {
+  for (const callback of callbacks) {
+    try {
+      await callback();
+    } catch (error) {
+      logger.warn(
+        `An after-commit callback failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
 

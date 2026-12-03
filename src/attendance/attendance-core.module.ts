@@ -4,8 +4,11 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCompanyHooks } from './attendance-company-hooks';
 import { ClockService } from './clock/clock.service';
+import { AttendanceDaysService } from './days/attendance-days.service';
+import { AttendanceRecomputeService } from './days/attendance-recompute.service';
 import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
+import { AttendanceJobs } from './jobs/attendance-jobs';
 import { LocationAnonymizer } from './jobs/location-anonymizer';
 import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
@@ -23,6 +26,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
 @Module({
   imports: [IamCoreModule, OrgCoreModule, PeopleCoreModule],
   providers: [
+    AttendanceJobs,
     AttendanceTimezone,
     HolidaysService,
     HolidayCalendar,
@@ -32,9 +36,12 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendancePolicyService,
     ClockService,
     LocationAnonymizer,
+    AttendanceDaysService,
+    AttendanceRecomputeService,
     AttendanceCompanyHooks,
   ],
   exports: [
+    AttendanceJobs,
     AttendanceTimezone,
     HolidaysService,
     HolidayCalendar,
@@ -44,6 +51,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendancePolicyService,
     ClockService,
     LocationAnonymizer,
+    AttendanceDaysService,
+    AttendanceRecomputeService,
   ],
 })
 export class AttendanceCoreModule {}

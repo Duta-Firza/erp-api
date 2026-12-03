@@ -1,6 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { instantSchema } from '../../common/schemas/common.schemas';
+import { calendarDateSchema, instantSchema } from '../../common/schemas/common.schemas';
 import { LOCATION_MODES } from '../../db/schema';
 import { workArrangementSchema } from '../../people/employees/employee.schemas';
 import { POLICY_RANGES } from './policy-rules';
@@ -26,6 +26,10 @@ export const attendancePolicySchema = z
     allowOffline: z.boolean(),
     offlineMaxAgeHours: z.number().int(),
     locationRetentionDays: z.number().int(),
+    attendanceStartDate: calendarDateSchema.meta({
+      description:
+        'ATT-07: from this date on every employee has a day row; earlier days only with clock events.',
+    }),
     updatedAt: instantSchema.nullable().meta({
       description: 'Null when the company has no policy row yet (the defaults apply).',
     }),
@@ -56,6 +60,11 @@ export const updateAttendancePolicySchema = z
     locationRetentionDays: range('locationRetentionDays')
       .optional()
       .meta({ description: '90 to 1825. Shortening it applies at the next anonymization run.' }),
+    attendanceStartDate: calendarDateSchema.optional().meta({
+      description:
+        'Not in the future (ATTENDANCE_START_DATE_INVALID). Moving it recomputes the days in ' +
+        'between, at most 93 days back.',
+    }),
   })
   .meta({ id: 'UpdateAttendancePolicyRequest', description: 'Only the fields to change.' });
 

@@ -1,8 +1,10 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { ClockService } from '../../attendance/clock/clock.service';
 import { CONSENT_VERSION } from '../../attendance/clock/clock-rules';
+import { AttendanceDaysService } from '../../attendance/days/attendance-days.service';
 import { HolidayCalendar } from '../../attendance/holidays/holiday-calendar';
 import { HolidaysService } from '../../attendance/holidays/holidays.service';
+import { AttendancePolicyService } from '../../attendance/policy/attendance-policy.service';
 import { EmployeeSchedulesService } from '../../attendance/schedules/employee-schedules.service';
 import { WEEKDAY_KEYS } from '../../attendance/schedules/schedule-rules';
 import { WorkSchedulesService } from '../../attendance/schedules/work-schedules.service';
@@ -111,8 +113,9 @@ export const SEED_CLOCK_EVENTS: {
 
 /**
  * Seeds the attendance demo data idempotently: sample holidays (ATT-01), a flexible DF schedule
- * with two assignments (ATT-02) and past clock events (ATT-04). Rows that exist are left as they
- * are.
+ * with two assignments (ATT-02), past clock events (ATT-04), DF's attendance start date on its
+ * earliest event and the daily rows of every company (ATT-07). Rows that exist are left as they
+ * are; the daily rows are recomputed.
  */
 export async function seedAttendance(
   app: INestApplicationContext,
@@ -162,6 +165,22 @@ export async function seedAttendance(
     if (seeded > 0) {
       io.out(`Seeded ${seeded} past clock events of ${SEED_CLOCK_EVENTS.company}.`);
     }
+    // ATT-07: DF's attendance starts on its earliest seeded clock event.
+    const earliest = await app.get(ClockService).earliestEventDate(clockCompany.id);
+    const policies = app.get(AttendancePolicyService);
+    if (
+      earliest !== null &&
+      (await policies.policyOf(clockCompany.id)).attendanceStartDate !== earliest
+    ) {
+      await policies.update(clockCompany.id, { attendanceStartDate: earliest });
+    }
+  }
+
+  // ATT-07: the daily rows from each company's start date to today (the CLI has no worker).
+  const days = app.get(AttendanceDaysService);
+  for (const company of companies.values()) {
+    const { attendanceStartDate } = await app.get(AttendancePolicyService).policyOf(company.id);
+    await days.computeRange(company.id, null, attendanceStartDate, null);
   }
 }
 

@@ -113,6 +113,16 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((dateToUtcMs(to) - dateToUtcMs(from)) / DAY_MS);
 }
 
+/** The earlier of two calendar dates. */
+export function earlierDate(a: string, b: string): string {
+  return [a, b].sort()[0] ?? a;
+}
+
+/** The later of two calendar dates. */
+export function laterDate(a: string, b: string): string {
+  return [a, b].sort()[1] ?? b;
+}
+
 /** Every date from `from` to `to`, both included. Empty when `to` is before `from`. */
 export function datesBetween(from: string, to: string): string[] {
   const dates: string[] = [];
