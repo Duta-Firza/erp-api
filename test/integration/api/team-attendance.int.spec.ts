@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, eq } from 'drizzle-orm';
+import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ClockService } from '../../../src/attendance/clock/clock.service';
 import { AttendanceDaysService } from '../../../src/attendance/days/attendance-days.service';
+import { dedupKey, LocationViewAudit } from '../../../src/attendance/team/location-view-audit';
+import { AttendanceTimezone } from '../../../src/attendance/time/attendance-timezone';
 import { zonedInstant } from '../../../src/attendance/time/local-time';
 import { runWithContext } from '../../../src/common/context/request-context';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
+import { DbContext } from '../../../src/db/db-context';
 import { auditLogs } from '../../../src/db/schema';
+import { REDIS } from '../../../src/redis/redis.module';
 import {
   createApiTestApp,
   type InjectResponse,
@@ -263,5 +268,42 @@ describe('member days', () => {
       `/api/v1/attendance/employees/${people.dewi.employeeId}/days/${DATE}`,
     );
     expect(await locationAudits()).toHaveLength(before + 1);
+  });
+});
+
+describe('the location audit deduplication', () => {
+  it('writes no key when the request rolls back, so the next view is audited', async () => {
+    const audit = app.get(LocationViewAudit);
+    const db = app.get(DbContext);
+    const redis = app.get<Redis>(REDIS);
+    const date = '2026-11-18';
+    const today = await app.get(AttendanceTimezone).companyToday(a.companyId);
+    const dayKey = dedupKey(`${a.hr.id}:${people.budi.employeeId}:${date}`);
+    const reportKey = dedupKey(`${a.hr.id}:report:${a.companyId}:${today}`);
+    const asHr = <T>(fn: () => Promise<T>) =>
+      runWithContext(userContext(a.hr.id), () => db.withTenant(a.companyId, fn));
+    const before = (await locationAudits()).length;
+
+    await expect(
+      asHr(async () => {
+        await audit.record(a.companyId, [people.budi.employeeId], date, 'day');
+        await audit.recordReport(a.companyId, [people.budi.employeeId], { from: date, to: date });
+        throw new Error('rolled back');
+      }),
+    ).rejects.toThrow('rolled back');
+    expect(await redis.exists(dayKey, reportKey)).toBe(0);
+    expect(await locationAudits()).toHaveLength(before);
+
+    await asHr(async () => {
+      await audit.record(a.companyId, [people.budi.employeeId], date, 'day');
+      await audit.recordReport(a.companyId, [people.budi.employeeId], { from: date, to: date });
+    });
+    expect(await redis.exists(dayKey, reportKey)).toBe(2);
+    expect(await locationAudits()).toHaveLength(before + 2);
+    await asHr(async () => {
+      await audit.record(a.companyId, [people.budi.employeeId], date, 'day');
+      await audit.recordReport(a.companyId, [people.budi.employeeId], { from: date, to: date });
+    });
+    expect(await locationAudits()).toHaveLength(before + 2);
   });
 });
