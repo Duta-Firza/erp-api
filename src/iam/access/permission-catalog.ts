@@ -148,11 +148,17 @@ export const SYSTEM_ROLES = {
   },
   /**
    * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
-   * locations and read the company settings. PPL-03: the directory.
+   * locations and read the company settings. PPL-03: the directory, and the department tree for
+   * its department filter (ORG-05).
    */
   employee: {
     scope: 'company',
-    permissions: ['org.company_settings.read', 'org.work_location.read', 'people.directory.read'],
+    permissions: [
+      'org.company_settings.read',
+      'org.work_location.read',
+      'org.department.read',
+      'people.directory.read',
+    ],
     implicit: true,
   },
 } as const satisfies Record<string, RoleDefinition>;

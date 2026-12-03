@@ -70,6 +70,7 @@ describe('permission catalog', () => {
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',
       'org.work_location.read',
+      'org.department.read',
       'people.directory.read',
     ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);

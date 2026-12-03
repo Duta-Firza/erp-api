@@ -525,12 +525,14 @@ describe('employees as members', () => {
     ]);
     expect((await a.call(me, 'GET', '/api/v1/work-locations')).statusCode).toBe(200);
     expect((await a.call(me, 'GET', '/api/v1/company-settings')).statusCode).toBe(200);
+    // PPL-03: the department tree, for the directory's department filter.
+    expect((await a.call(me, 'GET', '/api/v1/departments')).statusCode).toBe(200);
     for (const [method, path] of [
       ['GET', URL],
       ['GET', `${URL}/${employee.id}`],
       ['PATCH', '/api/v1/company-settings'],
       ['POST', '/api/v1/work-locations'],
-      ['GET', '/api/v1/departments'],
+      ['POST', '/api/v1/departments'],
     ] as const) {
       const response = await a.call(me, method, path, method === 'GET' ? undefined : {});
       expect(response.statusCode, `${method} ${path}`).toBe(403);
