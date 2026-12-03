@@ -1,5 +1,5 @@
 import writeExcelFile from 'write-excel-file/node';
-import { toCsv } from './csv-writer';
+import { toCsv } from '../../common/export/csv-writer';
 import {
   EMPLOYMENT_TYPE_LABELS,
   IMPORT_COLUMNS,

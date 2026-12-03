@@ -124,6 +124,15 @@ export const PERMISSIONS = {
     scope: 'company',
     description: "Read the whole company's attendance: the team view, the map and anyone's days",
   },
+  'attendance.report.read': {
+    scope: 'company',
+    description: 'View the attendance reports: the recap, the daily rows and the clock events',
+  },
+  'attendance.report.export': {
+    scope: 'company',
+    description:
+      'Export the attendance reports to XLSX or CSV, with coordinates in the events view',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -170,6 +179,8 @@ export const SYSTEM_ROLES = {
       'attendance.policy.update',
       'attendance.day.recompute',
       'attendance.record.read',
+      'attendance.report.read',
+      'attendance.report.export',
     ],
   },
   hr_admin: {
@@ -195,6 +206,8 @@ export const SYSTEM_ROLES = {
       'attendance.policy.update',
       'attendance.day.recompute',
       'attendance.record.read',
+      'attendance.report.read',
+      'attendance.report.export',
     ],
   },
   /**

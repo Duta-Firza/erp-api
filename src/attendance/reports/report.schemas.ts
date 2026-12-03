@@ -1,0 +1,210 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { paginatedSchema, paginationQueryShape } from '../../common/pagination/cursor';
+import {
+  calendarDateSchema,
+  instantSchema,
+  searchQuerySchema,
+  timezoneSchema,
+} from '../../common/schemas/common.schemas';
+import { ATTENDANCE_EVENT_FLAGS } from '../../db/schema';
+import { DEVICE_KINDS } from '../../iam/sessions/user-agent';
+import { departmentRefSchema } from '../../org/departments/department.schemas';
+import { workLocationRefSchema } from '../../org/work-locations/work-location.schemas';
+import {
+  employmentTypeSchema,
+  workArrangementSchema,
+} from '../../people/employees/employee.schemas';
+import {
+  attendanceEventFlagSchema,
+  attendanceEventSourceSchema,
+  clockEventKindSchema,
+} from '../clock/clock.schemas';
+import { attendanceDaySchema, attendanceDayStatusSchema } from '../days/day-view.schemas';
+import { EXPORT_FORMATS, REPORT_PAGE_SIZE, REPORT_VIEWS } from './report-rules';
+
+export const reportViewSchema = z.enum(REPORT_VIEWS).meta({
+  id: 'AttendanceReportView',
+  description:
+    '`recap` (per employee), `daily` (per employee and day), `events` (per clock event).',
+});
+
+const filterShape = {
+  from: calendarDateSchema,
+  to: calendarDateSchema.meta({
+    description: 'Inclusive. The recap covers at most 3 months, the other views 31 days.',
+  }),
+  departmentId: z.uuid().optional(),
+  workLocationId: z.uuid().optional().meta({ description: "The employee's work location." }),
+  employmentType: employmentTypeSchema.optional(),
+  workArrangement: workArrangementSchema.optional(),
+  q: searchQuerySchema.optional().meta({ description: 'Name or employee number.' }),
+};
+
+const pageShape = {
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(REPORT_PAGE_SIZE)
+    .meta({
+      description: `Page size, 1 to 100 (default ${REPORT_PAGE_SIZE}).`,
+    }),
+  cursor: paginationQueryShape.cursor,
+};
+
+const dayStatusFilter = attendanceDayStatusSchema.optional().meta({
+  description: 'Daily view only.',
+});
+
+const flagsFilter = z
+  .string()
+  .max(200)
+  .transform((value) =>
+    value
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part !== ''),
+  )
+  .pipe(z.array(z.enum(ATTENDANCE_EVENT_FLAGS)))
+  .optional()
+  .meta({
+    description: 'Events view only. Comma-separated flags; events with any of them.',
+    example: 'outside_location,offline',
+  });
+
+export const recapReportQuerySchema = z
+  .strictObject({ ...filterShape, ...pageShape })
+  .meta({ id: 'AttendanceRecapQuery' });
+
+export const dailyReportQuerySchema = z
+  .strictObject({ ...filterShape, status: dayStatusFilter, ...pageShape })
+  .meta({ id: 'AttendanceDailyReportQuery' });
+
+export const eventsReportQuerySchema = z
+  .strictObject({ ...filterShape, flags: flagsFilter, ...pageShape })
+  .meta({ id: 'AttendanceEventsReportQuery' });
+
+export const exportReportQuerySchema = z
+  .strictObject({
+    ...filterShape,
+    status: dayStatusFilter,
+    flags: flagsFilter,
+    format: z.enum(EXPORT_FORMATS).meta({ id: 'AttendanceExportFormat' }),
+  })
+  .meta({ id: 'AttendanceReportExportQuery' });
+
+export const reportViewParamSchema = z.strictObject({ view: reportViewSchema });
+
+export const reportEmployeeSchema = z
+  .object({
+    employeeId: z.uuid(),
+    employeeNo: z.string(),
+    fullName: z.string(),
+    department: departmentRefSchema.nullable(),
+    workLocation: workLocationRefSchema.nullable(),
+    employmentType: employmentTypeSchema,
+    workArrangement: workArrangementSchema,
+    joinDate: calendarDateSchema,
+    endDate: calendarDateSchema.nullable(),
+  })
+  .meta({ id: 'AttendanceReportEmployee' });
+
+export const recapRowSchema = z
+  .object({
+    employee: reportEmployeeSchema,
+    expectedDays: z.number().int().meta({ description: 'Expected working days up to today.' }),
+    presentDays: z.number().int().meta({ description: 'Present, open and incomplete days.' }),
+    lateDays: z.number().int(),
+    lateMinutes: z.number().int(),
+    earlyOutDays: z.number().int(),
+    earlyOutMinutes: z.number().int(),
+    shortDays: z.number().int().meta({ description: 'Flexible days short of the required time.' }),
+    shortMinutes: z.number().int(),
+    absentDays: z.number().int(),
+    incompleteDays: z.number().int(),
+    holidayDays: z.number().int().meta({ description: 'Observed holidays on working days.' }),
+    onLeaveDays: z.number().int().meta({ description: 'ATT-13; zero until leave exists.' }),
+    workedMinutes: z.number().int(),
+    flaggedEvents: z
+      .object({
+        outsideLocation: z.number().int(),
+        offline: z.number().int(),
+        lowAccuracy: z.number().int(),
+      })
+      .meta({ description: 'Clock events of the period with these flags.' }),
+  })
+  .meta({ id: 'AttendanceRecapRow' });
+
+export const reportPlaceSchema = z
+  .object({
+    nearestLocation: workLocationRefSchema.nullable(),
+    withinLocation: z.boolean().nullable(),
+    distanceM: z.number().int().nullable(),
+    address: z.string().nullable(),
+  })
+  .meta({
+    id: 'AttendanceReportPlace',
+    description: 'Where a clock event was made (no coordinates).',
+  });
+
+export const dailyRowSchema = z
+  .object({
+    employee: reportEmployeeSchema,
+    date: calendarDateSchema,
+    timezone: timezoneSchema,
+    status: attendanceDayStatusSchema,
+    expected: z.boolean(),
+    schedule: attendanceDaySchema.shape.schedule,
+    firstInAt: instantSchema.nullable(),
+    firstInPlace: reportPlaceSchema.nullable(),
+    lastOutAt: instantSchema.nullable(),
+    lastOutPlace: reportPlaceSchema.nullable(),
+    presenceMinutes: z.number().int(),
+    workedMinutes: z.number().int(),
+    lateMinutes: z.number().int(),
+    earlyOutMinutes: z.number().int(),
+    shortMinutes: z.number().int(),
+    flags: z.array(attendanceEventFlagSchema),
+  })
+  .meta({ id: 'AttendanceDailyRow' });
+
+export const eventRowSchema = z
+  .object({
+    employee: reportEmployeeSchema,
+    id: z.uuid(),
+    date: calendarDateSchema.meta({ description: 'The attendance day.' }),
+    timezone: timezoneSchema,
+    kind: clockEventKindSchema,
+    occurredAt: instantSchema,
+    source: attendanceEventSourceSchema,
+    nearestLocation: workLocationRefSchema.nullable(),
+    withinLocation: z.boolean().nullable(),
+    distanceM: z.number().int().nullable(),
+    address: z.string().nullable(),
+    accuracyM: z.number().int().nullable(),
+    latitude: z
+      .number()
+      .nullable()
+      .meta({ description: 'Null without coordinates or once anonymized.' }),
+    longitude: z.number().nullable(),
+    anonymized: z.boolean(),
+    flags: z.array(attendanceEventFlagSchema),
+    note: z.string().nullable(),
+    device: z.object({ label: z.string().nullable(), kind: z.enum(DEVICE_KINDS) }).nullable(),
+  })
+  .meta({ id: 'AttendanceEventRow' });
+
+export const recapReportSchema = paginatedSchema(recapRowSchema, 'AttendanceRecapReport');
+export const dailyReportSchema = paginatedSchema(dailyRowSchema, 'AttendanceDailyReport');
+export const eventsReportSchema = paginatedSchema(eventRowSchema, 'AttendanceEventsReport');
+
+export class RecapReportQueryDto extends createZodDto(recapReportQuerySchema) {}
+export class DailyReportQueryDto extends createZodDto(dailyReportQuerySchema) {}
+export class EventsReportQueryDto extends createZodDto(eventsReportQuerySchema) {}
+export class ExportReportQueryDto extends createZodDto(exportReportQuerySchema) {}
+export class ReportViewParamDto extends createZodDto(reportViewParamSchema) {}
+export class RecapReportDto extends createZodDto(recapReportSchema) {}
+export class DailyReportDto extends createZodDto(dailyReportSchema) {}
+export class EventsReportDto extends createZodDto(eventsReportSchema) {}

@@ -3,9 +3,10 @@ import type { Redis } from 'ioredis';
 import { currentUserId } from '../../common/context/request-context';
 import { AuditService } from '../../platform/audit/audit.service';
 import { REDIS } from '../../redis/redis.module';
+import { AttendanceTimezone } from '../time/attendance-timezone';
 
-/** Where another person's coordinates were shown (ATT-09, ATT-10). */
-export type LocationView = 'day' | 'map' | 'report';
+/** Where another person's coordinates were shown (ATT-09); the events report has its own entry. */
+export type LocationView = 'day' | 'map';
 
 const DAY_SECONDS = 24 * 3_600;
 
@@ -21,6 +22,7 @@ export class LocationViewAudit {
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
     private readonly audit: AuditService,
+    private readonly timezone: AttendanceTimezone,
   ) {}
 
   async record(
@@ -35,18 +37,7 @@ export class LocationViewAudit {
     }
     const fresh: string[] = [];
     for (const subject of new Set(subjectIds)) {
-      try {
-        const set = await this.redis.set(
-          `erp:attendance:location-view:${viewer}:${subject}:${date}`,
-          '1',
-          'EX',
-          DAY_SECONDS,
-          'NX',
-        );
-        if (set === 'OK') {
-          fresh.push(subject);
-        }
-      } catch {
+      if (await this.firstToday(`${viewer}:${subject}:${date}`)) {
         fresh.push(subject);
       }
     }
@@ -60,5 +51,53 @@ export class LocationViewAudit {
       companyId,
       metadata: { view, date, employeeIds: fresh },
     });
+  }
+
+  /**
+   * The events report (ATT-10) shows coordinates of many people: one entry per viewer and day (the
+   * company's date), listing the people of the first page seen that day and the period.
+   */
+  async recordReport(
+    companyId: string,
+    subjectIds: readonly string[],
+    period: { readonly from: string; readonly to: string },
+  ): Promise<void> {
+    const viewer = currentUserId();
+    if (viewer === null || subjectIds.length === 0) {
+      return;
+    }
+    const today = await this.timezone.companyToday(companyId);
+    if (!(await this.firstToday(`${viewer}:report:${companyId}:${today}`))) {
+      return;
+    }
+    await this.audit.record({
+      entityType: 'attendance_location',
+      entityId: null,
+      action: 'view',
+      companyId,
+      metadata: {
+        view: 'report',
+        date: today,
+        from: period.from,
+        to: period.to,
+        employeeIds: [...new Set(subjectIds)],
+      },
+    });
+  }
+
+  /** Claims a dedup key for a day; without Redis every view counts as the first. */
+  private async firstToday(key: string): Promise<boolean> {
+    try {
+      const set = await this.redis.set(
+        `erp:attendance:location-view:${key}`,
+        '1',
+        'EX',
+        DAY_SECONDS,
+        'NX',
+      );
+      return set === 'OK';
+    } catch {
+      return true;
+    }
   }
 }

@@ -87,8 +87,11 @@ coordinates outside every location), the hourly `attendance.geocode.sweep` (loca
 `/api/v1/attendance/team`, `/team/map` and `/api/v1/attendance/employees/{id}/days(/{date})`, scoped
 by `TeamAttendanceService` (the PPL-03 manager tree, or the company with `attendance.record.read`),
 and the location access audit `LocationViewAudit` (`attendance_location · view`, deduplicated in
-Redis per viewer, person and date). Setup, environment and conventions are in
-[README.md](README.md).
+Redis per viewer, person and date). Attendance reports (ATT-10): `/api/v1/attendance/reports/recap`,
+`/daily`, `/events` and `/{view}/export` (`AttendanceReportsService`, `AttendanceReportExporter`):
+the export labels in `report-labels.ts` (`id`, `en`), the sheet builders in `report-export.ts`, and
+the shared CSV writer in `src/common/export/csv-writer.ts`. Setup, environment and conventions are
+in [README.md](README.md).
 
 ### Commands
 

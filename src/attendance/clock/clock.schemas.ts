@@ -28,6 +28,10 @@ export const attendanceEventFlagSchema = z.enum(ATTENDANCE_EVENT_FLAGS).meta({
     '`offline` later (ATT-06).',
 });
 
+export const attendanceEventSourceSchema = z.enum(ATTENDANCE_EVENT_SOURCES).meta({
+  id: 'AttendanceEventSource',
+});
+
 export const clockStateSchema = z
   .enum(['not_clocked_in', 'clocked_in', 'clocked_out'])
   .meta({ id: 'ClockState' });
@@ -57,7 +61,7 @@ export const attendanceEventSchema = z
     distanceM: z.number().int().nullable(),
     withinLocation: z.boolean().nullable(),
     flags: z.array(attendanceEventFlagSchema),
-    source: z.enum(ATTENDANCE_EVENT_SOURCES).meta({ id: 'AttendanceEventSource' }),
+    source: attendanceEventSourceSchema,
     note: z.string().nullable(),
     device: z
       .object({ label: z.string().nullable(), kind: z.enum(DEVICE_KINDS) })
