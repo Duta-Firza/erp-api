@@ -162,6 +162,15 @@ export const PERMISSIONS = {
     description:
       'Create, edit, archive, restore and review leave types; edit policies and leave settings',
   },
+  'leave.balance.read': {
+    scope: 'company',
+    description: "Read anyone's leave balances and ledger, and the reconciliation results",
+  },
+  'leave.balance.adjust': {
+    scope: 'company',
+    description:
+      'Adjust balances, grant leave in bulk, import opening balances and run the reconciliation',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -217,6 +226,8 @@ export const SYSTEM_ROLES = {
       'approvals.request.manage',
       'leave.type.read',
       'leave.type.manage',
+      'leave.balance.read',
+      'leave.balance.adjust',
     ],
   },
   hr_admin: {
@@ -251,6 +262,8 @@ export const SYSTEM_ROLES = {
       'approvals.request.manage',
       'leave.type.read',
       'leave.type.manage',
+      'leave.balance.read',
+      'leave.balance.adjust',
     ],
   },
   /**

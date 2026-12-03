@@ -116,6 +116,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
+| `pnpm cli leave:reconcile [--company <code>]` | Runs the leave ledger reconciliation (LEV-03) for one or every company, prints the counts and errors, and exits with 1 when any error exists. |
 | `pnpm cli push:vapid-keys` | Prints a new VAPID key pair (`WEB_PUSH_VAPID_PUBLIC_KEY=…`, `WEB_PUSH_VAPID_PRIVATE_KEY=…`). Needs no database. Rotating the keys makes every device subscribe again at its next start. |
 | `pnpm cli email:test --to <email>` | Queues the `email_test` template on the `email` queue and waits up to 30 seconds for the worker to send it. It goes through the same queue, renderer and SMTP transport as every email, but is tried once (no retries), so a wrong SMTP setting fails at once. Needs Redis and a running worker. |
 
@@ -254,7 +255,10 @@ ended sessions). The `approvals` queue (APR-01) runs the hourly `approvals.remin
 local 08:00: one `approval.reminder` per approver with steps waiting over 24 hours) and
 `approvals.assignees.verify` (local 01:00: steps whose approver left, and instances without one),
 and `approvals.user.disabled` (queued after an account is disabled: its pending steps move on in
-every company). The `attendance-geocode` queue
+every company). The `leave` queue (LEV-03) runs hourly `leave.accrual.tick` (companies at local
+00:00: close ended leave years with carry-over and expiry, expire carried days, grant what is due;
+idempotent by key), `leave.expiry.warn` (local 08:00) and `leave.reconcile` (local 03:00, or one
+company on demand). The `attendance-geocode` queue
 fills the `address` of clock events outside every work location (`attendance.geocode`, a BullMQ
 limiter of `GEOCODER_RATE_PER_SECOND` across workers, 5 attempts with backoff from 2 minutes). On the
 `attendance-days` queue (ATT-07) it

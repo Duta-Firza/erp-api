@@ -10,7 +10,7 @@ import { IamWorkerModule } from './iam/iam-worker.module';
 import { queueRootModule } from './jobs/queue-root.module';
 import { SystemProcessor } from './jobs/system/system.processor';
 import { SYSTEM_QUEUE } from './jobs/system/system.queue';
-import { LeaveCoreModule } from './leave/leave-core.module';
+import { LeaveWorkerModule } from './leave/leave-worker.module';
 import { loggingModule } from './logging/logging.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
 import { EmailWorkerModule } from './platform/email/email-worker.module';
@@ -44,7 +44,7 @@ export class WorkerModule {
         PeopleWorkerModule,
         AttendanceWorkerModule.forRoot(env),
         ApprovalsWorkerModule,
-        LeaveCoreModule,
+        LeaveWorkerModule,
         NotificationsWorkerModule,
       ],
       providers: [LifecycleLogger, SystemProcessor],

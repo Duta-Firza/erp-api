@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { ApprovalsCoreModule } from '../approvals/approvals-core.module';
+import { LeaveQueuesModule } from './jobs/leave-queues.module';
 import { LeaveCoreModule } from './leave-core.module';
+import { LeaveLedgerController, MyLeaveLedgerController } from './ledger/ledger.controller';
 import {
   LeaveSettingsController,
   LeaveTypesController,
@@ -8,7 +11,13 @@ import {
 
 /** Leave (LEV) for the API. */
 @Module({
-  imports: [LeaveCoreModule],
-  controllers: [LeaveTypesController, LeaveTypeTemplatesController, LeaveSettingsController],
+  imports: [LeaveCoreModule, LeaveQueuesModule, ApprovalsCoreModule],
+  controllers: [
+    LeaveTypesController,
+    LeaveTypeTemplatesController,
+    LeaveSettingsController,
+    MyLeaveLedgerController,
+    LeaveLedgerController,
+  ],
 })
 export class LeaveModule {}

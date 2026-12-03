@@ -132,8 +132,16 @@ RLS, no deletes), `LeaveCoreModule` (`src/leave/`): the statutory templates in c
 `CompanyLifecycle` through `LeaveSetupService`), the pure rules in `policies/policy-rules.ts` (policy
 validation, leave years, eligibility, proration, monthly accrual, milestones), `/api/v1/leave-types`
 (with `/policy`, `/archive`, `/restore`, `/mark-reviewed`), `/api/v1/leave-type-templates` and
-`/api/v1/leave-settings`. `LeaveFacts` answers the usage and lock questions. Setup, environment
-and conventions are in
+`/api/v1/leave-settings`. `LeaveFacts` answers the usage and lock questions. Leave ledger (LEV-03):
+the append-only `leave_ledger` (`erp_app` may only read and insert; unique idempotency key per
+company) and `leave_reconciliation_runs`, `LeaveLedgerService` (balances are sums on read), the
+pure close, expiry and grant rules in `ledger/ledger-rules.ts`, `LeaveAccrualTick`,
+`LeaveExpiryWarnings` (`leave.balance.expiring`), `LeaveReconciliationService` (more checks register
+with `registerCheck`), the `leave` queue (`leave.accrual.tick`, `leave.expiry.warn`,
+`leave.reconcile`, all hourly by local hour), `/api/v1/me/leave/ledger`,
+`/api/v1/leave/employees/{id}/ledger`, `/api/v1/leave/reconciliation(/run)` and
+`pnpm cli leave:reconcile [--company <code>]` (exit code 1 on errors). Setup, environment and
+conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -149,7 +157,7 @@ and conventions are in
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
-| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup`, `push:vapid-keys` (README, "Command-line tasks"). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup`, `push:vapid-keys`, `leave:reconcile` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
 
 Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
