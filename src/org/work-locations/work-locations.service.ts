@@ -44,7 +44,17 @@ export class WorkLocationsService {
     private readonly companies: CompaniesService,
   ) {}
 
-  /** Ordered by name, then ID. Active locations only, unless `includeArchived`. */
+  /** Every active (not archived) work location of the company: attendance matching (ATT-04). */
+  async allActive(companyId: string): Promise<WorkLocationRow[]> {
+    return this.db.withTenant(companyId, (tx) =>
+      tx
+        .select()
+        .from(workLocations)
+        .where(and(eq(workLocations.companyId, companyId), isNull(workLocations.archivedAt)))
+        .orderBy(asc(workLocations.name), asc(workLocations.id)),
+    );
+  }
+
   /** Every work location of the company by code, archived ones flagged (PPL-04 import checks). */
   async codes(
     companyId: string,
@@ -64,6 +74,7 @@ export class WorkLocationsService {
     return rows.map(({ archivedAt, ...row }) => ({ ...row, archived: archivedAt !== null }));
   }
 
+  /** Ordered by name, then ID. Active locations only, unless `includeArchived`. */
   async list(
     companyId: string,
     query: WorkLocationQuery,

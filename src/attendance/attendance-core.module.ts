@@ -3,8 +3,10 @@ import { IamCoreModule } from '../iam/iam-core.module';
 import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCompanyHooks } from './attendance-company-hooks';
+import { ClockService } from './clock/clock.service';
 import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
+import { LocationAnonymizer } from './jobs/location-anonymizer';
 import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
 import { ScheduleResolver } from './schedules/schedule-resolver';
@@ -28,6 +30,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     EmployeeSchedulesService,
     ScheduleResolver,
     AttendancePolicyService,
+    ClockService,
+    LocationAnonymizer,
     AttendanceCompanyHooks,
   ],
   exports: [
@@ -38,6 +42,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     EmployeeSchedulesService,
     ScheduleResolver,
     AttendancePolicyService,
+    ClockService,
+    LocationAnonymizer,
   ],
 })
 export class AttendanceCoreModule {}

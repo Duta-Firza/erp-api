@@ -62,7 +62,13 @@ rows are written in the group context only) and `holiday_exclusions` (tenant), `
 kept in sync with the company work week through `CompanyLifecycle` (`src/org/companies/`), the
 shared `ScheduleResolver` and the pure lateness thresholds in `schedule-rules.ts`. Attendance
 policy (ATT-03): `attendance_policies` (one row per company, created with it and backfilled) and
-`/api/v1/attendance-policy`. Setup, environment and conventions are in
+`/api/v1/attendance-policy`. Clock in and out (ATT-04): `attendance_consents` and the append-only
+`attendance_events` (`erp_app` has no `DELETE` and may update only the anonymization and geocoding
+columns), `/api/v1/me/attendance/today`, `/api/v1/me/attendance/events`, `/api/v1/attendance/consent`
+and `/api/v1/attendance/events` (`Idempotency-Key`, serialized per employee with `SELECT … FOR
+UPDATE`), the pure clock rules in `src/attendance/clock/clock-rules.ts` (haversine, flags, the open
+clock-in, the early window), and the hourly `attendance.location.anonymize` job on the `attendance`
+queue. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -105,7 +111,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
-| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, the company hooks), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers and the attendance timezone. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, clock events, the anonymizer, the company hooks), `AttendanceModule` (HTTP), `AttendanceWorkerModule` (the anonymization job); `time/` holds the local date and time helpers and the attendance timezone. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |

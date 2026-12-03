@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AttendanceCoreModule } from './attendance-core.module';
+import { ClockController, MyAttendanceController } from './clock/clock.controller';
 import { GroupHolidaysController } from './holidays/group-holidays.controller';
 import { HolidaysController } from './holidays/holidays.controller';
 import { AttendancePolicyController } from './policy/attendance-policy.controller';
@@ -9,7 +10,7 @@ import {
   WorkSchedulesController,
 } from './schedules/work-schedules.controller';
 
-/** Attendance (ATT) for the API: holidays, work schedules and the attendance policy. */
+/** Attendance (ATT) for the API: holidays, work schedules, the policy, and clocking in and out. */
 @Module({
   imports: [AttendanceCoreModule],
   controllers: [
@@ -19,6 +20,8 @@ import {
     EmployeeSchedulesController,
     EmployeeScheduleViewsController,
     AttendancePolicyController,
+    MyAttendanceController,
+    ClockController,
   ],
   exports: [AttendanceCoreModule],
 })

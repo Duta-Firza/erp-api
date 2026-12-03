@@ -15,12 +15,15 @@ import {
   SEED_SUPER_ADMIN,
 } from '../../src/cli/commands/seed.command';
 import {
+  SEED_CLOCK_EVENTS,
   SEED_FLEXIBLE_SCHEDULE,
   SEED_GROUP_HOLIDAYS,
 } from '../../src/cli/commands/seed-attendance';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
+  attendanceConsents,
+  attendanceEvents,
   attendancePolicies,
   auditLogs,
   companies,
@@ -415,6 +418,40 @@ describe('pnpm cli db:seed', () => {
       );
       expect(policy, company.code).toEqual([{ mode: 'flag' }]);
     }
+
+    // ATT-04: consents and five past days of clock events for some DF employees, none for Siti.
+    const clockRows = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx
+          .select({
+            employeeId: attendanceEvents.employeeId,
+            kind: attendanceEvents.kind,
+            localDate: attendanceEvents.localDate,
+          })
+          .from(attendanceEvents),
+      ),
+    );
+    expect(clockRows).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    expect(clockRows.every((row) => row.localDate < today)).toBe(true);
+    const sitiUser = await userByEmail('siti.rahayu@example.test');
+    const [sitiEmployee] = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx
+          .select({ id: employees.id })
+          .from(employees)
+          .where(eq(employees.userId, sitiUser?.id ?? '')),
+      ),
+    );
+    expect(sitiEmployee).toBeDefined();
+    expect(clockRows.some((row) => row.employeeId === sitiEmployee?.id)).toBe(false);
+    const consents = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx.select({ employeeId: attendanceConsents.employeeId }).from(attendanceConsents),
+      ),
+    );
+    expect(consents).toHaveLength(SEED_CLOCK_EVENTS.employees.length);
+    expect(consents.some((row) => row.employeeId === sitiEmployee?.id)).toBe(false);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

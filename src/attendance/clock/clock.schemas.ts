@@ -1,0 +1,175 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import {
+  calendarDateSchema,
+  instantSchema,
+  timezoneSchema,
+} from '../../common/schemas/common.schemas';
+import {
+  ATTENDANCE_EVENT_FLAGS,
+  ATTENDANCE_EVENT_SOURCES,
+  CLOCK_EVENT_KINDS,
+} from '../../db/schema';
+import { DEVICE_KINDS } from '../../iam/sessions/user-agent';
+import { holidayScopeSchema, holidayTypeSchema } from '../holidays/holiday.schemas';
+import { locationModeSchema } from '../policy/policy.schemas';
+import { scheduleDaySchema, scheduleTypeSchema } from '../schedules/schedule.schemas';
+
+export const clockEventKindSchema = z
+  .enum(CLOCK_EVENT_KINDS)
+  .meta({ id: 'ClockEventKind', description: '`in` (Absen Masuk) or `out` (Absen Pulang).' });
+
+export const attendanceEventFlagSchema = z.enum(ATTENDANCE_EVENT_FLAGS).meta({
+  id: 'AttendanceEventFlag',
+  description:
+    '`outside_location` (flag mode, a flagged arrangement, outside every work location), ' +
+    '`low_accuracy` (worse than the policy threshold), `no_location` (no coordinates); ' +
+    '`offline` later (ATT-06).',
+});
+
+export const clockStateSchema = z
+  .enum(['not_clocked_in', 'clocked_in', 'clocked_out'])
+  .meta({ id: 'ClockState' });
+
+export const attendanceEventSchema = z
+  .object({
+    id: z.uuid(),
+    kind: clockEventKindSchema,
+    occurredAt: instantSchema.meta({ description: 'Server time (authoritative).' }),
+    deviceTime: instantSchema.nullable().meta({ description: 'What the device reported.' }),
+    localDate: calendarDateSchema.meta({
+      description: 'The attendance day: a clock-out belongs to the day of its clock-in.',
+    }),
+    timezone: timezoneSchema,
+    location: z
+      .object({
+        latitude: z.number(),
+        longitude: z.number(),
+        accuracyM: z.number().int().nullable(),
+      })
+      .nullable()
+      .meta({ description: 'Null without coordinates, or after anonymization.' }),
+    nearestLocation: z
+      .object({ id: z.uuid(), code: z.string(), name: z.string() })
+      .nullable()
+      .meta({ description: 'The nearest active work location at the time.' }),
+    distanceM: z.number().int().nullable(),
+    withinLocation: z.boolean().nullable(),
+    flags: z.array(attendanceEventFlagSchema),
+    source: z.enum(ATTENDANCE_EVENT_SOURCES).meta({ id: 'AttendanceEventSource' }),
+    note: z.string().nullable(),
+    device: z
+      .object({ label: z.string().nullable(), kind: z.enum(DEVICE_KINDS) })
+      .nullable()
+      .meta({ description: 'From the user agent (IAM-04 parser). Null after anonymization.' }),
+    address: z.string().nullable().meta({ description: 'Filled by ATT-05.' }),
+    anonymizedAt: instantSchema.nullable(),
+    createdAt: instantSchema,
+  })
+  .meta({ id: 'AttendanceEvent', description: 'A clock event (ATT-04).' });
+
+export const attendanceTodaySchema = z
+  .object({
+    serverTime: instantSchema.meta({
+      description: 'Now on the server: the card shows this time (offset from the device clock).',
+    }),
+    localDate: calendarDateSchema.meta({
+      description: "Today in the attendance timezone, or the open clock-in's day while it is open.",
+    }),
+    timezone: timezoneSchema,
+    schedule: z
+      .object({
+        id: z.uuid(),
+        code: z.string(),
+        name: z.string(),
+        type: scheduleTypeSchema,
+        source: z.enum(['assignment', 'default']),
+        day: scheduleDaySchema,
+      })
+      .nullable()
+      .meta({ description: 'The schedule in force and its day (working or not).' }),
+    holiday: z
+      .object({
+        id: z.uuid(),
+        name: z.string(),
+        type: holidayTypeSchema,
+        scope: holidayScopeSchema,
+      })
+      .nullable()
+      .meta({ description: 'An observed holiday on that day ("Libur: <name>").' }),
+    expectedToWork: z.boolean(),
+    state: clockStateSchema,
+    openEvent: attendanceEventSchema.nullable(),
+    events: z.array(attendanceEventSchema).meta({ description: "The day's events, oldest first." }),
+    policy: z
+      .object({
+        requireLocation: z.boolean(),
+        accuracyThresholdM: z.number().int(),
+        noteRequiredWhenFlagged: z.boolean(),
+        locationMode: locationModeSchema,
+        locationRetentionDays: z.number().int().meta({
+          description: 'How long location data is kept, for the consent notice.',
+        }),
+      })
+      .meta({ id: 'AttendanceTodayPolicy' }),
+    consent: z
+      .object({ required: z.boolean(), version: z.number().int() })
+      .meta({ id: 'AttendanceConsentState' }),
+  })
+  .meta({ id: 'AttendanceToday', description: 'The Home Today card (ATT-04).' });
+
+export const clockEventRequestSchema = z
+  .strictObject({
+    kind: clockEventKindSchema,
+    location: z
+      .strictObject({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracyM: z.number().min(0).max(100_000).meta({ description: 'Metres, rounded.' }),
+      })
+      .nullable()
+      .meta({
+        description:
+          'Rounded to 6 decimals. Null when no position is available (refused with ' +
+          'LOCATION_REQUIRED when the policy requires a location).',
+      }),
+    note: z.string().trim().max(500).nullable().optional().meta({
+      description: 'At most 500 characters. Required for a flagged event when the policy says so.',
+    }),
+    deviceTime: z.iso
+      .datetime({ offset: true })
+      .meta({ description: 'The device clock, for reference only.' }),
+  })
+  .meta({ id: 'CreateAttendanceEventRequest' });
+
+export const clockEventResultSchema = z
+  .object({ event: attendanceEventSchema, today: attendanceTodaySchema })
+  .meta({ id: 'AttendanceEventResult' });
+
+export const attendanceConsentRequestSchema = z
+  .strictObject({
+    version: z.number().int().min(1).meta({
+      description: 'The consent text version shown (CONSENT_VERSION_INVALID otherwise).',
+    }),
+  })
+  .meta({ id: 'AcceptAttendanceConsentRequest' });
+
+export const myEventsQuerySchema = z
+  .strictObject({
+    from: calendarDateSchema.optional().meta({ description: 'Default: `to`.' }),
+    to: calendarDateSchema.optional().meta({
+      description: 'Default: today in the attendance timezone. At most 31 days from `from`.',
+    }),
+  })
+  .meta({ id: 'ListMyAttendanceEventsQuery' });
+
+export const attendanceEventListSchema = z
+  .object({ data: z.array(attendanceEventSchema) })
+  .meta({ id: 'AttendanceEventList', description: 'Oldest first.' });
+
+export class AttendanceTodayDto extends createZodDto(attendanceTodaySchema) {}
+export class ClockEventRequestDto extends createZodDto(clockEventRequestSchema) {}
+export class ClockEventResultDto extends createZodDto(clockEventResultSchema) {}
+export class AttendanceConsentRequestDto extends createZodDto(attendanceConsentRequestSchema) {}
+export class MyEventsQueryDto extends createZodDto(myEventsQuerySchema) {}
+export class AttendanceEventListDto extends createZodDto(attendanceEventListSchema) {}

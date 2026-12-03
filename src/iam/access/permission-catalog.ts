@@ -112,6 +112,10 @@ export const PERMISSIONS = {
   },
   'attendance.policy.read': { scope: 'company', description: 'Read the attendance policy' },
   'attendance.policy.update': { scope: 'company', description: 'Update the attendance policy' },
+  'attendance.event.create': {
+    scope: 'company',
+    description: 'Clock in and out, and accept the location notice',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -184,7 +188,8 @@ export const SYSTEM_ROLES = {
   /**
    * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
    * locations and read the company settings. PPL-03: the directory, and the department tree for
-   * its department filter (ORG-05). ATT-01: the company holiday calendar.
+   * its department filter (ORG-05). ATT-01: the company holiday calendar. ATT-04: clocking in and
+   * out.
    */
   employee: {
     scope: 'company',
@@ -194,6 +199,7 @@ export const SYSTEM_ROLES = {
       'org.department.read',
       'people.directory.read',
       'attendance.holiday.read',
+      'attendance.event.create',
     ],
     implicit: true,
   },

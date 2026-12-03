@@ -85,6 +85,7 @@ describe('permission catalog', () => {
       'org.department.read',
       'people.directory.read',
       'attendance.holiday.read',
+      'attendance.event.create',
     ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);
   });
