@@ -42,7 +42,8 @@ export const employeeImportSchema = z
         description:
           'Why the whole file failed: not a readable XLSX or UTF-8 CSV (also a ZIP that is not ' +
           'a workbook or unpacks too large), required columns missing (errorDetail.missingColumns), ' +
-          'no data row, more than 1,000 rows, or an unexpected failure.',
+          'no data row, more than 1,000 rows, an unexpected failure, or a job that made no ' +
+          'progress for 30 minutes (IMPORT_STALLED).',
       }),
     errorDetail: z.record(z.string(), z.unknown()).nullable(),
     createdAt: instantSchema,

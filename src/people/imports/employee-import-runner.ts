@@ -245,6 +245,10 @@ export class EmployeeImportRunner {
       const managerNo = values.nomor_pegawai_atasan;
       try {
         await this.db.withTenant(companyId, async (tx) => {
+          // Stop when the import was failed meanwhile (for example as stalled).
+          if ((await this.lockImport(companyId, importId))?.status !== 'importing') {
+            throw new ImportStoppedError();
+          }
           let managerEmployeeId: string | null = null;
           if (managerNo !== null) {
             managerEmployeeId = (await this.activeIdByNumber(companyId, managerNo)) ?? null;
@@ -266,6 +270,10 @@ export class EmployeeImportRunner {
           await this.count(companyId, importId, { processedRows: 1, createdRows: 1 });
         });
       } catch (error) {
+        if (error instanceof ImportStoppedError) {
+          this.logger.warn(`Import ${importId} is no longer importing; stopping`);
+          return;
+        }
         const rowError = rowErrorOf(error);
         if (rowError === undefined) {
           throw error;
@@ -287,6 +295,9 @@ export class EmployeeImportRunner {
     const invited = imported.sendInvitations ? await this.invite(companyId, importId) : 0;
 
     await this.db.withTenant(companyId, async (tx) => {
+      if ((await this.lockImport(companyId, importId))?.status !== 'importing') {
+        return;
+      }
       const [done] = await tx
         .update(employeeImports)
         .set({
@@ -417,9 +428,10 @@ export class EmployeeImportRunner {
         if (target === undefined) {
           throw new RowSkipped({ field: 'nomor_pegawai_atasan', code: 'manager_not_set' });
         }
-        await this.db.withTenant(companyId, () =>
-          this.employeesService.update(companyId, employeeId, { managerEmployeeId: target }),
-        );
+        await this.db.withTenant(companyId, async () => {
+          await this.employeesService.update(companyId, employeeId, { managerEmployeeId: target });
+          await this.touch(companyId, importId);
+        });
       } catch (error) {
         if (rowErrorOf(error) === undefined) {
           throw error;
@@ -474,6 +486,7 @@ export class EmployeeImportRunner {
         withoutPassword.slice(start, start + INVITE_BATCH),
       );
       sent += result.sent;
+      await this.db.withTenant(companyId, () => this.touch(companyId, importId));
     }
     return sent;
   }
@@ -557,6 +570,14 @@ export class EmployeeImportRunner {
         ),
     );
     return row?.id;
+  }
+
+  /** Records progress (`updated_at`), so a working job is never taken for a stalled one. */
+  private async touch(companyId: string, importId: string): Promise<void> {
+    await this.db.executor
+      .update(employeeImports)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(employeeImports.companyId, companyId), eq(employeeImports.id, importId)));
   }
 
   private async count(
@@ -656,6 +677,11 @@ export class ImportNotReadyError extends Error {
   constructor(importId: string) {
     super(`Import ${importId} is not ready yet`);
   }
+}
+
+/** The import left `importing` while its commit ran (failed as stalled): the job stops. */
+class ImportStoppedError extends Error {
+  override readonly name = 'ImportStoppedError';
 }
 
 /** A row cannot be imported; carries its row error. */

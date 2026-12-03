@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, ilike, inArray, ne, or } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { fieldProblem } from '../../common/problem/problems';
-import { DbContext } from '../../db/db-context';
+import { DbContext, type Transaction } from '../../db/db-context';
 import { escapeLike } from '../../db/errors';
 import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
@@ -373,13 +373,16 @@ export class UsersService {
 
   /**
    * The person's own profile change (PPL-05): name, phone, language, photo and the directory phone
-   * setting, audited as `user · update` with the diff (group-level). Runs in the self context, so
-   * a replaced or removed photo can be soft-deleted by its owner (`shared_update`, ADR 0009). The
+   * setting, audited as `user · update` with the diff (group-level). A photo change runs in the
+   * self context of the signed-in user, so a replaced or removed photo can be soft-deleted by its
+   * owner (`shared_update`, ADR 0009); other changes need no context (the seed uses them too). The
    * new photo must be a completed `avatar` upload of the same user that no account uses yet, else
    * `422 FILE_NOT_FOUND` (as for logos, PLT-02). No-op patches write nothing.
    */
   async updateProfile(userId: string, patch: ProfilePatch): Promise<UserRow> {
-    return this.db.withSelf(async (tx) => {
+    const open = <T>(fn: (tx: Transaction) => Promise<T>) =>
+      patch.avatarFileId === undefined ? this.db.transaction(fn) : this.db.withSelf(fn);
+    return open(async (tx) => {
       const [before] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
       if (before === undefined) {
         throw new Error('updateProfile() needs an existing user');

@@ -200,6 +200,7 @@ export const EMPLOYEE_IMPORT_ERROR_CODES = [
   'IMPORT_EMPTY',
   'IMPORT_TOO_MANY_ROWS',
   'IMPORT_FAILED',
+  'IMPORT_STALLED',
 ] as const;
 export type EmployeeImportErrorCode = (typeof EMPLOYEE_IMPORT_ERROR_CODES)[number];
 export type EmployeeImportFormat = (typeof EMPLOYEE_IMPORT_FORMATS)[number];

@@ -341,6 +341,10 @@ describe('pnpm cli db:seed', () => {
     expect(inDf18.some((row) => row.userId === rina?.id)).toBe(true);
     expect(rina?.activeEmploymentCount).toBe(2);
     expect(await new PasswordHasher().verify(rina?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
+    // PPL-03: Siti shows her phone in the directory; she still signs in with the seed password.
+    const siti = await userByEmail('siti.rahayu@example.test');
+    expect(siti).toMatchObject({ phone: '+6281211110002', showPhoneInDirectory: true });
+    expect(await new PasswordHasher().verify(siti?.passwordHash ?? '', SEED_PASSWORD)).toBe(true);
     // IAM-03: two DFT employees without a password, to try invitations.
     for (const email of ['wahyu.saputra@example.test', 'lina.marlina@example.test']) {
       const user = await userByEmail(email);

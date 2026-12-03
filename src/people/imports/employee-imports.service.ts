@@ -2,7 +2,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
-import { currentUserId } from '../../common/context/request-context';
+import { currentUserId, runWithContext, systemContext } from '../../common/context/request-context';
 import { decodeCursor, encodeCursor } from '../../common/pagination/cursor';
 import { conflictProblem, fieldProblem, notFoundProblem } from '../../common/problem/problems';
 import { DbContext, type Transaction } from '../../db/db-context';
@@ -14,6 +14,7 @@ import {
   employeeImportRows,
   employeeImports,
 } from '../../db/schema';
+import { UsersService } from '../../iam/users/users.service';
 import { DepartmentsService } from '../../org/departments/departments.service';
 import { PositionsService } from '../../org/positions/positions.service';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
@@ -22,11 +23,29 @@ import { createdValues } from '../../platform/audit/audit-changes';
 import { CSV_MIME_TYPE, XLSX_MIME_TYPE } from '../../platform/storage/file-purposes';
 import { FilesService } from '../../platform/storage/files.service';
 import { toCsv } from './csv-writer';
+import { describeRowErrors } from './import-messages';
 import { csvTemplate, type TemplateCodes, xlsxTemplate } from './import-template';
 import { IMPORT_JOB_OPTIONS, IMPORTS_QUEUE, ImportJob, type ImportJobData } from './imports.queue';
 
 /** Arbitrary constant: with the company's hash, the advisory lock that serializes imports. */
 const IMPORT_LOCK_CLASS = 47_312_021;
+
+/**
+ * A running import whose job has made no progress (`updated_at`) for this long is stalled: it is
+ * failed with `IMPORT_STALLED` when the company starts a new import or the import is read.
+ */
+export const STALLED_AFTER_MS = 30 * 60_000;
+
+/** Whether an import's job has stopped making progress. */
+export function isStalled(
+  row: Pick<EmployeeImportRow, 'status' | 'updatedAt'>,
+  now: Date = new Date(),
+): boolean {
+  return (
+    (row.status === 'validating' || row.status === 'importing') &&
+    now.getTime() - row.updatedAt.getTime() > STALLED_AFTER_MS
+  );
+}
 
 const createdAtText = sql<string>`to_char(${employeeImports.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
@@ -44,6 +63,7 @@ export class EmployeeImportsService {
     private readonly departments: DepartmentsService,
     private readonly positions: PositionsService,
     private readonly locations: WorkLocationsService,
+    private readonly users: UsersService,
     @InjectQueue(IMPORTS_QUEUE) private readonly queue: Queue<ImportJobData>,
   ) {}
 
@@ -73,13 +93,22 @@ export class EmployeeImportsService {
           ),
         )
         .for('update');
-      if (open.some((row) => row.status === 'validating' || row.status === 'importing')) {
+      const now = new Date();
+      for (const row of open.filter((item) => isStalled(item, now))) {
+        await this.failStalled(tx, companyId, row);
+      }
+      if (
+        open.some(
+          (row) =>
+            !isStalled(row, now) && (row.status === 'validating' || row.status === 'importing'),
+        )
+      ) {
         throw conflictProblem(
           'IMPORT_IN_PROGRESS',
           'Another import of this company is still running. Wait for it to finish.',
         );
       }
-      for (const older of open) {
+      for (const older of open.filter((row) => row.status === 'validated')) {
         await this.setCancelled(tx, companyId, older, 'superseded');
       }
       const format: EmployeeImportFormat = file.mimeType === XLSX_MIME_TYPE ? 'xlsx' : 'csv';
@@ -166,6 +195,7 @@ export class EmployeeImportsService {
     });
   }
 
+  /** The import, or `404`. A stalled running import is failed first (`IMPORT_STALLED`). */
   async get(companyId: string, id: string): Promise<EmployeeImportRow> {
     return this.db.withTenant(companyId, async (tx) => {
       const [row] = await tx
@@ -175,7 +205,11 @@ export class EmployeeImportsService {
       if (row === undefined) {
         throw notFound();
       }
-      return row;
+      if (!isStalled(row)) {
+        return row;
+      }
+      const locked = await this.lock(tx, companyId, id);
+      return isStalled(locked) ? this.failStalled(tx, companyId, locked) : locked;
     });
   }
 
@@ -271,11 +305,15 @@ export class EmployeeImportsService {
         )
         .orderBy(asc(employeeImportRows.rowNo));
       const headers = imported.headers ?? [];
+      // HR reads the report in a spreadsheet: write it in their language (PPL-04).
+      const userId = currentUserId();
+      const locale =
+        (userId === null ? undefined : await this.users.findById(userId))?.locale ?? 'id';
       const csv = toCsv([
         [...headers, 'kesalahan'],
         ...rows.map((row) => [
           ...headers.map((_, index) => row.data.cells[index] ?? ''),
-          row.errors.map((error) => `${error.field}: ${error.code}`).join('; '),
+          describeRowErrors(row.errors, locale),
         ]),
       ]);
       return {
@@ -337,6 +375,40 @@ export class EmployeeImportsService {
       changes: { status: { from: before.status, to: 'cancelled' } },
       metadata: { reason },
     });
+    return after;
+  }
+
+  /**
+   * Fails a running import whose job stopped making progress, audited as `employee_import · fail`
+   * by the system (nobody chose to fail it).
+   */
+  private async failStalled(
+    tx: Transaction,
+    companyId: string,
+    before: EmployeeImportRow,
+  ): Promise<EmployeeImportRow> {
+    const [after] = await tx
+      .update(employeeImports)
+      .set({ status: 'failed', errorCode: 'IMPORT_STALLED', updatedAt: new Date() })
+      .where(and(eq(employeeImports.companyId, companyId), eq(employeeImports.id, before.id)))
+      .returning();
+    if (after === undefined) {
+      throw new Error('update of employee_imports returned nothing');
+    }
+    await runWithContext(systemContext('people.import.stalled'), () =>
+      this.audit.record({
+        entityType: 'employee_import',
+        entityId: before.id,
+        action: 'fail',
+        companyId,
+        changes: { status: { from: before.status, to: 'failed' } },
+        metadata: {
+          errorCode: 'IMPORT_STALLED',
+          lastProgressAt: before.updatedAt.toISOString(),
+          processedRows: before.processedRows,
+        },
+      }),
+    );
     return after;
   }
 

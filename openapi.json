@@ -1432,7 +1432,7 @@
         "x-tenant-scoped": true
       },
       "post": {
-        "description": "Validates an uploaded `import` file in the background (status validating, then validated or failed). A validated import that was not confirmed yet is cancelled.",
+        "description": "Validates an uploaded `import` file in the background (status validating, then validated or failed). A validated import that was not confirmed yet is cancelled; a running one without progress for 30 minutes is failed with IMPORT_STALLED.",
         "operationId": "startEmployeeImport",
         "requestBody": {
           "content": {
@@ -1580,7 +1580,7 @@
     },
     "/api/v1/employee-imports/{id}": {
       "get": {
-        "description": "Status, counts and progress.",
+        "description": "Status, counts and progress. A validating or importing import without progress for 30 minutes is failed with IMPORT_STALLED.",
         "operationId": "getEmployeeImport",
         "parameters": [
           {
@@ -1645,7 +1645,7 @@
     },
     "/api/v1/employee-imports/{id}/cancel": {
       "post": {
-        "description": "Before it is confirmed.",
+        "description": "Before it is confirmed: while validating or validated.",
         "operationId": "cancelEmployeeImport",
         "parameters": [
           {
@@ -1815,7 +1815,7 @@
     },
     "/api/v1/employee-imports/{id}/error-report": {
       "get": {
-        "description": "UTF-8 CSV with a BOM: the original columns plus `kesalahan` (`field: code` pairs) for the invalid and skipped rows. Cells that look like formulas are prefixed with an apostrophe.",
+        "description": "UTF-8 CSV with a BOM: the original columns plus `kesalahan` for the invalid and skipped rows. `kesalahan` is text in the language of the caller (`users.locale`): `<column>: <message>` joined by `; `. Cells that look like formulas are prefixed with an apostrophe.",
         "operationId": "getEmployeeImportErrorReport",
         "parameters": [
           {
@@ -8981,13 +8981,14 @@
         "type": "object"
       },
       "EmployeeImportErrorCode": {
-        "description": "Why the whole file failed: not a readable XLSX or UTF-8 CSV (also a ZIP that is not a workbook or unpacks too large), required columns missing (errorDetail.missingColumns), no data row, more than 1,000 rows, or an unexpected failure.",
+        "description": "Why the whole file failed: not a readable XLSX or UTF-8 CSV (also a ZIP that is not a workbook or unpacks too large), required columns missing (errorDetail.missingColumns), no data row, more than 1,000 rows, an unexpected failure, or a job that made no progress for 30 minutes (IMPORT_STALLED).",
         "enum": [
           "IMPORT_FILE_INVALID",
           "IMPORT_MISSING_COLUMNS",
           "IMPORT_EMPTY",
           "IMPORT_TOO_MANY_ROWS",
           "IMPORT_FAILED",
+          "IMPORT_STALLED",
           null
         ],
         "nullable": true,
