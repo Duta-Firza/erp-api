@@ -9,6 +9,7 @@ import { notFoundProblem } from '../../common/problem/problems';
 import type { EmployeeRow } from '../../db/schema';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { toAttendanceEvent } from '../clock/clock-response';
+import { AttendanceCorrectionViews } from '../corrections/correction-views';
 import { AttendanceDayReader } from '../days/attendance-day-reader';
 import {
   AttendanceDayDetailDto,
@@ -30,6 +31,7 @@ export class MyAttendanceDaysController {
   constructor(
     private readonly employees: EmployeeReader,
     private readonly reader: AttendanceDayReader,
+    private readonly corrections: AttendanceCorrectionViews,
   ) {}
 
   @Get()
@@ -51,7 +53,9 @@ export class MyAttendanceDaysController {
   @Get(':date')
   @ApiOperation({
     summary: 'One day of my attendance',
-    description: 'The day and its clock events, with my own coordinates.',
+    description:
+      'The day and its clock events (voided ones marked), with my own coordinates, the ' +
+      "day's correction and whether I may ask for one (ATT-12).",
   })
   @ZodResponse({ status: 200, type: AttendanceDayDetailDto, description: 'The day.' })
   @ApiProblems({
@@ -61,11 +65,16 @@ export class MyAttendanceDaysController {
   })
   async getMyAttendanceDay(@Param() params: DayParamDto) {
     const companyId = activeCompanyId();
-    const detail = await this.reader.day(companyId, await this.own(companyId), params.date);
+    const employee = await this.own(companyId);
+    const detail = await this.reader.day(companyId, employee, params.date);
     if (detail === undefined) {
       throw notFoundProblem('The date is outside your employment.');
     }
-    return { day: toAttendanceDay(detail.day), events: detail.events.map(toAttendanceEvent) };
+    return {
+      day: toAttendanceDay(detail.day),
+      events: detail.events.map(toAttendanceEvent),
+      ...(await this.corrections.dayState(companyId, employee, params.date)),
+    };
   }
 
   /** The caller's employee record here (the active one, else the latest ended one). */

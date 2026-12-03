@@ -94,6 +94,7 @@ export function recapSheet(rows: readonly RecapRow[], labels: ReportLabels): Exp
     holidayDays: (row) => number(row.holidayDays),
     onLeaveDays: (row) => number(row.onLeaveDays),
     workedHours: (row) => number(hours(row.workedMinutes)),
+    correctedDays: (row) => number(row.correctedDays),
     outsideLocationEvents: (row) => number(row.flaggedEvents.outsideLocation),
     offlineEvents: (row) => number(row.flaggedEvents.offline),
     lowAccuracyEvents: (row) => number(row.flaggedEvents.lowAccuracy),
@@ -167,6 +168,7 @@ export function eventsSheet(rows: readonly EventRow[], labels: ReportLabels): Ex
     flags: (row) => text(row.event.flags.map((flag) => labels.flags[flag]).join(', ')),
     note: (row) => text(row.event.note),
     device: (row) => text(row.event.device?.label),
+    voided: (row) => text(row.voided ? labels.yes : labels.no),
   };
   return {
     name: labels.sheets.events,

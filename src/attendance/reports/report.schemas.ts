@@ -2,6 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { paginatedSchema, paginationQueryShape } from '../../common/pagination/cursor';
 import {
+  booleanQuerySchema,
   calendarDateSchema,
   instantSchema,
   searchQuerySchema,
@@ -79,6 +80,12 @@ const flagsFilter = z
     example: 'outside_location,offline',
   });
 
+const includeVoidedFilter = booleanQuerySchema.optional().meta({
+  description:
+    'Events view only (ATT-12, "Termasuk yang dibatalkan"): `true` also lists the events voided ' +
+    'by corrections, marked `voided`. Default `false`.',
+});
+
 export const recapReportQuerySchema = z
   .strictObject({ ...filterShape, ...pageShape })
   .meta({ id: 'AttendanceRecapQuery' });
@@ -88,7 +95,12 @@ export const dailyReportQuerySchema = z
   .meta({ id: 'AttendanceDailyReportQuery' });
 
 export const eventsReportQuerySchema = z
-  .strictObject({ ...filterShape, flags: flagsFilter, ...pageShape })
+  .strictObject({
+    ...filterShape,
+    flags: flagsFilter,
+    includeVoided: includeVoidedFilter,
+    ...pageShape,
+  })
   .meta({ id: 'AttendanceEventsReportQuery' });
 
 export const exportReportQuerySchema = z
@@ -96,6 +108,7 @@ export const exportReportQuerySchema = z
     ...filterShape,
     status: dayStatusFilter,
     flags: flagsFilter,
+    includeVoided: includeVoidedFilter,
     format: z.enum(EXPORT_FORMATS).meta({ id: 'AttendanceExportFormat' }),
   })
   .meta({ id: 'AttendanceReportExportQuery' });
@@ -143,6 +156,9 @@ export const recapRowSchema = z
       description: 'Cuti (ATT-13): a full day of approved leave counts 1, a half day 0.5.',
     }),
     workedMinutes: z.number().int(),
+    correctedDays: z.number().int().meta({
+      description: 'ATT-12: days of the period with an approved correction (self or HR).',
+    }),
     flaggedEvents: z
       .object({
         outsideLocation: z.number().int(),
@@ -210,6 +226,13 @@ export const eventRowSchema = z
     flags: z.array(attendanceEventFlagSchema),
     note: z.string().nullable(),
     device: z.object({ label: z.string().nullable(), kind: z.enum(DEVICE_KINDS) }).nullable(),
+    correctionId: z
+      .uuid()
+      .nullable()
+      .meta({ description: 'ATT-12: the correction that added the event.' }),
+    voided: z.boolean().meta({
+      description: 'ATT-12: voided by a correction (only with `includeVoided=true`).',
+    }),
   })
   .meta({ id: 'AttendanceEventRow' });
 

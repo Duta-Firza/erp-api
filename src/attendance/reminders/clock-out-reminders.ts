@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { DbContext } from '../../db/db-context';
-import { type AttendanceDayRow, attendanceDays, attendanceEvents } from '../../db/schema';
+import { type AttendanceDayRow, attendanceDays, attendanceEventsActive } from '../../db/schema';
 import { UsersService } from '../../iam/users/users.service';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
@@ -103,17 +103,18 @@ export class ClockOutReminders {
     now: Date,
   ): Promise<'sent' | 'skipped' | 'not_due'> {
     return this.db.withTenant(company.id, async (tx) => {
+      // ATT-12: the latest active (not voided) event of the day.
       const [latest] = await tx
         .select()
-        .from(attendanceEvents)
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, company.id),
-            eq(attendanceEvents.employeeId, day.employeeId),
-            eq(attendanceEvents.localDate, day.localDate),
+            eq(attendanceEventsActive.companyId, company.id),
+            eq(attendanceEventsActive.employeeId, day.employeeId),
+            eq(attendanceEventsActive.localDate, day.localDate),
           ),
         )
-        .orderBy(desc(attendanceEvents.occurredAt), desc(attendanceEvents.id))
+        .orderBy(desc(attendanceEventsActive.occurredAt), desc(attendanceEventsActive.id))
         .limit(1);
       if (latest === undefined || latest.kind !== 'in' || day.firstInAt === null) {
         return 'not_due';

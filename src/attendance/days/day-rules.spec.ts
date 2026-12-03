@@ -499,3 +499,22 @@ describe('computeDay: approved leave (ATT-13)', () => {
     expect(compute()).toMatchObject({ leaveRequestId: null, leavePortion: null });
   });
 });
+
+describe('computeDay: corrections (ATT-12)', () => {
+  it('carries the correction flag from correction events, or when only voids changed the day', () => {
+    const corrected = compute({
+      events: [
+        { kind: 'in', occurredAt: at('08:00'), flags: [] },
+        { kind: 'out', occurredAt: at('17:00'), flags: ['correction'] },
+      ],
+    });
+    expect(corrected).toMatchObject({ status: 'present', flags: ['correction'] });
+    expect(compute({ events: [], corrected: true })).toMatchObject({
+      status: 'absent',
+      flags: ['correction'],
+    });
+    expect(
+      compute({ events: events([['in', at('08:00')]], ['offline']), corrected: true })?.flags,
+    ).toEqual(['correction', 'offline']);
+  });
+});

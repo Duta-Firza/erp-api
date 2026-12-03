@@ -7,6 +7,7 @@ import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { notFoundProblem } from '../../common/problem/problems';
 import type { DirectoryCardView } from '../../people/directory/directory-reader';
 import { toAttendanceEvent } from '../clock/clock-response';
+import { AttendanceCorrectionViews } from '../corrections/correction-views';
 import { AttendanceDayReader } from '../days/attendance-day-reader';
 import {
   AttendanceDayDetailDto,
@@ -42,6 +43,7 @@ export class TeamAttendanceController {
     private readonly team: TeamAttendanceService,
     private readonly reader: AttendanceDayReader,
     private readonly locationAudit: LocationViewAudit,
+    private readonly corrections: AttendanceCorrectionViews,
   ) {}
 
   @Get('team')
@@ -163,7 +165,11 @@ export class TeamAttendanceController {
     if (employee.id !== viewerId && detail.events.some((event) => event.row.latitude !== null)) {
       await this.locationAudit.record(companyId, [employee.id], params.date, 'day');
     }
-    return { day: toAttendanceDay(detail.day), events: detail.events.map(toAttendanceEvent) };
+    return {
+      day: toAttendanceDay(detail.day),
+      events: detail.events.map(toAttendanceEvent),
+      ...(await this.corrections.dayState(companyId, employee, params.date)),
+    };
   }
 }
 
@@ -193,6 +199,7 @@ function toTeamPerson(person: TeamPersonView) {
         : {
             kind: event.kind,
             occurredAt: event.occurredAt.toISOString(),
+            source: event.source,
             nearestLocation: person.nearestLocation,
             withinLocation: event.withinLocation,
             distanceM: event.distanceM,

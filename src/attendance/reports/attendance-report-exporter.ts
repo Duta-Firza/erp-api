@@ -117,6 +117,7 @@ function definedFilters(view: ReportView, filters: ReportFilters): Record<string
     q: filters.q,
     status: view === 'daily' ? filters.status : undefined,
     flags: view === 'events' && filters.flags?.length ? filters.flags : undefined,
+    includeVoided: view === 'events' && filters.includeVoided === true ? true : undefined,
   };
   return Object.fromEntries(Object.entries(applicable).filter(([, value]) => value !== undefined));
 }

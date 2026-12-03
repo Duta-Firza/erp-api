@@ -8,6 +8,7 @@ import {
   type AttendanceEventRow,
   attendanceDays,
   attendanceEvents,
+  attendanceEventsActive,
   type EmployeeRow,
 } from '../../db/schema';
 import { EmployeeReader } from '../../people/employees/employee-reader';
@@ -27,7 +28,8 @@ export interface HrClockOutInput {
  * A missing clock-out recorded by HR (ATT-11): on an `incomplete` day, a new `out` event with
  * `source = hr`, the `manual` flag, the reason as its note, no location and the HR user as
  * `created_by`, then the day is recomputed. Clock events stay append-only: this never edits one.
- * The employee row is locked, as for the employee's own clock events.
+ * The employee row is locked, as for the employee's own clock events. Voided events (ATT-12) are
+ * ignored.
  */
 @Injectable()
 export class HrClockOutService {
@@ -63,15 +65,15 @@ export class HrClockOutService {
         );
       const [open] = await tx
         .select()
-        .from(attendanceEvents)
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            eq(attendanceEvents.employeeId, employeeId),
-            eq(attendanceEvents.localDate, date),
+            eq(attendanceEventsActive.companyId, companyId),
+            eq(attendanceEventsActive.employeeId, employeeId),
+            eq(attendanceEventsActive.localDate, date),
           ),
         )
-        .orderBy(desc(attendanceEvents.occurredAt), desc(attendanceEvents.id))
+        .orderBy(desc(attendanceEventsActive.occurredAt), desc(attendanceEventsActive.id))
         .limit(1);
       if (day?.status !== 'incomplete' || open === undefined || open.kind !== 'in') {
         throw conflictProblem(
@@ -82,16 +84,16 @@ export class HrClockOutService {
       const policy = await this.policies.policyOf(companyId);
       const at = hrClockOutAt(date, input.time, open.timezone, open.occurredAt);
       const [next] = await tx
-        .select({ occurredAt: attendanceEvents.occurredAt })
-        .from(attendanceEvents)
+        .select({ occurredAt: attendanceEventsActive.occurredAt })
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            eq(attendanceEvents.employeeId, employeeId),
-            gt(attendanceEvents.occurredAt, open.occurredAt),
+            eq(attendanceEventsActive.companyId, companyId),
+            eq(attendanceEventsActive.employeeId, employeeId),
+            gt(attendanceEventsActive.occurredAt, open.occurredAt),
           ),
         )
-        .orderBy(asc(attendanceEvents.occurredAt))
+        .orderBy(asc(attendanceEventsActive.occurredAt))
         .limit(1);
       if (
         !hrClockOutValid(at, open.occurredAt, policy.maxShiftHours, now) ||
@@ -106,12 +108,12 @@ export class HrClockOutService {
       }
       const [counted] = await tx
         .select({ value: count() })
-        .from(attendanceEvents)
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            eq(attendanceEvents.employeeId, employeeId),
-            eq(attendanceEvents.localDate, date),
+            eq(attendanceEventsActive.companyId, companyId),
+            eq(attendanceEventsActive.employeeId, employeeId),
+            eq(attendanceEventsActive.localDate, date),
           ),
         );
       if ((counted?.value ?? 0) >= DAILY_EVENT_LIMIT) {

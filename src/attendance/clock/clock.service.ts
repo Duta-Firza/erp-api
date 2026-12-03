@@ -7,13 +7,17 @@ import { DbContext, type Transaction } from '../../db/db-context';
 import {
   type AttendanceEventRow,
   attendanceConsents,
+  attendanceCorrections,
   attendanceDays,
   attendanceEvents,
+  attendanceEventsActive,
+  attendanceEventVoids,
   type ClockEventKind,
   type EmployeeRow,
   type Timezone,
 } from '../../db/schema';
 import { parseUserAgent } from '../../iam/sessions/user-agent';
+import { UsersService } from '../../iam/users/users.service';
 import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
 import { EmployeeReader } from '../../people/employees/employee-reader';
 import { AuditService } from '../../platform/audit/audit.service';
@@ -75,6 +79,10 @@ export interface LocationRef {
 export interface EventView {
   readonly row: AttendanceEventRow;
   readonly nearestLocation: LocationRef | null;
+  /** ATT-12: the correction that voided it ("Dibatalkan lewat koreksi"), if any. */
+  readonly voidedByCorrectionId: string | null;
+  /** ATT-12: who approved (or, as HR, applied) the correction that added it. */
+  readonly correctionApprovedBy: { readonly userId: string; readonly fullName: string } | null;
 }
 
 /** Everything the Today card shows (`GET /me/attendance/today`). */
@@ -127,6 +135,7 @@ export class ClockService {
     private readonly locations: WorkLocationsService,
     private readonly jobs: AttendanceJobs,
     private readonly leaveDays: LeaveDays,
+    private readonly users: UsersService,
   ) {}
 
   /** The Today card. `403 NOT_AN_EMPLOYEE` without an active employment in the company. */
@@ -246,6 +255,8 @@ export class ClockService {
           event: (await this.views(companyId, [previous]))[0] ?? {
             row: previous,
             nearestLocation: null,
+            voidedByCorrectionId: null,
+            correctionApprovedBy: null,
           },
           today: await this.todayOf(tx, companyId, employee, now),
         };
@@ -432,6 +443,8 @@ export class ClockService {
           row,
           nearestLocation:
             nearest === null ? null : await this.locationRef(companyId, nearest.location.id),
+          voidedByCorrectionId: null,
+          correctionApprovedBy: null,
         },
         today: await this.todayOf(tx, companyId, employee, now),
       };
@@ -451,7 +464,10 @@ export class ClockService {
     });
   }
 
-  /** An employee's events of one attendance day, oldest first, with coordinates (ATT-08). */
+  /**
+   * An employee's events of one attendance day, oldest first, with coordinates (ATT-08). Voided
+   * events are included and marked (ATT-12).
+   */
   async eventsOn(companyId: string, employeeId: string, date: string): Promise<EventView[]> {
     return this.db.withTenant(companyId, async (tx) => {
       const rows = await tx
@@ -469,10 +485,9 @@ export class ClockService {
     });
   }
 
-  /** Whether the employee has any clock event (the dev seed skips those who have). */
   /**
-   * The attendance days of employees with clock events between two dates (LEV-04 warns when leave
-   * covers a day with clock events): `employeeId|date` keys.
+   * The attendance days of employees with active clock events between two dates (LEV-04 warns when
+   * leave covers a day with clock events): `employeeId|date` keys.
    */
   async eventDays(
     companyId: string,
@@ -486,22 +501,23 @@ export class ClockService {
     return this.db.withTenant(companyId, async (tx) => {
       const rows = await tx
         .selectDistinct({
-          employeeId: attendanceEvents.employeeId,
-          date: attendanceEvents.localDate,
+          employeeId: attendanceEventsActive.employeeId,
+          date: attendanceEventsActive.localDate,
         })
-        .from(attendanceEvents)
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            inArray(attendanceEvents.employeeId, [...employeeIds]),
-            gte(attendanceEvents.localDate, from),
-            lte(attendanceEvents.localDate, to),
+            eq(attendanceEventsActive.companyId, companyId),
+            inArray(attendanceEventsActive.employeeId, [...employeeIds]),
+            gte(attendanceEventsActive.localDate, from),
+            lte(attendanceEventsActive.localDate, to),
           ),
         );
       return new Set(rows.map((row) => `${row.employeeId}|${row.date}`));
     });
   }
 
+  /** Whether the employee has any clock event (the dev seed skips those who have). */
   async hasEvents(companyId: string, employeeId: string): Promise<boolean> {
     return this.db.withTenant(companyId, async (tx) => {
       const [row] = await tx
@@ -520,8 +536,8 @@ export class ClockService {
 
   /**
    * The signed-in user's own events between two local dates (both included, at most 31 days),
-   * oldest first. Defaults: `to` today, `from` = `to`. Uses the active employment, else the latest
-   * ended one in the company.
+   * oldest first, voided ones marked (ATT-12). Defaults: `to` today, `from` = `to`. Uses the active
+   * employment, else the latest ended one in the company.
    */
   async ownEvents(
     companyId: string,
@@ -636,6 +652,10 @@ export class ClockService {
       )
       .orderBy(asc(attendanceEvents.occurredAt), asc(attendanceEvents.id));
     const events = await this.views(companyId, rows);
+    // ATT-12: the state follows the active events; voided ones are listed, marked.
+    const activeRows = events
+      .filter((event) => event.voidedByCorrectionId === null)
+      .map((event) => event.row);
     return {
       serverTime: now,
       localDate,
@@ -648,7 +668,7 @@ export class ClockService {
         holiday === null &&
         leave?.portion !== 'full' &&
         employedOn(employee, localDate),
-      state: clockState(open, rows),
+      state: clockState(open, activeRows),
       openEvent:
         open === null
           ? null
@@ -743,7 +763,7 @@ export class ClockService {
     return row !== undefined;
   }
 
-  /** The employee's latest event, or the latest at or before `at`. */
+  /** The employee's latest active event, or the latest at or before `at` (ATT-12: not voided). */
   private async latestEvent(
     tx: Transaction,
     companyId: string,
@@ -752,20 +772,20 @@ export class ClockService {
   ): Promise<AttendanceEventRow | undefined> {
     const [row] = await tx
       .select()
-      .from(attendanceEvents)
+      .from(attendanceEventsActive)
       .where(
         and(
-          eq(attendanceEvents.companyId, companyId),
-          eq(attendanceEvents.employeeId, employeeId),
-          at === undefined ? undefined : lte(attendanceEvents.occurredAt, at),
+          eq(attendanceEventsActive.companyId, companyId),
+          eq(attendanceEventsActive.employeeId, employeeId),
+          at === undefined ? undefined : lte(attendanceEventsActive.occurredAt, at),
         ),
       )
-      .orderBy(desc(attendanceEvents.occurredAt), desc(attendanceEvents.id))
+      .orderBy(desc(attendanceEventsActive.occurredAt), desc(attendanceEventsActive.id))
       .limit(1);
     return row;
   }
 
-  /** The employee's first event after `at` (ATT-06: an offline event lands between events). */
+  /** The employee's first active event after `at` (ATT-06: an offline event lands between events). */
   private async nextEvent(
     tx: Transaction,
     companyId: string,
@@ -774,19 +794,20 @@ export class ClockService {
   ): Promise<AttendanceEventRow | undefined> {
     const [row] = await tx
       .select()
-      .from(attendanceEvents)
+      .from(attendanceEventsActive)
       .where(
         and(
-          eq(attendanceEvents.companyId, companyId),
-          eq(attendanceEvents.employeeId, employeeId),
-          gt(attendanceEvents.occurredAt, at),
+          eq(attendanceEventsActive.companyId, companyId),
+          eq(attendanceEventsActive.employeeId, employeeId),
+          gt(attendanceEventsActive.occurredAt, at),
         ),
       )
-      .orderBy(asc(attendanceEvents.occurredAt), asc(attendanceEvents.id))
+      .orderBy(asc(attendanceEventsActive.occurredAt), asc(attendanceEventsActive.id))
       .limit(1);
     return row;
   }
 
+  /** The active events of an attendance day (the daily limit, ATT-12: voided ones do not count). */
   private async countOn(
     tx: Transaction,
     companyId: string,
@@ -795,35 +816,93 @@ export class ClockService {
   ): Promise<number> {
     const [row] = await tx
       .select({ value: count() })
-      .from(attendanceEvents)
+      .from(attendanceEventsActive)
       .where(
         and(
-          eq(attendanceEvents.companyId, companyId),
-          eq(attendanceEvents.employeeId, employeeId),
-          eq(attendanceEvents.localDate, localDate),
+          eq(attendanceEventsActive.companyId, companyId),
+          eq(attendanceEventsActive.employeeId, employeeId),
+          eq(attendanceEventsActive.localDate, localDate),
         ),
       );
     return row?.value ?? 0;
   }
 
-  private async views(
-    companyId: string,
-    rows: readonly AttendanceEventRow[],
-  ): Promise<EventView[]> {
+  /**
+   * Events for display: the nearest location, and (ATT-12) the correction that voided each event
+   * and who approved the correction that added it.
+   */
+  async views(companyId: string, rows: readonly AttendanceEventRow[]): Promise<EventView[]> {
     if (rows.length === 0) {
       return [];
     }
-    const refs = new Map(
-      (await this.locations.codes(companyId)).map((ref) => [
-        ref.id,
-        { id: ref.id, code: ref.code, name: ref.name },
-      ]),
-    );
-    return rows.map((row) => ({
-      row,
-      nearestLocation:
-        row.nearestLocationId === null ? null : (refs.get(row.nearestLocationId) ?? null),
-    }));
+    return this.db.withTenant(companyId, async (tx) => {
+      const refs = new Map(
+        (await this.locations.codes(companyId)).map((ref) => [
+          ref.id,
+          { id: ref.id, code: ref.code, name: ref.name },
+        ]),
+      );
+      const voids = new Map(
+        (
+          await tx
+            .select({
+              eventId: attendanceEventVoids.eventId,
+              correctionId: attendanceEventVoids.correctionId,
+            })
+            .from(attendanceEventVoids)
+            .where(
+              and(
+                eq(attendanceEventVoids.companyId, companyId),
+                inArray(
+                  attendanceEventVoids.eventId,
+                  rows.map((row) => row.id),
+                ),
+              ),
+            )
+        ).map((row) => [row.eventId, row.correctionId]),
+      );
+      const correctionIds = [
+        ...new Set(rows.flatMap((row) => (row.correctionId === null ? [] : [row.correctionId]))),
+      ];
+      const deciders =
+        correctionIds.length === 0
+          ? new Map<string, string>()
+          : new Map(
+              (
+                await tx
+                  .select({
+                    id: attendanceCorrections.id,
+                    decidedBy: attendanceCorrections.decidedBy,
+                  })
+                  .from(attendanceCorrections)
+                  .where(
+                    and(
+                      eq(attendanceCorrections.companyId, companyId),
+                      inArray(attendanceCorrections.id, correctionIds),
+                    ),
+                  )
+              ).flatMap((row) => (row.decidedBy === null ? [] : [[row.id, row.decidedBy]])),
+            );
+      const names = new Map(
+        (await this.users.findMany([...new Set(deciders.values())])).map((user) => [
+          user.id,
+          user.fullName,
+        ]),
+      );
+      return rows.map((row) => {
+        const decidedBy = row.correctionId === null ? undefined : deciders.get(row.correctionId);
+        return {
+          row,
+          nearestLocation:
+            row.nearestLocationId === null ? null : (refs.get(row.nearestLocationId) ?? null),
+          voidedByCorrectionId: voids.get(row.id) ?? null,
+          correctionApprovedBy:
+            decidedBy === undefined
+              ? null
+              : { userId: decidedBy, fullName: names.get(decidedBy) ?? '—' },
+        };
+      });
+    });
   }
 
   private async locationRef(companyId: string, id: string): Promise<LocationRef | null> {

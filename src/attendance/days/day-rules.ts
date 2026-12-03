@@ -45,6 +45,8 @@ export interface DayComputationInput {
   readonly events: readonly DayEvent[];
   /** The approved leave of that date (ATT-13), if any. */
   readonly leave: { readonly requestId: string; readonly portion: AttendanceLeavePortion } | null;
+  /** ATT-12: a correction voided some of the day's events (the day gets the `correction` flag). */
+  readonly corrected?: boolean;
 }
 
 /** The derived columns of an `attendance_days` row. */
@@ -105,6 +107,8 @@ function minutesIntoDay(date: string, timezone: Timezone, instant: Date): number
  *   included); its clock events still count into the presence and add the flag `clocked_on_leave`.
  *   A half-day leave keeps the status and `expected` of the ATT-07 rules and measures the day
  *   against the half-day window (`halfDayWindow`).
+ * - Corrections (ATT-12): `events` are the active ones (voided events are left out). The day gets
+ *   the `correction` flag from its correction events, or `corrected` when only voids changed it.
  */
 export function computeDay(input: DayComputationInput): ComputedDay | null {
   const { date, employment } = input;
@@ -196,8 +200,11 @@ export function computeDay(input: DayComputationInput): ComputedDay | null {
   const flags: AttendanceDayFlag[] = [...new Set(events.flatMap((event) => event.flags))].sort();
   if (fullDayLeave && events.length > 0) {
     flags.push('clocked_on_leave');
-    flags.sort();
   }
+  if (input.corrected === true && !flags.includes('correction')) {
+    flags.push('correction');
+  }
+  flags.sort();
   return {
     expected,
     scheduleId: input.schedule?.id ?? null,

@@ -225,9 +225,14 @@ describe('requesting leave (LEV-04)', () => {
 
   it('checks the rules: notice, balance, half day, type availability', async () => {
     const s = await setup(2);
-    expect(
-      problem(await submit(s, { startDate: addDays(today, 1), endDate: addDays(today, 1) })).code,
-    ).toBe('LEAVE_NOTICE_TOO_SHORT');
+    // The first working day from today: always closer than the 3 days of notice.
+    let soon = today;
+    while (isoWeekdayOf(soon) > 5) {
+      soon = addDays(soon, 1);
+    }
+    expect(problem(await submit(s, { startDate: soon, endDate: soon })).code).toBe(
+      'LEAVE_NOTICE_TOO_SHORT',
+    );
     const start = monday(10);
     const short = await submit(s, { startDate: start, endDate: addDays(start, 2) });
     expect(short.json()).toMatchObject({

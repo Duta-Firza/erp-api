@@ -51,6 +51,11 @@ export const fileUrlSchema = z
   })
   .meta({ id: 'FileUrl' });
 
+/** A presigned download of a request's attachment (LEV-04, ATT-12). */
+export const requestAttachmentUrlSchema = z
+  .object({ url: z.string(), expiresAt: instantSchema, fileName: z.string(), mimeType: z.string() })
+  .meta({ id: 'RequestAttachmentUrl' });
+
 export const uploadIdParamSchema = z.strictObject({ uploadId: z.uuid() });
 export const fileIdParamSchema = z.strictObject({ id: z.uuid() });
 
@@ -58,5 +63,6 @@ export class CreateUploadRequestDto extends createZodDto(createUploadRequestSche
 export class UploadDto extends createZodDto(uploadSchema) {}
 export class UploadedFileDto extends createZodDto(uploadedFileSchema) {}
 export class FileUrlDto extends createZodDto(fileUrlSchema) {}
+export class RequestAttachmentUrlDto extends createZodDto(requestAttachmentUrlSchema) {}
 export class UploadIdParamDto extends createZodDto(uploadIdParamSchema) {}
 export class FileIdParamDto extends createZodDto(fileIdParamSchema) {}

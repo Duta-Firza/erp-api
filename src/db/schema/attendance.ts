@@ -10,15 +10,18 @@ import {
   numeric,
   type PgTableExtraConfigValue,
   pgTable,
+  pgView,
   text,
   unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { approvalInstances } from './approvals';
 import { bytea, type Timezone, timestamptz } from './columns';
 import { users } from './iam';
 import { companies, workLocations } from './org';
 import { employees, type WorkArrangement } from './people';
+import { files } from './platform';
 
 export const HOLIDAY_TYPES = ['national', 'collective_leave', 'company'] as const;
 export type HolidayType = (typeof HOLIDAY_TYPES)[number];
@@ -253,6 +256,10 @@ export const attendancePolicies = pgTable(
     attendanceStartDate: date({ mode: 'string' }).notNull().default(sql`current_date`),
     /** ATT-11: minutes after the expected end before the clock-out reminder; null: no reminders. */
     clockOutReminderMinutes: integer().default(60),
+    /** ATT-12: how many days back an employee may ask for a correction (1 to 60). */
+    correctionWindowDays: integer().notNull().default(7),
+    /** ATT-12: pending and approved corrections per employee and month (1 to 31); null: no limit. */
+    correctionMonthlyLimit: integer(),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
     /** Null when set by a migration, the CLI or the company's creation. */
@@ -284,6 +291,14 @@ export const attendancePolicies = pgTable(
     check(
       'attendance_policies_location_retention_days',
       sql`${t.locationRetentionDays} between 90 and 1825`,
+    ),
+    check(
+      'attendance_policies_correction_window_days',
+      sql`${t.correctionWindowDays} between 1 and 60`,
+    ),
+    check(
+      'attendance_policies_correction_monthly_limit',
+      sql`${t.correctionMonthlyLimit} between 1 and 31`,
     ),
   ],
 );
@@ -329,12 +344,160 @@ export const ATTENDANCE_EVENT_FLAGS = [
   'no_location',
   'offline',
   'manual',
+  'correction',
 ] as const;
 export type AttendanceEventFlag = (typeof ATTENDANCE_EVENT_FLAGS)[number];
 
-/** `online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, ATT-11); `native` later. */
-export const ATTENDANCE_EVENT_SOURCES = ['online', 'offline', 'native', 'hr'] as const;
+/**
+ * `online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, ATT-11), `correction`
+ * (added by an approved or HR-applied correction, ATT-12); `native` later.
+ */
+export const ATTENDANCE_EVENT_SOURCES = [
+  'online',
+  'offline',
+  'native',
+  'hr',
+  'correction',
+] as const;
 export type AttendanceEventSource = (typeof ATTENDANCE_EVENT_SOURCES)[number];
+
+export const ATTENDANCE_CORRECTION_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'cancelled',
+] as const;
+export type AttendanceCorrectionStatus = (typeof ATTENDANCE_CORRECTION_STATUSES)[number];
+
+/** `self`: asked by the employee, through approval. `hr`: applied directly by HR. */
+export const ATTENDANCE_CORRECTION_ORIGINS = ['self', 'hr'] as const;
+export type AttendanceCorrectionOrigin = (typeof ATTENDANCE_CORRECTION_ORIGINS)[number];
+
+/**
+ * One item of a correction (ATT-12): add a clock event at a local time of the corrected day (a
+ * clock-out on the next date with `nextDay`), or void an active event of that day.
+ */
+export type StoredCorrectionChange =
+  | {
+      readonly action: 'add';
+      readonly kind: ClockEventKind;
+      readonly time: string;
+      readonly nextDay: boolean;
+    }
+  | { readonly action: 'void'; readonly eventId: string };
+
+/** One event of a stored day summary (ATT-12): `void` and `add` mark what the correction changes. */
+export interface CorrectionSummaryEvent {
+  readonly id: string | null;
+  readonly kind: ClockEventKind;
+  readonly occurredAt: string;
+  readonly source: AttendanceEventSource;
+  readonly change: 'none' | 'void' | 'add';
+}
+
+/** The corrected day as computed (ATT-07 rules) before or after the correction. */
+export interface CorrectionDaySummary {
+  readonly status: AttendanceDayStatus | null;
+  readonly workedMinutes: number;
+  readonly lateMinutes: number;
+  readonly events: CorrectionSummaryEvent[];
+}
+
+/**
+ * Attendance correction requests (ATT-12): fix a day's clock events with new records, never edits.
+ * A tenant table with forced RLS (`tenant_isolation`); never deleted. Approval goes through the
+ * engine (`approval_instance_id`); corrections applied by HR have none. At most one pending
+ * correction per employee and day (partial unique index). `day_summary` keeps the day before and
+ * after: as previewed at submission, replaced by the real ones when applied.
+ */
+export const attendanceCorrections = pgTable(
+  'attendance_corrections',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    /** The attendance day to correct. */
+    localDate: date({ mode: 'string' }).notNull(),
+    /** The day's attendance timezone. */
+    timezone: text().$type<Timezone>().notNull(),
+    changes: jsonb().$type<StoredCorrectionChange[]>().notNull(),
+    reason: text().notNull(),
+    attachmentFileId: uuid().references(() => files.id),
+    status: text().$type<AttendanceCorrectionStatus>().notNull().default('pending'),
+    origin: text().$type<AttendanceCorrectionOrigin>().notNull().default('self'),
+    approvalInstanceId: uuid(),
+    daySummary: jsonb().$type<{
+      readonly before: CorrectionDaySummary;
+      readonly after: CorrectionDaySummary;
+    }>(),
+    decidedAt: timestamptz(),
+    /** Who approved or rejected it (the final approver, or the HR user who applied it). */
+    decidedBy: uuid().references(() => users.id),
+    /** The rejection reason, or the HR note. */
+    decisionNote: text(),
+    appliedAt: timestamptz(),
+    cancelledAt: timestamptz(),
+    idempotencyKey: text().notNull(),
+    requestHash: bytea().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('attendance_corrections_company_id_id_key').on(t.companyId, t.id),
+    unique('attendance_corrections_idempotency_key').on(
+      t.companyId,
+      t.employeeId,
+      t.idempotencyKey,
+    ),
+    uniqueIndex('attendance_corrections_pending_key')
+      .on(t.companyId, t.employeeId, t.localDate)
+      .where(sql`${t.status} = 'pending'`),
+    index('attendance_corrections_company_status_date_idx').on(t.companyId, t.status, t.localDate),
+    index('attendance_corrections_company_employee_date_idx').on(
+      t.companyId,
+      t.employeeId,
+      t.localDate,
+    ),
+    foreignKey({
+      name: 'attendance_corrections_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'attendance_corrections_instance_fk',
+      columns: [t.companyId, t.approvalInstanceId],
+      foreignColumns: [approvalInstances.companyId, approvalInstances.id],
+    }),
+    check(
+      'attendance_corrections_timezone',
+      sql`${t.timezone} in ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+    check(
+      'attendance_corrections_changes',
+      sql`jsonb_typeof(${t.changes}) = 'array' and jsonb_array_length(${t.changes}) between 1 and 6`,
+    ),
+    check('attendance_corrections_reason_length', sql`char_length(${t.reason}) between 10 and 500`),
+    check(
+      'attendance_corrections_status',
+      sql`${t.status} in ('pending', 'approved', 'rejected', 'cancelled')`,
+    ),
+    check('attendance_corrections_origin', sql`${t.origin} in ('self', 'hr')`),
+    check(
+      'attendance_corrections_hr_without_instance',
+      sql`${t.origin} = 'self' or ${t.approvalInstanceId} is null`,
+    ),
+    check(
+      'attendance_corrections_idempotency_key_length',
+      sql`char_length(${t.idempotencyKey}) between 1 and 128`,
+    ),
+  ],
+);
+
+export type AttendanceCorrectionRow = typeof attendanceCorrections.$inferSelect;
 
 /** The device of a clock event, from the IAM-04 user-agent parser. No fingerprinting. */
 export interface AttendanceEventDevice {
@@ -383,11 +546,18 @@ export const attendanceEvents = pgTable(
     requestHash: bytea().notNull(),
     /** Set by the retention job. */
     anonymizedAt: timestamptz(),
+    /** ATT-12: the correction that added the event (`source = correction`). */
+    correctionId: uuid(),
     createdBy: uuid().references(() => users.id),
     createdAt: timestamptz().notNull().defaultNow(),
   },
   (t): PgTableExtraConfigValue[] => [
     unique('attendance_events_company_id_id_key').on(t.companyId, t.id),
+    foreignKey({
+      name: 'attendance_events_correction_fk',
+      columns: [t.companyId, t.correctionId],
+      foreignColumns: [attendanceCorrections.companyId, attendanceCorrections.id],
+    }),
     unique('attendance_events_idempotency_key').on(t.companyId, t.employeeId, t.idempotencyKey),
     foreignKey({
       name: 'attendance_events_employee_fk',
@@ -415,9 +585,12 @@ export const attendanceEvents = pgTable(
     ),
     check(
       'attendance_events_flags',
-      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual}'::text[]`,
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual,correction}'::text[]`,
     ),
-    check('attendance_events_source', sql`${t.source} in ('online', 'offline', 'native', 'hr')`),
+    check(
+      'attendance_events_source',
+      sql`${t.source} in ('online', 'offline', 'native', 'hr', 'correction')`,
+    ),
     check('attendance_events_coordinates', sql`(${t.latitude} is null) = (${t.longitude} is null)`),
     check('attendance_events_latitude', sql`${t.latitude} between -90 and 90`),
     check('attendance_events_longitude', sql`${t.longitude} between -180 and 180`),
@@ -432,6 +605,85 @@ export const attendanceEvents = pgTable(
 );
 
 export type AttendanceEventRow = typeof attendanceEvents.$inferSelect;
+
+/**
+ * Voided clock events (ATT-12): append-only. A tenant table with forced RLS (`tenant_isolation`);
+ * `erp_app` may only read and insert. An event is voided at most once (unique per company), by the
+ * correction that replaced or removed it; the event itself stays in `attendance_events`.
+ */
+export const attendanceEventVoids = pgTable(
+  'attendance_event_voids',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    eventId: uuid().notNull(),
+    correctionId: uuid().notNull(),
+    reason: text().notNull(),
+    createdBy: uuid().references(() => users.id),
+    createdAt: timestamptz().notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('attendance_event_voids_company_event_key').on(t.companyId, t.eventId),
+    index('attendance_event_voids_company_correction_idx').on(t.companyId, t.correctionId),
+    foreignKey({
+      name: 'attendance_event_voids_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'attendance_event_voids_event_fk',
+      columns: [t.companyId, t.eventId],
+      foreignColumns: [attendanceEvents.companyId, attendanceEvents.id],
+    }),
+    foreignKey({
+      name: 'attendance_event_voids_correction_fk',
+      columns: [t.companyId, t.correctionId],
+      foreignColumns: [attendanceCorrections.companyId, attendanceCorrections.id],
+    }),
+    check('attendance_event_voids_reason_length', sql`char_length(${t.reason}) between 1 and 500`),
+  ],
+);
+
+export type AttendanceEventVoidRow = typeof attendanceEventVoids.$inferSelect;
+
+/**
+ * The view `attendance_events_active` (ATT-12): `attendance_events` without the voided ones,
+ * created `WITH (security_invoker = true)` in the hand-written migration, so RLS applies to the
+ * reader. Every reader of clock events for rules and computations uses it (the open clock-in, the
+ * alternation and daily-limit checks, ATT-07, the clock-out reminder, the team map); the day
+ * details and the events report read `attendance_events` and mark the voided ones.
+ */
+export const attendanceEventsActive = pgView('attendance_events_active', {
+  id: uuid().notNull(),
+  companyId: uuid().notNull(),
+  employeeId: uuid().notNull(),
+  kind: text().$type<ClockEventKind>().notNull(),
+  occurredAt: timestamptz().notNull(),
+  deviceTime: timestamptz(),
+  localDate: date({ mode: 'string' }).notNull(),
+  timezone: text().$type<Timezone>().notNull(),
+  latitude: numeric({ precision: 9, scale: 6, mode: 'number' }),
+  longitude: numeric({ precision: 9, scale: 6, mode: 'number' }),
+  accuracyM: integer(),
+  nearestLocationId: uuid(),
+  distanceM: integer(),
+  withinLocation: boolean(),
+  flags: text().array().$type<AttendanceEventFlag[]>().notNull(),
+  source: text().$type<AttendanceEventSource>().notNull(),
+  note: text(),
+  device: jsonb().$type<AttendanceEventDevice>(),
+  address: text(),
+  addressResolvedAt: timestamptz(),
+  idempotencyKey: text().notNull(),
+  requestHash: bytea().notNull(),
+  anonymizedAt: timestamptz(),
+  correctionId: uuid(),
+  createdBy: uuid(),
+  createdAt: timestamptz().notNull(),
+}).existing();
 
 export const ATTENDANCE_DAY_STATUSES = [
   'pending',
@@ -535,7 +787,7 @@ export const attendanceDays = pgTable(
     ),
     check(
       'attendance_days_flags',
-      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual,clocked_on_leave}'::text[]`,
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual,correction,clocked_on_leave}'::text[]`,
     ),
     check(
       'attendance_days_leave_portion',

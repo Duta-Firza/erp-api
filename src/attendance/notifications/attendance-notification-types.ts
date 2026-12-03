@@ -66,12 +66,49 @@ export const clockOutReminderType = defineNotificationType({
   },
 });
 
-/** Registers the attendance notification types (ATT-11, later ATT-12) at startup. */
+export const correctionAppliedPayloadSchema = z.strictObject({
+  correctionId: z.uuid(),
+  /** The corrected attendance day, `YYYY-MM-DD`. */
+  date: z.iso.date(),
+});
+
+/**
+ * ATT-12: HR applied a correction to the employee's attendance. In the app only by default; the
+ * text names the date, never the changes or the HR note.
+ */
+export const correctionAppliedType = defineNotificationType<
+  z.infer<typeof correctionAppliedPayloadSchema>
+>({
+  type: 'attendance.correction.applied',
+  category: 'attendance',
+  inApp: true,
+  email: false,
+  push: false,
+  schema: correctionAppliedPayloadSchema,
+  render: (locale, payload) => {
+    const date = formatDate(payload.date, locale);
+    const path = `attendance/corrections/${payload.correctionId}`;
+    return locale === 'en'
+      ? {
+          title: 'Attendance corrected',
+          body: `HR corrected your attendance on ${date}.`,
+          path,
+        }
+      : {
+          title: 'Absensi dikoreksi',
+          body: `HR mengoreksi absensi Anda pada ${date}.`,
+          path,
+        };
+  },
+  tag: (payload) => `attendance.correction:${payload.correctionId}`,
+});
+
+/** Registers the attendance notification types (ATT-11, ATT-12) at startup. */
 @Injectable()
 export class AttendanceNotificationTypes implements OnModuleInit {
   constructor(private readonly types: NotificationTypes) {}
 
   onModuleInit(): void {
-    this.types.register(clockOutReminderType);
+    this.types.register(clockOutReminderType, correctionAppliedType);
   }
 }

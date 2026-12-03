@@ -10,8 +10,9 @@ import { createTestApp } from '../support/create-test-app';
  * Routes that need only a session: they act on the signed-in user's own data, or their service
  * checks access that depends on the request: the upload purpose (files, PLT-02), or the data scope
  * of team attendance (ATT-09: a manager's reports, or the company with `attendance.record.read`),
- * the person's own notifications, settings and push devices (PLT-04), and approvals, whose
- * visibility and decisions come from `approval_assignees` (APR-01).
+ * the person's own notifications, settings and push devices (PLT-04), approvals, whose
+ * visibility and decisions come from `approval_assignees` (APR-01), and attendance corrections
+ * (ATT-12: the requester, the approvers of its instance, or `attendance.record.read`).
  */
 const SESSION_ONLY = [
   'approveApproval',
@@ -22,6 +23,8 @@ const SESSION_ONLY = [
   'deleteMyPushSubscription',
   'getApproval',
   'getApprovalsSummary',
+  'getAttendanceCorrection',
+  'getAttendanceCorrectionAttachment',
   'getEmployeeAttendanceDay',
   'getEmployeeAttendanceMonth',
   'getFileUrl',
@@ -41,6 +44,7 @@ const SESSION_ONLY = [
   'listApprovalInbox',
   'listApprovalRequestTypes',
   'listMyApprovalRequests',
+  'listMyAttendanceCorrections',
   'listMyAttendanceEvents',
   'listMyCompanies',
   'listMyLeaveTypes',

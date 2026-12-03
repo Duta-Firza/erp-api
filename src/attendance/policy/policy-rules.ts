@@ -28,6 +28,10 @@ export interface AttendancePolicySettings {
    * reminder email. 15 to 480; `null`: no reminders.
    */
   readonly clockOutReminderMinutes: number | null;
+  /** ATT-12: how many days back an employee may ask for a correction. 1 to 60. */
+  readonly correctionWindowDays: number;
+  /** ATT-12: pending and approved corrections per employee and month. 1 to 31; `null`: no limit. */
+  readonly correctionMonthlyLimit: number | null;
 }
 
 /** The attendance policy of a company (ATT-03, ATT-07), as services and the API use it. */
@@ -52,6 +56,8 @@ export const POLICY_DEFAULTS: AttendancePolicySettings = {
   offlineMaxAgeHours: 72,
   locationRetentionDays: 365,
   clockOutReminderMinutes: 60,
+  correctionWindowDays: 7,
+  correctionMonthlyLimit: null,
 };
 
 /** The ranges of the numeric fields (ATT-03). */
@@ -62,6 +68,8 @@ export const POLICY_RANGES = {
   offlineMaxAgeHours: { min: 1, max: 168 },
   locationRetentionDays: { min: 90, max: 1825 },
   clockOutReminderMinutes: { min: 15, max: 480 },
+  correctionWindowDays: { min: 1, max: 60 },
+  correctionMonthlyLimit: { min: 1, max: 31 },
 } as const;
 
 /** Distinct arrangements in their canonical order (office, remote, hybrid, field). */

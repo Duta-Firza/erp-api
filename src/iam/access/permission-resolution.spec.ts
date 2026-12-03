@@ -116,6 +116,7 @@ describe('permission catalog', () => {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.event.create',
+      'attendance.correction.create',
       'leave.request.create',
     ]);
     expect(rolePermissions('group_super_admin')).toEqual(PERMISSION_CODES);

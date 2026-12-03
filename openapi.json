@@ -1481,6 +1481,496 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/attendance/corrections": {
+      "get": {
+        "description": "Absensi · Koreksi (HR): the corrections of the company, newest first, by status, a period of corrected days (at most 3 months; default the 3 months up to today), department and name or employee number.",
+        "operationId": "listAttendanceCorrections",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AttendanceCorrectionStatus"
+            }
+          },
+          {
+            "description": "The corrected days from this date. Default: 3 months before `to`, plus a day.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Up to this date (inclusive), at most 3 months after `from`. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name or employee number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.record.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "DATE_RANGE_INVALID, DATE_RANGE_TOO_LONG, INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Every attendance correction",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "\"Kirim koreksi\". Under the employee lock: every rule, the pending correction, then the approval engine. If every approval step is skipped it comes back approved and applied. The same key and payload again answers 200 with the original.",
+        "operationId": "submitAttendanceCorrection",
+        "parameters": [
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitAttendanceCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "Submitted."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), FORBIDDEN, or NOT_AN_EMPLOYEE."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CORRECTION_PENDING_EXISTS (correctionId), IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CORRECTION_DATE_OUT_OF_WINDOW (earliestDate), CORRECTION_LIMIT_REACHED (limit), CORRECTION_NO_CHANGES, CORRECTION_EVENT_INVALID (eventId), CORRECTION_SEQUENCE_INVALID (problems; one errors[] entry per problem: alternation, shift_too_long, in_future, overlaps_adjacent_day, daily_limit), ATTACHMENT_INVALID, IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Ask for a correction of my attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/attendance/corrections/preview": {
+      "post": {
+        "description": "The day before and after by the ATT-07 rules (\"Tidak lengkap → Hadir · 8 j 0 m\"), and every rule the correction breaks.",
+        "operationId": "previewAttendanceCorrection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceCorrectionPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionPreview"
+                }
+              }
+            },
+            "description": "The preview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), FORBIDDEN, or NOT_AN_EMPLOYEE."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Preview a correction of my attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/attendance/corrections/{id}": {
+      "get": {
+        "description": "The employee and date, the changes, the day before and after, the reason, the attachment name, the approval summary and `can`. For the requester, its approvers and attendance.record.read.",
+        "operationId": "getAttendanceCorrection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "The correction."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "An attendance correction",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/attendance/corrections/{id}/attachment": {
+      "get": {
+        "description": "A presigned URL valid for 5 minutes, for whoever may read the correction.",
+        "operationId": "getAttendanceCorrectionAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestAttachmentUrl"
+                }
+              }
+            },
+            "description": "The URL."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id)"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND (no such correction you may read, or no attachment)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download a correction's attachment",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/attendance/corrections/{id}/withdraw": {
+      "post": {
+        "description": "\"Batalkan pengajuan\".",
+        "operationId": "withdrawAttendanceCorrection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "Withdrawn."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (not the requester)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CORRECTION_NOT_PENDING, APPROVAL_ALREADY_DECIDED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Withdraw my pending correction",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/attendance/days/recompute": {
       "post": {
         "description": "The employees (all when absent) over the range are recomputed in the background. Audited as attendance_day · recompute.",
@@ -1821,6 +2311,131 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/attendance/employees/{id}/days/{date}/corrections": {
+      "post": {
+        "description": "\"Koreksi absensi\" with a required \"Catatan HR\": applied at once (origin `hr`, approved, no approval), the day recomputed, audited, and the employee told (attendance.correction.applied). Any date of the employment up to today; the window and the monthly limit do not apply. The same key and payload again answers 200.",
+        "operationId": "applyAttendanceCorrection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyAttendanceCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionDetail"
+                }
+              }
+            },
+            "description": "Applied."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.event.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CORRECTION_DATE_OUT_OF_WINDOW (earliestDate), CORRECTION_LIMIT_REACHED (limit), CORRECTION_NO_CHANGES, CORRECTION_EVENT_INVALID (eventId), CORRECTION_SEQUENCE_INVALID (problems; one errors[] entry per problem: alternation, shift_too_long, in_future, overlaps_adjacent_day, daily_limit), IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Correct an employee's attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/attendance/events": {
       "post": {
         "description": "Stored with the server time (offline events: the corrected device time), the attendance day and timezone, the nearest active work location and the policy flags. The same Idempotency-Key and payload again answers 200 with the original event and stores nothing.",
@@ -2074,7 +2689,7 @@
     },
     "/api/v1/attendance/reports/events": {
       "get": {
-        "description": "One row per clock event, by name and time, with coordinates until anonymized. Showing other people's coordinates is audited (attendance_location · view, once per viewer and day).",
+        "description": "One row per clock event, by name and time, with coordinates until anonymized. Events voided by corrections only with includeVoided (ATT-12). Showing other people's coordinates is audited (attendance_location · view, once per viewer and day).",
         "operationId": "listAttendanceEventsReport",
         "parameters": [
           {
@@ -2159,6 +2774,19 @@
             }
           },
           {
+            "description": "Events view only (ATT-12, \"Termasuk yang dibatalkan\"): `true` also lists the events voided by corrections, marked `voided`. Default `false`.",
+            "in": "query",
+            "name": "includeVoided",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Page size, 1 to 100 (default 50).",
             "in": "query",
             "name": "limit",
@@ -2233,7 +2861,7 @@
     },
     "/api/v1/attendance/reports/recap": {
       "get": {
-        "description": "One row per employee employed in the period, by name: day counts (expected days up to today), late, early-out and short minutes, worked minutes and flagged events.",
+        "description": "One row per employee employed in the period, by name: day counts (expected days up to today), late, early-out and short minutes, worked minutes, flagged events and corrected days.",
         "operationId": "listAttendanceRecap",
         "parameters": [
           {
@@ -2479,6 +3107,19 @@
             "schema": {
               "example": "outside_location,offline",
               "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Events view only (ATT-12, \"Termasuk yang dibatalkan\"): `true` also lists the events voided by corrections, marked `voided`. Default `false`.",
+            "in": "query",
+            "name": "includeVoided",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             }
           },
@@ -10697,6 +11338,102 @@
         ]
       }
     },
+    "/api/v1/me/attendance/corrections": {
+      "get": {
+        "description": "Newest first, by status and the month of the corrected day.",
+        "operationId": "listMyAttendanceCorrections",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AttendanceCorrectionStatus"
+            }
+          },
+          {
+            "description": "The corrected days of a month, `YYYY-MM`.",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or NOT_AN_EMPLOYEE."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My attendance corrections",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/me/attendance/days": {
       "get": {
         "description": "The summary (up to today) and the days of the month. Future days and days not computed yet have no status: only the plan (expected, holiday, day off).",
@@ -10764,7 +11501,7 @@
     },
     "/api/v1/me/attendance/days/{date}": {
       "get": {
-        "description": "The day and its clock events, with my own coordinates.",
+        "description": "The day and its clock events (voided ones marked), with my own coordinates, the day's correction and whether I may ask for one (ATT-12).",
         "operationId": "getMyAttendanceDay",
         "parameters": [
           {
@@ -14172,6 +14909,30 @@
         ],
         "type": "object"
       },
+      "ApplyAttendanceCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "1 to 6 items (none answers CORRECTION_NO_CHANGES).",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChange"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "hrNote": {
+            "description": "\"Catatan HR\", 10 to 500 characters.",
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes",
+          "hrNote"
+        ],
+        "type": "object"
+      },
       "ApprovalApprover": {
         "properties": {
           "avatarUrl": {
@@ -15357,6 +16118,636 @@
         ],
         "type": "object"
       },
+      "AttendanceCorrection": {
+        "properties": {
+          "appliedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "approval": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalSummary"
+              }
+            ],
+            "description": "Null for HR corrections.",
+            "nullable": true
+          },
+          "attachment": {
+            "nullable": true,
+            "properties": {
+              "fileName": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileName",
+              "mimeType"
+            ],
+            "type": "object"
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "changeSummary": {
+            "description": "In my language, for example \"+ Pulang 17:00 · Masuk 08:47 → 08:00\".",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChangeView"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "decidedBy": {
+            "description": "The final approver or rejecter, or the HR user who applied it.",
+            "nullable": true,
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "decisionNote": {
+            "description": "The rejection reason, or the HR note of an HR correction.",
+            "nullable": true,
+            "type": "string"
+          },
+          "employee": {
+            "properties": {
+              "employeeNo": {
+                "type": "string"
+              },
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName",
+              "employeeNo"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/AttendanceCorrectionOrigin"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttendanceCorrectionStatus"
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          }
+        },
+        "required": [
+          "id",
+          "employee",
+          "date",
+          "timezone",
+          "changes",
+          "changeSummary",
+          "reason",
+          "status",
+          "origin",
+          "attachment",
+          "approval",
+          "decidedAt",
+          "decidedBy",
+          "decisionNote",
+          "appliedAt",
+          "cancelledAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionChange": {
+        "description": "`add` a clock event, or `void` an active one. \"Ubah jam\" is a void and an add of the same kind; \"Hapus\" is a void.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "add"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/ClockEventKind"
+              },
+              "nextDay": {
+                "default": false,
+                "description": "A clock-out after midnight: the time is on the next date (\"Hari berikutnya\").",
+                "type": "boolean"
+              },
+              "time": {
+                "description": "Local time on the corrected day, `HH:mm`.",
+                "example": "17:00",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "kind",
+              "time"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "void"
+                ],
+                "type": "string"
+              },
+              "eventId": {
+                "description": "An active clock event of the employee on that day.",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "eventId"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "AttendanceCorrectionChangeView": {
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "add"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/ClockEventKind"
+              },
+              "nextDay": {
+                "type": "boolean"
+              },
+              "time": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "kind",
+              "time",
+              "nextDay"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "void"
+                ],
+                "type": "string"
+              },
+              "event": {
+                "description": "The voided event, for \"Masuk 08:47 → 08:00\".",
+                "nullable": true,
+                "properties": {
+                  "kind": {
+                    "$ref": "#/components/schemas/ClockEventKind"
+                  },
+                  "occurredAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "occurredAt"
+                ],
+                "type": "object"
+              },
+              "eventId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "eventId",
+              "event"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "AttendanceCorrectionDay": {
+        "description": "The corrected day by the ATT-07 rules (\"Tidak lengkap → Hadir · 8 j 0 m\").",
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionDayEvent"
+            },
+            "type": "array"
+          },
+          "lateMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayStatus"
+              }
+            ],
+            "nullable": true
+          },
+          "workedMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "workedMinutes",
+          "lateMinutes",
+          "events"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionDayEvent": {
+        "properties": {
+          "change": {
+            "description": "`void`: struck through by the correction; `add`: added by it.",
+            "enum": [
+              "none",
+              "void",
+              "add"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Null for an addition not applied yet.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClockEventKind"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AttendanceEventSource"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "occurredAt",
+          "source",
+          "change"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionDetail": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/AttendanceCorrectionDay"
+          },
+          "appliedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "approval": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalSummary"
+              }
+            ],
+            "description": "Null for HR corrections.",
+            "nullable": true
+          },
+          "attachment": {
+            "nullable": true,
+            "properties": {
+              "fileName": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fileName",
+              "mimeType"
+            ],
+            "type": "object"
+          },
+          "before": {
+            "$ref": "#/components/schemas/AttendanceCorrectionDay",
+            "description": "As previewed at submission; the day just before it was applied once approved."
+          },
+          "can": {
+            "properties": {
+              "withdraw": {
+                "description": "\"Batalkan pengajuan\": the requester, pending.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "withdraw"
+            ],
+            "type": "object"
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "changeSummary": {
+            "description": "In my language, for example \"+ Pulang 17:00 · Masuk 08:47 → 08:00\".",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChangeView"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "decidedBy": {
+            "description": "The final approver or rejecter, or the HR user who applied it.",
+            "nullable": true,
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "decisionNote": {
+            "description": "The rejection reason, or the HR note of an HR correction.",
+            "nullable": true,
+            "type": "string"
+          },
+          "employee": {
+            "properties": {
+              "employeeNo": {
+                "type": "string"
+              },
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName",
+              "employeeNo"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/AttendanceCorrectionOrigin"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttendanceCorrectionStatus"
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          }
+        },
+        "required": [
+          "id",
+          "employee",
+          "date",
+          "timezone",
+          "changes",
+          "changeSummary",
+          "reason",
+          "status",
+          "origin",
+          "attachment",
+          "approval",
+          "decidedAt",
+          "decidedBy",
+          "decisionNote",
+          "appliedAt",
+          "cancelledAt",
+          "createdAt",
+          "before",
+          "after",
+          "can"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrection"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionOrigin": {
+        "description": "`self` (asked by the employee, through approval) or `hr` (applied directly).",
+        "enum": [
+          "self",
+          "hr"
+        ],
+        "type": "string"
+      },
+      "AttendanceCorrectionPreview": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/AttendanceCorrectionDay"
+          },
+          "before": {
+            "$ref": "#/components/schemas/AttendanceCorrectionDay"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Every rule the correction breaks, with its members: CORRECTION_DATE_OUT_OF_WINDOW (earliestDate), CORRECTION_PENDING_EXISTS (correctionId), CORRECTION_LIMIT_REACHED (limit), CORRECTION_NO_CHANGES, CORRECTION_EVENT_INVALID (eventId), CORRECTION_SEQUENCE_INVALID (problem, one entry per problem).",
+            "items": {
+              "additionalProperties": {},
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "timezone": {
+            "$ref": "#/components/schemas/Timezone"
+          }
+        },
+        "required": [
+          "date",
+          "timezone",
+          "before",
+          "after",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "1 to 6 items (none answers CORRECTION_NO_CHANGES).",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChange"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "AttendanceCorrectionStatus": {
+        "description": "`pending`, `approved` (applied), `rejected`, `cancelled`.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "AttendanceDailyReport": {
         "properties": {
           "data": {
@@ -15693,10 +17084,34 @@
       "AttendanceDayDetail": {
         "description": "A day with its clock events, oldest first.",
         "properties": {
+          "canRequestCorrection": {
+            "description": "ATT-12: \"Ajukan koreksi\" shows: my own day, an active employment, inside the correction window, nothing pending, and attendance.correction.create.",
+            "type": "boolean"
+          },
+          "correction": {
+            "description": "ATT-12: the pending correction of the day (\"Koreksi menunggu persetujuan\"), else the latest one.",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/AttendanceCorrectionStatus"
+              }
+            },
+            "required": [
+              "id",
+              "status"
+            ],
+            "type": "object"
+          },
           "day": {
             "$ref": "#/components/schemas/AttendanceDay"
           },
           "events": {
+            "description": "Oldest first, voided ones included and marked (ATT-12).",
             "items": {
               "$ref": "#/components/schemas/AttendanceEvent"
             },
@@ -15705,7 +17120,9 @@
         },
         "required": [
           "day",
-          "events"
+          "events",
+          "correction",
+          "canRequestCorrection"
         ],
         "type": "object"
       },
@@ -15717,6 +17134,7 @@
           "no_location",
           "offline",
           "manual",
+          "correction",
           "clocked_on_leave"
         ],
         "type": "string"
@@ -15775,6 +17193,32 @@
             "format": "date-time",
             "nullable": true,
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "correctionApprovedBy": {
+            "description": "ATT-12: who approved the correction that added the event, or the HR user who applied it (\"Disetujui oleh Andi Pratama\").",
+            "nullable": true,
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "userId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "userId",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "correctionId": {
+            "description": "ATT-12: the correction that added the event (source `correction`).",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "createdAt": {
@@ -15903,6 +17347,16 @@
           "timezone": {
             "$ref": "#/components/schemas/Timezone"
           },
+          "voided": {
+            "description": "ATT-12: voided by a correction (\"Dibatalkan lewat koreksi\", struck through). Voided events count nowhere.",
+            "type": "boolean"
+          },
+          "voidedByCorrectionId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "withinLocation": {
             "nullable": true,
             "type": "boolean"
@@ -15925,18 +17379,23 @@
           "device",
           "address",
           "anonymizedAt",
-          "createdAt"
+          "createdAt",
+          "correctionId",
+          "correctionApprovedBy",
+          "voided",
+          "voidedByCorrectionId"
         ],
         "type": "object"
       },
       "AttendanceEventFlag": {
-        "description": "`outside_location` (flag mode, a flagged arrangement, outside every work location), `low_accuracy` (worse than the policy threshold), `no_location` (no coordinates), `offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11).",
+        "description": "`outside_location` (flag mode, a flagged arrangement, outside every work location), `low_accuracy` (worse than the policy threshold), `no_location` (no coordinates), `offline` (sent later, ATT-06), `manual` (recorded by HR, ATT-11), `correction` (added by a correction, ATT-12: the \"Koreksi\" badge).",
         "enum": [
           "outside_location",
           "low_accuracy",
           "no_location",
           "offline",
-          "manual"
+          "manual",
+          "correction"
         ],
         "type": "string"
       },
@@ -15984,6 +17443,13 @@
           },
           "anonymized": {
             "type": "boolean"
+          },
+          "correctionId": {
+            "description": "ATT-12: the correction that added the event.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
           },
           "date": {
             "description": "The attendance day.",
@@ -16070,6 +17536,10 @@
           "timezone": {
             "$ref": "#/components/schemas/Timezone"
           },
+          "voided": {
+            "description": "ATT-12: voided by a correction (only with `includeVoided=true`).",
+            "type": "boolean"
+          },
           "withinLocation": {
             "nullable": true,
             "type": "boolean"
@@ -16093,17 +17563,20 @@
           "anonymized",
           "flags",
           "note",
-          "device"
+          "device",
+          "correctionId",
+          "voided"
         ],
         "type": "object"
       },
       "AttendanceEventSource": {
-        "description": "`online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, with the reason as its note: \"Dicatat oleh HR\", ATT-11); `native` later.",
+        "description": "`online`, `offline` (ATT-06), `hr` (a missing clock-out recorded by HR, with the reason as its note: \"Dicatat oleh HR\", ATT-11), `correction` (added by an approved or HR-applied correction, without a location: place \"Koreksi\", ATT-12); `native` later.",
         "enum": [
           "online",
           "offline",
           "native",
-          "hr"
+          "hr",
+          "correction"
         ],
         "type": "string"
       },
@@ -16318,6 +17791,19 @@
             "nullable": true,
             "type": "integer"
           },
+          "correctionMonthlyLimit": {
+            "description": "ATT-12: pending and approved corrections per employee and month (\"Batas koreksi per bulan\"). Null: no limit (\"Tanpa batas\").",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "correctionWindowDays": {
+            "description": "ATT-12: how many days back an employee may ask for a correction (\"Batas hari koreksi\").",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "flaggedArrangements": {
             "items": {
               "$ref": "#/components/schemas/WorkArrangement"
@@ -16369,6 +17855,8 @@
           "locationRetentionDays",
           "clockOutReminderMinutes",
           "attendanceStartDate",
+          "correctionWindowDays",
+          "correctionMonthlyLimit",
           "updatedAt"
         ],
         "type": "object"
@@ -16399,6 +17887,12 @@
             "description": "In steps of 0.5: an absent day with a half day of leave counts 0.5 (ATT-13).",
             "multipleOf": 0.5,
             "type": "number"
+          },
+          "correctedDays": {
+            "description": "ATT-12: days of the period with an approved correction (self or HR).",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           },
           "earlyOutDays": {
             "maximum": 9007199254740991,
@@ -16508,6 +18002,7 @@
           "holidayDays",
           "onLeaveDays",
           "workedMinutes",
+          "correctedDays",
           "flaggedEvents"
         ],
         "type": "object"
@@ -16624,7 +18119,7 @@
             "$ref": "#/components/schemas/AttendanceConsentState"
           },
           "events": {
-            "description": "The day's events, oldest first.",
+            "description": "The day's events, oldest first; voided ones are marked (ATT-12).",
             "items": {
               "$ref": "#/components/schemas/AttendanceEvent"
             },
@@ -22855,6 +24350,7 @@
           "approvals.flow.read",
           "approvals.request.manage",
           "approvals.request.read",
+          "attendance.correction.create",
           "attendance.day.recompute",
           "attendance.event.create",
           "attendance.event.manage",
@@ -23951,6 +25447,44 @@
         ],
         "type": "object"
       },
+      "SubmitAttendanceCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentFileId": {
+            "description": "A completed `request_attachment` upload of mine, optional.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "changes": {
+            "description": "1 to 6 items (none answers CORRECTION_NO_CHANGES).",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChange"
+            },
+            "maxItems": 6,
+            "type": "array"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "reason": {
+            "description": "10 to 500 characters.",
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "changes",
+          "reason"
+        ],
+        "type": "object"
+      },
       "SubmitLeaveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -24329,7 +25863,7 @@
             "nullable": true
           },
           "place": {
-            "description": "The day's latest clock event, for the place label. No coordinates.",
+            "description": "The day's latest active clock event, for the place label. No coordinates. Voided events never count (ATT-12).",
             "nullable": true,
             "properties": {
               "address": {
@@ -24358,6 +25892,10 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                 "type": "string"
               },
+              "source": {
+                "$ref": "#/components/schemas/AttendanceEventSource",
+                "description": "ATT-12: `correction` events have no place: label them \"Koreksi\"."
+              },
               "withinLocation": {
                 "nullable": true,
                 "type": "boolean"
@@ -24366,6 +25904,7 @@
             "required": [
               "kind",
               "occurredAt",
+              "source",
               "nearestLocation",
               "withinLocation",
               "distanceM",
@@ -24533,6 +26072,19 @@
             "maximum": 480,
             "minimum": 15,
             "nullable": true,
+            "type": "integer"
+          },
+          "correctionMonthlyLimit": {
+            "description": "1 to 31, or null for no limit (\"Tanpa batas\").",
+            "maximum": 31,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
+          "correctionWindowDays": {
+            "description": "1 to 60. Checked when a correction is submitted.",
+            "maximum": 60,
+            "minimum": 1,
             "type": "integer"
           },
           "flaggedArrangements": {

@@ -7,7 +7,7 @@ import {
   type AttendanceDayRow,
   type AttendanceEventRow,
   attendanceDays,
-  attendanceEvents,
+  attendanceEventsActive,
   type EmployeeRow,
   type Timezone,
 } from '../../db/schema';
@@ -321,21 +321,22 @@ export class TeamAttendanceService {
     if (ids.length === 0) {
       return new Map();
     }
+    // ATT-12: active events only; correction events have no location (left out of the map).
     const rows = await this.db.withTenant(companyId, (tx) =>
       tx
-        .selectDistinctOn([attendanceEvents.employeeId])
-        .from(attendanceEvents)
+        .selectDistinctOn([attendanceEventsActive.employeeId])
+        .from(attendanceEventsActive)
         .where(
           and(
-            eq(attendanceEvents.companyId, companyId),
-            inArray(attendanceEvents.employeeId, [...ids]),
-            eq(attendanceEvents.localDate, date),
+            eq(attendanceEventsActive.companyId, companyId),
+            inArray(attendanceEventsActive.employeeId, [...ids]),
+            eq(attendanceEventsActive.localDate, date),
           ),
         )
         .orderBy(
-          asc(attendanceEvents.employeeId),
-          desc(attendanceEvents.occurredAt),
-          desc(attendanceEvents.id),
+          asc(attendanceEventsActive.employeeId),
+          desc(attendanceEventsActive.occurredAt),
+          desc(attendanceEventsActive.id),
         ),
     );
     return new Map(rows.map((row) => [row.employeeId, row]));

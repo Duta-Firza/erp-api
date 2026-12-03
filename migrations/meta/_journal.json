@@ -379,6 +379,20 @@
       "when": 1796314048416,
       "tag": "0053_attendance_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796317443989,
+      "tag": "0054_attendance_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796317455088,
+      "tag": "0055_attendance_corrections_rls",
+      "breakpoints": true
     }
   ]
 }

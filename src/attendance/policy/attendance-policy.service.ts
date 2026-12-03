@@ -34,6 +34,8 @@ export interface AttendancePolicyPatch {
   readonly locationRetentionDays?: number | undefined;
   readonly clockOutReminderMinutes?: number | null | undefined;
   readonly attendanceStartDate?: string | undefined;
+  readonly correctionWindowDays?: number | undefined;
+  readonly correctionMonthlyLimit?: number | null | undefined;
 }
 
 /** How far back moving `attendance_start_date` recomputes days (ATT-07). */
@@ -142,6 +144,12 @@ export class AttendancePolicyService {
         ...(patch.attendanceStartDate === undefined
           ? {}
           : { attendanceStartDate: patch.attendanceStartDate }),
+        ...(patch.correctionWindowDays === undefined
+          ? {}
+          : { correctionWindowDays: patch.correctionWindowDays }),
+        ...(patch.correctionMonthlyLimit === undefined
+          ? {}
+          : { correctionMonthlyLimit: patch.correctionMonthlyLimit }),
       };
       const changes = diffChanges({ ...toPolicy(before) }, fields);
       if (!hasChanges(changes)) {
@@ -248,5 +256,7 @@ function toPolicy(row: AttendancePolicyRow): AttendancePolicy {
     locationRetentionDays: row.locationRetentionDays,
     clockOutReminderMinutes: row.clockOutReminderMinutes,
     attendanceStartDate: row.attendanceStartDate,
+    correctionWindowDays: row.correctionWindowDays,
+    correctionMonthlyLimit: row.correctionMonthlyLimit,
   };
 }

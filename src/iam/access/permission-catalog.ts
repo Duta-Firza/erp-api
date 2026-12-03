@@ -118,7 +118,13 @@ export const PERMISSIONS = {
   },
   'attendance.event.manage': {
     scope: 'company',
-    description: "Record a missing clock-out on an employee's incomplete day, with a reason",
+    description:
+      "Record a missing clock-out on an employee's incomplete day, and apply attendance " +
+      'corrections directly, with a note',
+  },
+  'attendance.correction.create': {
+    scope: 'company',
+    description: 'Preview, request and withdraw corrections of my own attendance',
   },
   'attendance.day.recompute': {
     scope: 'company',
@@ -287,7 +293,7 @@ export const SYSTEM_ROLES = {
    * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
    * locations and read the company settings. PPL-03: the directory, and the department tree for
    * its department filter (ORG-05). ATT-01: the company holiday calendar. ATT-04: clocking in and
-   * out.
+   * out. ATT-12: asking for attendance corrections.
    */
   employee: {
     scope: 'company',
@@ -298,6 +304,7 @@ export const SYSTEM_ROLES = {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.event.create',
+      'attendance.correction.create',
       'leave.request.create',
     ],
     implicit: true,
