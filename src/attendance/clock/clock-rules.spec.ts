@@ -9,6 +9,9 @@ import {
   eventFlags,
   haversineMeters,
   nearestLocation,
+  offlineOccurredAt,
+  offlineTimeProblem,
+  offlineTransitionProblem,
   openClockIn,
   requestHash,
   roundCoordinate,
@@ -178,5 +181,51 @@ describe('the request hash', () => {
     expect(a.equals(b)).toBe(true);
     expect(a.equals(requestHash({ kind: 'out', location: null }))).toBe(false);
     expect(a).toHaveLength(32);
+  });
+});
+
+describe('offline events (ATT-06)', () => {
+  const fact = (iso: string, kind: 'in' | 'out'): ClockEventFact => ({
+    kind,
+    occurredAt: new Date(iso),
+    localDate: iso.slice(0, 10),
+    timezone: 'Asia/Jakarta',
+  });
+
+  it('corrects the device time with the clock offset', () => {
+    expect(offlineOccurredAt('2026-12-07T01:00:00.000Z', 90_000).toISOString()).toBe(
+      '2026-12-07T01:01:30.000Z',
+    );
+    expect(offlineOccurredAt('2026-12-07T08:00:00+07:00', -60_000).toISOString()).toBe(
+      '2026-12-07T00:59:00.000Z',
+    );
+  });
+
+  it('refuses a time more than 5 minutes ahead, or older than the policy allows', () => {
+    const now = new Date('2026-12-07T10:00:00Z');
+    expect(offlineTimeProblem(new Date('2026-12-07T10:05:00Z'), now, 72)).toBeNull();
+    expect(offlineTimeProblem(new Date('2026-12-07T10:05:01Z'), now, 72)).toBe(
+      'DEVICE_TIME_INVALID',
+    );
+    expect(offlineTimeProblem(new Date('2026-12-04T10:00:00Z'), now, 72)).toBeNull();
+    expect(offlineTimeProblem(new Date('2026-12-04T09:59:59Z'), now, 72)).toBe(
+      'OFFLINE_EVENT_TOO_OLD',
+    );
+    expect(offlineTimeProblem(new Date(Number.NaN), now, 72)).toBe('DEVICE_TIME_INVALID');
+  });
+
+  it('checks the alternation against the events around the corrected time', () => {
+    const open = fact('2026-12-07T01:00:00Z', 'in');
+    const laterOut = fact('2026-12-07T10:00:00Z', 'out');
+    const laterIn = fact('2026-12-07T12:00:00Z', 'in');
+    expect(offlineTransitionProblem('in', null, undefined)).toBeNull();
+    expect(offlineTransitionProblem('in', open, undefined)).toBe('OFFLINE_EVENT_CONFLICT');
+    expect(offlineTransitionProblem('in', null, laterOut)).toBe('OFFLINE_EVENT_CONFLICT');
+    // Its clock-out may still be queued behind it.
+    expect(offlineTransitionProblem('in', null, laterIn)).toBeNull();
+    expect(offlineTransitionProblem('out', open, undefined)).toBeNull();
+    expect(offlineTransitionProblem('out', open, laterIn)).toBeNull();
+    expect(offlineTransitionProblem('out', open, laterOut)).toBe('OFFLINE_EVENT_CONFLICT');
+    expect(offlineTransitionProblem('out', null, undefined)).toBe('NOT_CLOCKED_IN');
   });
 });

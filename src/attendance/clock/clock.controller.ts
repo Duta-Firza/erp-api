@@ -92,9 +92,9 @@ export class ClockController {
   @ApiOperation({
     summary: 'Clock in or out',
     description:
-      'Stored with the server time, the attendance day and timezone, the nearest active work ' +
-      'location and the policy flags. The same Idempotency-Key and payload again answers 200 ' +
-      'with the original event and stores nothing.',
+      'Stored with the server time (offline events: the corrected device time), the attendance ' +
+      'day and timezone, the nearest active work location and the policy flags. The same ' +
+      'Idempotency-Key and payload again answers 200 with the original event and stores nothing.',
   })
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -111,11 +111,13 @@ export class ClockController {
     403: `${TENANT_PROBLEMS}, FORBIDDEN (needs attendance.event.create), or ${NOT_AN_EMPLOYEE}.`,
     409:
       'IDEMPOTENCY_KEY_REUSED (same key, another payload), CONSENT_REQUIRED, ' +
-      'ALREADY_CLOCKED_IN, NOT_CLOCKED_IN, or DAILY_EVENT_LIMIT (20 events per day).',
+      'ALREADY_CLOCKED_IN, NOT_CLOCKED_IN, DAILY_EVENT_LIMIT (20 events per day), or ' +
+      'OFFLINE_EVENT_CONFLICT (an offline event breaks the in/out order around its time).',
     422:
       'IDEMPOTENCY_KEY_REQUIRED, EMPLOYMENT_NOT_STARTED (joinDate), LOCATION_REQUIRED (field ' +
-      'location), CLOCK_IN_TOO_EARLY (opensAt), NOTE_REQUIRED (field note; flags), or ' +
-      'VALIDATION_FAILED.',
+      'location), CLOCK_IN_TOO_EARLY (opensAt), NOTE_REQUIRED (field note; flags; online only), ' +
+      'OFFLINE_NOT_ALLOWED, OFFLINE_EVENT_TOO_OLD (offlineMaxAgeHours), DEVICE_TIME_INVALID ' +
+      '(more than 5 minutes in the future), or VALIDATION_FAILED.',
   })
   async createAttendanceEvent(
     @Headers('idempotency-key') idempotencyKey: string | undefined,

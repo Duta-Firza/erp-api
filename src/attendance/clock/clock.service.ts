@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, lte } from 'drizzle-orm';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { conflictProblem, fieldProblem } from '../../common/problem/problems';
@@ -34,6 +34,9 @@ import {
   employedOn,
   eventFlags,
   nearestLocation,
+  offlineOccurredAt,
+  offlineTimeProblem,
+  offlineTransitionProblem,
   openClockIn,
   requestHash,
   roundCoordinate,
@@ -50,6 +53,10 @@ export interface ClockEventInput {
   } | null;
   readonly note?: string | null | undefined;
   readonly deviceTime: string;
+  /** ATT-06: `offline` events were captured without a network and are sent later. */
+  readonly source?: 'online' | 'offline' | undefined;
+  /** ATT-06: the last known server minus device time; corrects offline events. */
+  readonly clockOffsetMs?: number | undefined;
 }
 
 /** The longest range of `GET /me/attendance/events`. */
@@ -193,7 +200,16 @@ export class ClockService {
             accuracyM: Math.round(input.location.accuracyM),
           };
     const note = input.note?.trim() || null;
-    const hash = requestHash({ kind: input.kind, location, note, deviceTime: input.deviceTime });
+    const source = input.source ?? 'online';
+    // Online events ignore the clock offset (ATT-06), so it is not part of their payload.
+    const clockOffsetMs = source === 'offline' ? (input.clockOffsetMs ?? 0) : undefined;
+    const hash = requestHash({
+      kind: input.kind,
+      location,
+      note,
+      deviceTime: input.deviceTime,
+      ...(source === 'offline' ? { source, clockOffsetMs } : {}),
+    });
     return this.db.withTenant(companyId, async (tx) => {
       const [previous] = await tx
         .select()
@@ -222,8 +238,31 @@ export class ClockService {
         };
       }
 
+      const policy = await this.policies.policyOf(companyId);
+      // Online: the server time. Offline (ATT-06): the device time corrected by the clock offset.
+      let occurredAt = now;
+      if (source === 'offline') {
+        if (!policy.allowOffline) {
+          throw unprocessable(
+            'OFFLINE_NOT_ALLOWED',
+            'This company does not accept offline events.',
+          );
+        }
+        occurredAt = offlineOccurredAt(input.deviceTime, clockOffsetMs ?? 0);
+        const timeProblem = offlineTimeProblem(occurredAt, now, policy.offlineMaxAgeHours);
+        if (timeProblem === 'DEVICE_TIME_INVALID') {
+          throw unprocessable('DEVICE_TIME_INVALID', 'The event time is in the future.');
+        }
+        if (timeProblem === 'OFFLINE_EVENT_TOO_OLD') {
+          throw unprocessable(
+            'OFFLINE_EVENT_TOO_OLD',
+            `Offline events older than ${policy.offlineMaxAgeHours} hours are not accepted.`,
+            { offlineMaxAgeHours: policy.offlineMaxAgeHours },
+          );
+        }
+      }
       const zone = await this.timezone.of(companyId, employee);
-      const today = localDateOf(zone, now);
+      const today = localDateOf(zone, occurredAt);
       if (employee.joinDate > today) {
         throw new ProblemException({
           status: 422,
@@ -241,20 +280,29 @@ export class ClockService {
           },
         );
       }
-      const policy = await this.policies.policyOf(companyId);
       if (location === null && policy.requireLocation) {
         throw fieldProblem('LOCATION_REQUIRED', 'location', 'A clock event needs your location.');
       }
 
-      const latest = await this.latestEvent(tx, companyId, employee.id);
-      const open = openClockIn(latest, now, policy.maxShiftHours);
-      const problem = transitionProblem(input.kind, open);
+      // The events around the event's time, inside the employee lock (ATT-04, ATT-06).
+      const before = await this.latestEvent(tx, companyId, employee.id, occurredAt);
+      const open = openClockIn(before, occurredAt, policy.maxShiftHours);
+      const problem =
+        source === 'offline'
+          ? offlineTransitionProblem(
+              input.kind,
+              open,
+              await this.nextEvent(tx, companyId, employee.id, occurredAt),
+            )
+          : transitionProblem(input.kind, open);
       if (problem !== null) {
         throw conflictProblem(
           problem,
           problem === 'ALREADY_CLOCKED_IN'
             ? 'You are already clocked in.'
-            : 'You have no open clock-in to close.',
+            : problem === 'NOT_CLOCKED_IN'
+              ? 'You have no open clock-in to close.'
+              : 'This offline event breaks the in/out order of the events around it.',
         );
       }
       const localDate = open?.localDate ?? today;
@@ -266,7 +314,7 @@ export class ClockService {
         );
       }
       if (input.kind === 'in') {
-        await this.requireOpen(companyId, employee, localDate, eventZone, policy, now);
+        await this.requireOpen(companyId, employee, localDate, eventZone, policy, occurredAt);
       }
 
       const nearest =
@@ -279,7 +327,16 @@ export class ClockService {
         location,
         nearest,
       });
-      if (flags.length > 0 && policy.noteRequiredWhenFlagged && note === null) {
+      if (source === 'offline') {
+        flags.push('offline');
+      }
+      // Offline events need no note: the app could not tell offline that the event is flagged.
+      if (
+        source === 'online' &&
+        flags.length > 0 &&
+        policy.noteRequiredWhenFlagged &&
+        note === null
+      ) {
         throw new ProblemException({
           status: 422,
           code: 'NOTE_REQUIRED',
@@ -296,7 +353,7 @@ export class ClockService {
           companyId,
           employeeId: employee.id,
           kind: input.kind,
-          occurredAt: now,
+          occurredAt,
           deviceTime: new Date(input.deviceTime),
           localDate,
           timezone: eventZone,
@@ -307,7 +364,7 @@ export class ClockService {
           distanceM: nearest?.distanceM ?? null,
           withinLocation: nearest?.within ?? null,
           flags,
-          source: 'online',
+          source,
           note,
           device: { label: device.label, kind: device.kind },
           idempotencyKey,
@@ -329,6 +386,14 @@ export class ClockService {
           source: row.source,
           withinLocation: row.withinLocation,
           flags: row.flags,
+          ...(source === 'offline'
+            ? {
+                delayMinutes: Math.max(
+                  0,
+                  Math.floor((now.getTime() - occurredAt.getTime()) / 60_000),
+                ),
+              }
+            : {}),
         },
       });
       // ATT-07: the event's day is recomputed once this transaction commits.
@@ -571,18 +636,46 @@ export class ClockService {
     return row !== undefined;
   }
 
+  /** The employee's latest event, or the latest at or before `at`. */
   private async latestEvent(
     tx: Transaction,
     companyId: string,
     employeeId: string,
+    at?: Date,
   ): Promise<AttendanceEventRow | undefined> {
     const [row] = await tx
       .select()
       .from(attendanceEvents)
       .where(
-        and(eq(attendanceEvents.companyId, companyId), eq(attendanceEvents.employeeId, employeeId)),
+        and(
+          eq(attendanceEvents.companyId, companyId),
+          eq(attendanceEvents.employeeId, employeeId),
+          at === undefined ? undefined : lte(attendanceEvents.occurredAt, at),
+        ),
       )
       .orderBy(desc(attendanceEvents.occurredAt), desc(attendanceEvents.id))
+      .limit(1);
+    return row;
+  }
+
+  /** The employee's first event after `at` (ATT-06: an offline event lands between events). */
+  private async nextEvent(
+    tx: Transaction,
+    companyId: string,
+    employeeId: string,
+    at: Date,
+  ): Promise<AttendanceEventRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(attendanceEvents)
+      .where(
+        and(
+          eq(attendanceEvents.companyId, companyId),
+          eq(attendanceEvents.employeeId, employeeId),
+          gt(attendanceEvents.occurredAt, at),
+        ),
+      )
+      .orderBy(asc(attendanceEvents.occurredAt), asc(attendanceEvents.id))
       .limit(1);
     return row;
   }
@@ -632,6 +725,20 @@ export class ClockService {
       ? null
       : { id: location.id, code: location.code, name: location.name };
   }
+}
+
+/** A `422` problem with a stable code. */
+function unprocessable(
+  code: string,
+  detail: string,
+  extensions?: Readonly<Record<string, unknown>>,
+): ProblemException {
+  return new ProblemException({
+    status: 422,
+    code,
+    detail,
+    ...(extensions === undefined ? {} : { extensions }),
+  });
 }
 
 function notAnEmployee(): ProblemException {
