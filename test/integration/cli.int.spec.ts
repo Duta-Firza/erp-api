@@ -21,6 +21,7 @@ import {
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
+  attendancePolicies,
   auditLogs,
   companies,
   companyRoleAssignments,
@@ -404,6 +405,16 @@ describe('pnpm cli db:seed', () => {
       testDb.dbContext.withTenant(df?.id ?? '', (tx) => tx.select().from(employeeSchedules)),
     );
     expect(flexibleAssignments).toHaveLength(SEED_FLEXIBLE_SCHEDULE.employees.length);
+
+    // ATT-03: every company has its attendance policy row, created with the company.
+    for (const company of seeded) {
+      const policy = await asSystem(() =>
+        testDb.dbContext.withTenant(company.id, (tx) =>
+          tx.select({ mode: attendancePolicies.locationMode }).from(attendancePolicies),
+        ),
+      );
+      expect(policy, company.code).toEqual([{ mode: 'flag' }]);
+    }
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

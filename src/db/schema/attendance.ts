@@ -17,7 +17,7 @@ import {
 import { timestamptz } from './columns';
 import { users } from './iam';
 import { companies } from './org';
-import { employees } from './people';
+import { employees, type WorkArrangement } from './people';
 
 export const HOLIDAY_TYPES = ['national', 'collective_leave', 'company'] as const;
 export type HolidayType = (typeof HOLIDAY_TYPES)[number];
@@ -213,3 +213,66 @@ export const employeeSchedules = pgTable(
 );
 
 export type EmployeeScheduleRow = typeof employeeSchedules.$inferSelect;
+
+/** `record`: store and show the distance only. `flag`: flag events outside every location (ATT-03). */
+export const LOCATION_MODES = ['record', 'flag'] as const;
+export type LocationMode = (typeof LOCATION_MODES)[number];
+
+/**
+ * The attendance policy (ATT-03): one row per company (the primary key), created with the company
+ * and backfilled for existing ones. A tenant table: forced RLS with `tenant_isolation`; the row lives
+ * as long as its company, so `erp_app` may not delete it.
+ */
+export const attendancePolicies = pgTable(
+  'attendance_policies',
+  {
+    companyId: uuid()
+      .primaryKey()
+      .references(() => companies.id),
+    requireLocation: boolean().notNull().default(true),
+    locationMode: text().$type<LocationMode>().notNull().default('flag'),
+    flaggedArrangements: text()
+      .array()
+      .$type<WorkArrangement[]>()
+      .notNull()
+      .default(sql`'{office}'`),
+    noteRequiredWhenFlagged: boolean().notNull().default(false),
+    accuracyThresholdM: integer().notNull().default(100),
+    /** Null: no limit. */
+    clockInEarlyMinutes: integer().default(120),
+    maxShiftHours: integer().notNull().default(16),
+    allowOffline: boolean().notNull().default(true),
+    offlineMaxAgeHours: integer().notNull().default(72),
+    locationRetentionDays: integer().notNull().default(365),
+    createdAt: timestamptz().notNull().defaultNow(),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    /** Null when set by a migration, the CLI or the company's creation. */
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    check('attendance_policies_location_mode', sql`${t.locationMode} in ('record', 'flag')`),
+    check(
+      'attendance_policies_flagged_arrangements',
+      sql`${t.flaggedArrangements} <@ '{office,remote,hybrid,field}'::text[]`,
+    ),
+    check(
+      'attendance_policies_accuracy_threshold_m',
+      sql`${t.accuracyThresholdM} between 10 and 1000`,
+    ),
+    check(
+      'attendance_policies_clock_in_early_minutes',
+      sql`${t.clockInEarlyMinutes} between 0 and 720`,
+    ),
+    check('attendance_policies_max_shift_hours', sql`${t.maxShiftHours} between 4 and 24`),
+    check(
+      'attendance_policies_offline_max_age_hours',
+      sql`${t.offlineMaxAgeHours} between 1 and 168`,
+    ),
+    check(
+      'attendance_policies_location_retention_days',
+      sql`${t.locationRetentionDays} between 90 and 1825`,
+    ),
+  ],
+);
+
+export type AttendancePolicyRow = typeof attendancePolicies.$inferSelect;

@@ -239,6 +239,20 @@
       "when": 1796278821680,
       "tag": "0033_attendance_work_schedules_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796279573767,
+      "tag": "0034_attendance_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796279574208,
+      "tag": "0035_attendance_policies_rls",
+      "breakpoints": true
     }
   ]
 }
