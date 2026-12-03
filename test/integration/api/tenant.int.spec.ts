@@ -224,6 +224,8 @@ describe('GET /api/v1/me (ORG-03)', () => {
         status: 'active',
         roles: ['company_admin'],
         permissions: [...rolePermissions('company_admin')].sort(),
+        // APR-02: a Company Admin holds approvals.request.read.
+        canApprove: true,
       },
     ]);
     const mixedCompanies = await companiesOf(mixed);

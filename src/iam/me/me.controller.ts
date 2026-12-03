@@ -6,6 +6,7 @@ import { ApiProblems } from '../../common/problem/api-problems.decorator';
 import { fieldProblem } from '../../common/problem/problems';
 import { OpenableCompanies, usableDefaultCompany } from '../../org/tenant/openable-companies';
 import { FilesService } from '../../platform/storage/files.service';
+import { CompanyCapabilities } from '../access/company-capabilities';
 import { PasswordChangeThrottle } from '../accounts/password-change-throttle';
 import { PasswordsService } from '../accounts/passwords.service';
 import { unauthenticated } from '../auth/auth.guard';
@@ -22,6 +23,7 @@ export class MeController {
     private readonly passwords: PasswordsService,
     private readonly changeThrottle: PasswordChangeThrottle,
     private readonly files: FilesService,
+    private readonly capabilities: CompanyCapabilities,
   ) {}
 
   @Get()
@@ -47,6 +49,10 @@ export class MeController {
     if (usable.clear) {
       await this.users.setDefaultCompany(user.id, null, { reason: 'default_company_unavailable' });
     }
+    const flags = await this.capabilities.flags(
+      user.id,
+      own.companies.map((item) => ({ companyId: item.company.id, permissions: item.permissions })),
+    );
     return {
       user: await this.users.profile(user),
       groupRoles: own.groupRoles.map((role) => role.code).sort(),
@@ -62,6 +68,7 @@ export class MeController {
           status: company.status,
           roles,
           permissions,
+          canApprove: flags.get(company.id)?.canApprove ?? false,
         })),
       ),
     };

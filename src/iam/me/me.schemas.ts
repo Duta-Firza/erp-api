@@ -34,6 +34,12 @@ export const meCompanySchema = z
     permissions: z.array(permissionCodeSchema).meta({
       description: 'Effective permissions there: its company roles plus group-granted ones.',
     }),
+    canApprove: z.boolean().meta({
+      description:
+        'APR-02: show the "Persetujuan" tab there (any approval step of the user, active direct ' +
+        'reports, a role, position or named-user slot in a flow, or approvals.request.read). ' +
+        'Display only.',
+    }),
   })
   .meta({ id: 'MeCompany', description: 'A company the user can open.' });
 

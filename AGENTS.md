@@ -121,7 +121,12 @@ the hooks `EmploymentChanges.reportingChanged`/`ended`, `CompanyRoleChanges` and
 `UserAccountChanges`, the `approvals` queue (`approvals.remind`, `approvals.assignees.verify`,
 `approvals.user.disabled`), `/api/v1/approval-request-types`, `/api/v1/approval-flows` and
 `/api/v1/approvals/{id}` with approve, reject, withdraw and reassign. Tests use the request type
-`test_request` (`test/support/approvals.ts`). Setup, environment and conventions are in
+`test_request` (`test/support/approvals.ts`). Approvals inbox (APR-02): `ApprovalInboxService`
+(`/api/v1/approvals/summary`, `/inbox`, `/mine`, `GET /api/v1/approvals` for
+`approvals.request.read`, and the self-context `/api/v1/me/approvals/summary`), bulk approval
+(`/api/v1/approvals/bulk-approve`, `@OwnTransactions()`: each item in its own tenant transaction),
+and `canApprove` on `/me` companies through the IAM port `CompanyCapabilities`. Setup, environment
+and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -192,7 +197,8 @@ change is any change to a route, a zod request or response schema, a status code
 - **Core and HTTP modules.** Each domain has a `<Domain>CoreModule` with its services (shared by the
   API, the worker and the CLI) and a `<Domain>Module` with controllers that imports it. Put new
   services in the core module.
-- **Tenant endpoints.** Mark them `@TenantScoped()`; read the company with `activeCompanyId()` or
+- **Tenant endpoints.** Mark them `@TenantScoped()` (and `@OwnTransactions()` for the rare handler
+  that opens one tenant transaction per item itself); read the company with `activeCompanyId()` or
   `currentRequestContext().tenant` (never from the request directly). The handler already runs in the
   company's tenant transaction, so services just use `db.executor` and still filter by `company_id`
   explicitly. Test them with the ORG-03 error matrix (`test/integration/api/tenant.int.spec.ts`).

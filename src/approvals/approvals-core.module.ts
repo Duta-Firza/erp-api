@@ -8,6 +8,9 @@ import { ApprovalNotifier } from './engine/approval-notifications';
 import { ApproverDirectory } from './engine/approver-directory';
 import { APPROVAL_ENGINE, ApprovalHandlerRegistry } from './engine/contract';
 import { ApprovalFlowsService } from './flows/approval-flows.service';
+import { ApprovalCapabilities } from './inbox/approval-capabilities';
+import { ApprovalInboxService } from './inbox/approval-inbox.service';
+import { BulkApprovalService } from './inbox/bulk-approval.service';
 import { ApprovalDetailService } from './instances/approval-detail.service';
 import { ApprovalViewers } from './instances/approval-viewers';
 import { ApprovalsJobs } from './jobs/approvals-jobs';
@@ -31,6 +34,9 @@ import { ApprovalsJobs } from './jobs/approvals-jobs';
     ApprovalViewers,
     ApprovalsJobs,
     ApprovalsHooks,
+    ApprovalInboxService,
+    BulkApprovalService,
+    ApprovalCapabilities,
   ],
   exports: [
     ApprovalHandlerRegistry,
@@ -41,6 +47,8 @@ import { ApprovalsJobs } from './jobs/approvals-jobs';
     ApprovalViewers,
     ApprovalsJobs,
     ApproverDirectory,
+    ApprovalInboxService,
+    BulkApprovalService,
   ],
 })
 export class ApprovalsCoreModule {}
