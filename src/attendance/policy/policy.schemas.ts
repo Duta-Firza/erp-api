@@ -1,0 +1,63 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { instantSchema } from '../../common/schemas/common.schemas';
+import { LOCATION_MODES } from '../../db/schema';
+import { workArrangementSchema } from '../../people/employees/employee.schemas';
+import { POLICY_RANGES } from './policy-rules';
+
+export const locationModeSchema = z.enum(LOCATION_MODES).meta({
+  id: 'LocationMode',
+  description:
+    '`record`: store and show the distance only. `flag`: flag events outside every location.',
+});
+
+const range = (field: keyof typeof POLICY_RANGES) =>
+  z.number().int().min(POLICY_RANGES[field].min).max(POLICY_RANGES[field].max);
+
+export const attendancePolicySchema = z
+  .object({
+    requireLocation: z.boolean(),
+    locationMode: locationModeSchema,
+    flaggedArrangements: z.array(workArrangementSchema),
+    noteRequiredWhenFlagged: z.boolean(),
+    accuracyThresholdM: z.number().int(),
+    clockInEarlyMinutes: z.number().int().nullable().meta({ description: 'Null: no limit.' }),
+    maxShiftHours: z.number().int(),
+    allowOffline: z.boolean(),
+    offlineMaxAgeHours: z.number().int(),
+    locationRetentionDays: z.number().int(),
+    updatedAt: instantSchema.nullable().meta({
+      description: 'Null when the company has no policy row yet (the defaults apply).',
+    }),
+  })
+  .meta({ id: 'AttendancePolicy', description: "The company's attendance policy (ATT-03)." });
+
+export const updateAttendancePolicySchema = z
+  .strictObject({
+    requireLocation: z.boolean().optional(),
+    locationMode: z
+      .enum([...LOCATION_MODES, 'enforce'])
+      .optional()
+      .meta({
+        description: '`enforce` answers 422 LOCATION_MODE_NOT_AVAILABLE (it needs the native app).',
+      }),
+    flaggedArrangements: z.array(workArrangementSchema).max(4).optional().meta({
+      description: 'Duplicates are dropped. Empty: nobody is flagged outside a location.',
+    }),
+    noteRequiredWhenFlagged: z.boolean().optional(),
+    accuracyThresholdM: range('accuracyThresholdM').optional().meta({ description: '10 to 1000.' }),
+    clockInEarlyMinutes: range('clockInEarlyMinutes')
+      .nullable()
+      .optional()
+      .meta({ description: '0 to 720, or null for no limit ("Tanpa batas").' }),
+    maxShiftHours: range('maxShiftHours').optional().meta({ description: '4 to 24.' }),
+    allowOffline: z.boolean().optional(),
+    offlineMaxAgeHours: range('offlineMaxAgeHours').optional().meta({ description: '1 to 168.' }),
+    locationRetentionDays: range('locationRetentionDays')
+      .optional()
+      .meta({ description: '90 to 1825. Shortening it applies at the next anonymization run.' }),
+  })
+  .meta({ id: 'UpdateAttendancePolicyRequest', description: 'Only the fields to change.' });
+
+export class AttendancePolicyDto extends createZodDto(attendancePolicySchema) {}
+export class UpdateAttendancePolicyDto extends createZodDto(updateAttendancePolicySchema) {}

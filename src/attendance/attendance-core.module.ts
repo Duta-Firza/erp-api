@@ -5,6 +5,7 @@ import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCompanyHooks } from './attendance-company-hooks';
 import { HolidayCalendar } from './holidays/holiday-calendar';
 import { HolidaysService } from './holidays/holidays.service';
+import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
 import { ScheduleResolver } from './schedules/schedule-resolver';
 import { WorkSchedulesService } from './schedules/work-schedules.service';
@@ -12,7 +13,8 @@ import { AttendanceTimezone } from './time/attendance-timezone';
 
 /**
  * Attendance services without HTTP (ATT): shared by the API (`AttendanceModule`), the worker and the
- * CLI. The calendar and schedule resolvers are shared with later features (ATT-07, LEV-04). Loading
+ * CLI. The calendar and schedule resolvers and the policy are shared with later features (ATT-07,
+ * LEV-04). Loading
  * it registers the company hooks (`AttendanceCompanyHooks`): any process that creates companies or
  * changes the work week must import it.
  */
@@ -25,6 +27,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     WorkSchedulesService,
     EmployeeSchedulesService,
     ScheduleResolver,
+    AttendancePolicyService,
     AttendanceCompanyHooks,
   ],
   exports: [
@@ -34,6 +37,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     WorkSchedulesService,
     EmployeeSchedulesService,
     ScheduleResolver,
+    AttendancePolicyService,
   ],
 })
 export class AttendanceCoreModule {}

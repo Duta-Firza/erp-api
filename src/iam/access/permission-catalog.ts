@@ -110,6 +110,8 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Create, edit, archive and restore work schedules, assign them, make the default',
   },
+  'attendance.policy.read': { scope: 'company', description: 'Read the attendance policy' },
+  'attendance.policy.update': { scope: 'company', description: 'Update the attendance policy' },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -152,6 +154,8 @@ export const SYSTEM_ROLES = {
       'attendance.holiday.manage',
       'attendance.schedule.read',
       'attendance.schedule.manage',
+      'attendance.policy.read',
+      'attendance.policy.update',
     ],
   },
   hr_admin: {
@@ -173,6 +177,8 @@ export const SYSTEM_ROLES = {
       'attendance.holiday.manage',
       'attendance.schedule.read',
       'attendance.schedule.manage',
+      'attendance.policy.read',
+      'attendance.policy.update',
     ],
   },
   /**

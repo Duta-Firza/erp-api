@@ -60,7 +60,9 @@ rows are written in the group context only) and `holiday_exclusions` (tenant), `
 `/api/v1/work-schedules` with bulk assignment (replace semantics), `/api/v1/employee-schedules/{id}/end`,
 `/api/v1/employees/{id}/schedule(s)`, the default schedule "Reguler" created with each company and
 kept in sync with the company work week through `CompanyLifecycle` (`src/org/companies/`), the
-shared `ScheduleResolver` and the pure lateness thresholds in `schedule-rules.ts`. Setup, environment and conventions are in
+shared `ScheduleResolver` and the pure lateness thresholds in `schedule-rules.ts`. Attendance
+policy (ATT-03): `attendance_policies` (one row per company, created with it and backfilled) and
+`/api/v1/attendance-policy`. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -103,7 +105,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
-| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the company hooks), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers and the attendance timezone. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, the company hooks), `AttendanceModule` (HTTP); `time/` holds the local date and time helpers and the attendance timezone. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |

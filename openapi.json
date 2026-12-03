@@ -86,6 +86,110 @@
         ]
       }
     },
+    "/api/v1/attendance-policy": {
+      "get": {
+        "description": "The defaults when the company never had a policy row.",
+        "operationId": "getAttendancePolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePolicy"
+                }
+              }
+            },
+            "description": "The policy."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.policy.read)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Read the company's attendance policy",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      },
+      "patch": {
+        "description": "Applies to clock events received afterwards; stored events are never re-flagged. Audited with a diff.",
+        "operationId": "updateAttendancePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttendancePolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePolicy"
+                }
+              }
+            },
+            "description": "The updated policy."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.policy.update)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LOCATION_MODE_NOT_AVAILABLE (field locationMode: enforce), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Update the company's attendance policy",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "description": "Newest first. Defaults to the last 30 days.",
@@ -8868,6 +8972,77 @@
         ],
         "type": "string"
       },
+      "AttendancePolicy": {
+        "description": "The company's attendance policy (ATT-03).",
+        "properties": {
+          "accuracyThresholdM": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "allowOffline": {
+            "type": "boolean"
+          },
+          "clockInEarlyMinutes": {
+            "description": "Null: no limit.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "flaggedArrangements": {
+            "items": {
+              "$ref": "#/components/schemas/WorkArrangement"
+            },
+            "type": "array"
+          },
+          "locationMode": {
+            "$ref": "#/components/schemas/LocationMode"
+          },
+          "locationRetentionDays": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "maxShiftHours": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "noteRequiredWhenFlagged": {
+            "type": "boolean"
+          },
+          "offlineMaxAgeHours": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "requireLocation": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "description": "Null when the company has no policy row yet (the defaults apply).",
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requireLocation",
+          "locationMode",
+          "flaggedArrangements",
+          "noteRequiredWhenFlagged",
+          "accuracyThresholdM",
+          "clockInEarlyMinutes",
+          "maxShiftHours",
+          "allowOffline",
+          "offlineMaxAgeHours",
+          "locationRetentionDays",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "AuditLogEntry": {
         "properties": {
           "action": {
@@ -12426,6 +12601,14 @@
         ],
         "type": "string"
       },
+      "LocationMode": {
+        "description": "`record`: store and show the distance only. `flag`: flag events outside every location.",
+        "enum": [
+          "record",
+          "flag"
+        ],
+        "type": "string"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12892,6 +13075,8 @@
           "attendance.holiday.manage",
           "attendance.holiday.read",
           "attendance.national_holiday.manage",
+          "attendance.policy.read",
+          "attendance.policy.update",
           "attendance.schedule.manage",
           "attendance.schedule.read",
           "iam.group_role_assignment.manage",
@@ -13673,6 +13858,70 @@
           "Asia/Jayapura"
         ],
         "type": "string"
+      },
+      "UpdateAttendancePolicyRequest": {
+        "additionalProperties": false,
+        "description": "Only the fields to change.",
+        "properties": {
+          "accuracyThresholdM": {
+            "description": "10 to 1000.",
+            "maximum": 1000,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "allowOffline": {
+            "type": "boolean"
+          },
+          "clockInEarlyMinutes": {
+            "description": "0 to 720, or null for no limit (\"Tanpa batas\").",
+            "maximum": 720,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "flaggedArrangements": {
+            "description": "Duplicates are dropped. Empty: nobody is flagged outside a location.",
+            "items": {
+              "$ref": "#/components/schemas/WorkArrangement"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "locationMode": {
+            "description": "`enforce` answers 422 LOCATION_MODE_NOT_AVAILABLE (it needs the native app).",
+            "enum": [
+              "record",
+              "flag",
+              "enforce"
+            ],
+            "type": "string"
+          },
+          "locationRetentionDays": {
+            "description": "90 to 1825. Shortening it applies at the next anonymization run.",
+            "maximum": 1825,
+            "minimum": 90,
+            "type": "integer"
+          },
+          "maxShiftHours": {
+            "description": "4 to 24.",
+            "maximum": 24,
+            "minimum": 4,
+            "type": "integer"
+          },
+          "noteRequiredWhenFlagged": {
+            "type": "boolean"
+          },
+          "offlineMaxAgeHours": {
+            "description": "1 to 168.",
+            "maximum": 168,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "requireLocation": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "UpdateCompanyRequest": {
         "additionalProperties": false,
