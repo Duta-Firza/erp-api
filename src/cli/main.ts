@@ -6,6 +6,7 @@ import { CliModule } from './cli.module';
 import { CliError, type CliIo } from './cli-io';
 import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
 import { runEmailTest } from './commands/email-test.command';
+import { runLeaveReconcile } from './commands/leave-reconcile.command';
 import { runPushVapidKeys } from './commands/push-vapid-keys.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
@@ -27,6 +28,8 @@ Commands:
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
   storage:setup
       Sets the bucket's CORS rule so browsers on APP_ORIGIN can upload and download. Idempotent.
+  leave:reconcile [--company <code>]
+      Checks every leave balance against the ledger rules. Exits 1 when any error exists.
   push:vapid-keys
       Prints a new Web Push (VAPID) key pair for WEB_PUSH_VAPID_PUBLIC_KEY and _PRIVATE_KEY.
 
@@ -84,6 +87,14 @@ function parse(argv: string[]) {
       case 'push:vapid-keys':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
+      case 'leave:reconcile': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: { company: { type: 'string' } },
+        });
+        return { command, values: { company: values.company } } as const;
+      }
       case 'email:test': {
         const { values } = parseArgs({ args, strict: true, options: { to: { type: 'string' } } });
         if (values.to === undefined) {
@@ -164,6 +175,13 @@ async function main(): Promise<void> {
       case 'storage:setup':
         await runStorageSetup(app, env, { out });
         break;
+      case 'leave:reconcile': {
+        const errors = await runLeaveReconcile(app, parsed.values, { out });
+        if (errors > 0) {
+          process.exitCode = 1;
+        }
+        break;
+      }
     }
   } catch (error) {
     if (error instanceof CliError) {

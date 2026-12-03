@@ -31,6 +31,7 @@ const SESSION_ONLY = [
   'getMyAttendanceMonth',
   'getMyAttendanceToday',
   'getMyEmployment',
+  'getMyLeaveLedger',
   'getPushConfig',
   'getTeamAttendance',
   'getTeamAttendanceMap',

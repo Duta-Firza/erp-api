@@ -344,6 +344,20 @@
       "when": 1796310458432,
       "tag": "0048_leave_types_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796311115756,
+      "tag": "0049_leave_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796311117256,
+      "tag": "0050_leave_ledger_rls",
+      "breakpoints": true
     }
   ]
 }

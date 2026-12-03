@@ -12,6 +12,7 @@ import { CliError, type CliIo } from '../cli-io';
 import { runBootstrap } from './bootstrap.command';
 import { seedApprovals } from './seed-approvals';
 import { seedAttendance } from './seed-attendance';
+import { seedLeave } from './seed-leave';
 import { seedNotifications } from './seed-notifications';
 import { seedPeople } from './seed-people';
 
@@ -136,6 +137,9 @@ export async function runSeed(
 
     // APR-01: DF's two-step leave flow.
     await seedApprovals(app, byCode, io);
+
+    // LEV-03: DF's opening balances and the grants due.
+    await seedLeave(app, byCode, io);
 
     // PLT-04: a few notifications for the bell.
     await seedNotifications(app, byCode, io);

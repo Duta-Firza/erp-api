@@ -4,7 +4,9 @@ import {
   check,
   date,
   foreignKey,
+  index,
   integer,
+  jsonb,
   numeric,
   type PgTableExtraConfigValue,
   pgTable,
@@ -15,7 +17,7 @@ import {
 import { timestamptz } from './columns';
 import { users } from './iam';
 import { companies } from './org';
-import type { EmploymentType } from './people';
+import { type EmploymentType, employees } from './people';
 
 /** Leave amounts are days with two decimals (LEV-03): requests in halves, accruals in hundredths. */
 const days = () => numeric({ precision: 6, scale: 2, mode: 'number' });
@@ -216,3 +218,146 @@ export const leavePolicies = pgTable(
 );
 
 export type LeavePolicyRow = typeof leavePolicies.$inferSelect;
+
+export const LEDGER_ENTRY_TYPES = [
+  'grant',
+  'accrual',
+  'usage',
+  'adjustment',
+  'carry_over',
+  'expiry',
+  'reversal',
+] as const;
+export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
+
+export const LEDGER_REASON_CODES = [
+  'opening_balance',
+  'correction',
+  'extra_grant',
+  'payout',
+  'other',
+  'approval',
+  'cancellation',
+  'recount',
+  'employment_ended',
+  'hr',
+] as const;
+export type LedgerReasonCode = (typeof LEDGER_REASON_CODES)[number];
+
+/**
+ * The leave balance ledger (LEV-03): append-only, `erp_app` may only read and insert. Balances are
+ * sums of rows, never stored. Every writer derives an idempotency key, unique per company, so a
+ * rerun writes nothing. Tenant table with forced RLS (`tenant_isolation`).
+ */
+export const leaveLedger = pgTable(
+  'leave_ledger',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    leaveTypeId: uuid().notNull(),
+    periodStart: date({ mode: 'string' }).notNull(),
+    periodEnd: date({ mode: 'string' }).notNull(),
+    entryType: text().$type<LedgerEntryType>().notNull(),
+    days: days().notNull(),
+    effectiveDate: date({ mode: 'string' }).notNull(),
+    expiresOn: date({ mode: 'string' }),
+    reasonCode: text().$type<LedgerReasonCode>(),
+    note: text(),
+    leaveRequestId: uuid(),
+    leaveCancellationId: uuid(),
+    bulkGrantId: uuid(),
+    balanceImportId: uuid(),
+    idempotencyKey: text().notNull(),
+    createdBy: uuid().references(() => users.id),
+    createdAt: timestamptz().notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('leave_ledger_idempotency_key').on(t.companyId, t.idempotencyKey),
+    index('leave_ledger_balance_idx').on(t.companyId, t.employeeId, t.leaveTypeId, t.periodStart),
+    index('leave_ledger_request_idx').on(t.companyId, t.leaveRequestId),
+    index('leave_ledger_effective_idx').on(t.companyId, t.effectiveDate),
+    foreignKey({
+      name: 'leave_ledger_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'leave_ledger_type_fk',
+      columns: [t.companyId, t.leaveTypeId],
+      foreignColumns: [leaveTypes.companyId, leaveTypes.id],
+    }),
+    check(
+      'leave_ledger_entry_type',
+      sql`${t.entryType} in ('grant', 'accrual', 'usage', 'adjustment', 'carry_over', 'expiry', 'reversal')`,
+    ),
+    check(
+      'leave_ledger_days_sign',
+      sql`${t.days} <> 0 and (${t.entryType} not in ('grant', 'accrual', 'reversal') or ${t.days} > 0) and (${t.entryType} not in ('usage', 'expiry') or ${t.days} < 0)`,
+    ),
+    check(
+      'leave_ledger_expires_on',
+      sql`${t.expiresOn} is null or (${t.entryType} = 'carry_over' and ${t.days} > 0)`,
+    ),
+    check('leave_ledger_period', sql`${t.periodEnd} >= ${t.periodStart}`),
+    check(
+      'leave_ledger_reason_code',
+      sql`${t.reasonCode} in ('opening_balance', 'correction', 'extra_grant', 'payout', 'other', 'approval', 'cancellation', 'recount', 'employment_ended', 'hr')`,
+    ),
+    check('leave_ledger_note_length', sql`char_length(${t.note}) between 1 and 500`),
+    check(
+      'leave_ledger_adjustment_note',
+      sql`${t.entryType} <> 'adjustment' or ${t.note} is not null`,
+    ),
+    check(
+      'leave_ledger_idempotency_key_length',
+      sql`char_length(${t.idempotencyKey}) between 1 and 200`,
+    ),
+  ],
+);
+
+export type LeaveLedgerRow = typeof leaveLedger.$inferSelect;
+
+export interface ReconciliationIssue {
+  readonly code: string;
+  readonly severity: 'error' | 'warning';
+  readonly employeeId: string | null;
+  readonly leaveTypeId: string | null;
+  readonly periodStart: string | null;
+  readonly detail: string;
+}
+
+/**
+ * Reconciliation runs (LEV-03): every invariant of the ledger checked per company, nightly or on
+ * demand. Runs older than 90 days are deleted. Tenant table with forced RLS (`tenant_isolation`).
+ */
+export const leaveReconciliationRuns = pgTable(
+  'leave_reconciliation_runs',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    trigger: text().$type<'schedule' | 'manual' | 'cli'>().notNull(),
+    status: text().$type<'running' | 'completed' | 'failed'>().notNull().default('running'),
+    startedAt: timestamptz().notNull().defaultNow(),
+    finishedAt: timestamptz(),
+    checkedCount: integer().notNull().default(0),
+    issueCount: integer().notNull().default(0),
+    errorCount: integer().notNull().default(0),
+    issues: jsonb().$type<ReconciliationIssue[]>().notNull().default(sql`'[]'::jsonb`),
+    createdBy: uuid().references(() => users.id),
+  },
+  (t) => [
+    index('leave_reconciliation_runs_company_started_idx').on(t.companyId, t.startedAt.desc()),
+    check('leave_reconciliation_runs_trigger', sql`${t.trigger} in ('schedule', 'manual', 'cli')`),
+    check(
+      'leave_reconciliation_runs_status',
+      sql`${t.status} in ('running', 'completed', 'failed')`,
+    ),
+  ],
+);
+
+export type LeaveReconciliationRunRow = typeof leaveReconciliationRuns.$inferSelect;
