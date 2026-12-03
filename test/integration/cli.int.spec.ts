@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CliModule } from '../../src/cli/cli.module';
 import { CliError, type CliIo } from '../../src/cli/cli-io';
@@ -14,6 +14,7 @@ import {
   SEED_PASSWORD,
   SEED_SUPER_ADMIN,
 } from '../../src/cli/commands/seed.command';
+import { SEED_GROUP_HOLIDAYS } from '../../src/cli/commands/seed-attendance';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
@@ -24,6 +25,7 @@ import {
   employees,
   groupRoleAssignments,
   groupSettings,
+  holidays,
   roles,
   sessions,
   users,
@@ -357,6 +359,20 @@ describe('pnpm cli db:seed', () => {
       ),
     );
     expect(heads.find((row) => row.code === 'OPS')?.head).not.toBeNull();
+
+    // ATT-01: sample group holidays of the current year, clearly named, and one DF holiday.
+    const groupHolidays = await testDb.db.select().from(holidays).where(isNull(holidays.companyId));
+    expect(groupHolidays.length).toBe(SEED_GROUP_HOLIDAYS.length);
+    expect(groupHolidays.every((row) => row.name.endsWith('(contoh)'))).toBe(true);
+    const dfHolidays = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx
+          .select({ name: holidays.name, type: holidays.type })
+          .from(holidays)
+          .where(eq(holidays.companyId, df?.id ?? '')),
+      ),
+    );
+    expect(dfHolidays).toEqual([{ name: 'Ulang Tahun DF (contoh)', type: 'company' }]);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

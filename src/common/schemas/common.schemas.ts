@@ -10,6 +10,9 @@ export const timezoneSchema = z.enum(TIMEZONES).meta({ id: 'Timezone' });
 /** An instant in UTC, ISO 8601 (`2026-12-01T01:30:00.000Z`). */
 export const instantSchema = z.iso.datetime();
 
+/** A calendar date, `YYYY-MM-DD` (a local date, never an instant). */
+export const calendarDateSchema = z.iso.date().meta({ example: '2026-12-25' });
+
 /** A boolean query parameter: `true` or `false`. */
 export const booleanQuerySchema = z.enum(['true', 'false']).transform((value) => value === 'true');
 

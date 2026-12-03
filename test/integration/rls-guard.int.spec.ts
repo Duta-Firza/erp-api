@@ -90,7 +90,6 @@ describe('RLS guard', () => {
         expect(await findPolicyConventionViolations(client)).toEqual([
           'rls_policy_probe.shared_read: must contain company_id IS NULL',
           'rls_policy_probe.shared_read: only for mixed platform tables (nullable company_id)',
-          "rls_policy_probe.shared_update: must read current_setting('app.user_id')",
           "rls_policy_probe.shared_update: must read current_setting('app.scope')",
           'rls_policy_probe.shared_update: only for mixed platform tables (nullable company_id)',
         ]);

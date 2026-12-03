@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { AttendanceCoreModule } from '../attendance/attendance-core.module';
 import { ConfigModule } from '../config/config.module';
 import type { AppEnv } from '../config/env';
 import { DatabaseModule } from '../db/database.module';
@@ -33,6 +34,7 @@ export class CliModule {
         IamCoreModule,
         OrgCoreModule,
         PeopleCoreModule,
+        AttendanceCoreModule,
         ...(options.queues === true ? [queueRootModule(), EmailModule] : []),
       ],
     };

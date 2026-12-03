@@ -89,6 +89,19 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Browse the employee directory and view public profiles',
   },
+  'attendance.holiday.read': {
+    scope: 'company',
+    description: "View the company's holiday calendar",
+  },
+  'attendance.holiday.manage': {
+    scope: 'company',
+    description:
+      'Add, edit, archive and restore company holidays, and set the observance of group holidays',
+  },
+  'attendance.national_holiday.manage': {
+    scope: 'group',
+    description: 'Manage the group calendar of national holidays and collective leave',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -127,6 +140,8 @@ export const SYSTEM_ROLES = {
       'people.employee.manage',
       'iam.invitation.manage',
       'people.directory.read',
+      'attendance.holiday.read',
+      'attendance.holiday.manage',
     ],
   },
   hr_admin: {
@@ -144,12 +159,14 @@ export const SYSTEM_ROLES = {
       'people.employee.manage',
       'iam.invitation.manage',
       'people.directory.read',
+      'attendance.holiday.read',
+      'attendance.holiday.manage',
     ],
   },
   /**
    * Implicit for active employees (PPL-01). ORG-04 and ORG-07: employees can see the work
    * locations and read the company settings. PPL-03: the directory, and the department tree for
-   * its department filter (ORG-05).
+   * its department filter (ORG-05). ATT-01: the company holiday calendar.
    */
   employee: {
     scope: 'company',
@@ -158,6 +175,7 @@ export const SYSTEM_ROLES = {
       'org.work_location.read',
       'org.department.read',
       'people.directory.read',
+      'attendance.holiday.read',
     ],
     implicit: true,
   },
