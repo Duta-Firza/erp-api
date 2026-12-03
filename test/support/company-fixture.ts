@@ -1,7 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { companies } from '../../src/db/schema';
 import { asSession, type InjectResponse, insertUserWithPassword, signIn } from './api';
-import { grantCompanyRole, insertCompany, type TestDb } from './db';
+import { grantCompanyRole, insertCompany, type TestDb, uniqueCompanyCode } from './db';
 
 /** A signed-in user of a test company. */
 export interface Member {
@@ -50,7 +50,37 @@ export async function setUpCompany(
   values: Partial<typeof companies.$inferInsert> = {},
 ): Promise<CompanyFixture> {
   const company = await insertCompany(testDb.db, values);
-  const companyId = company.id;
+  return fixtureFor(app, testDb, company.id);
+}
+
+/**
+ * Like {@link setUpCompany}, but the company is created through `POST /api/v1/group/companies` by a
+ * Group Super Admin, so it gets everything a real company starts with (its settings row, and the
+ * default schedule of ATT-02).
+ */
+export async function setUpCompanyViaApi(
+  app: NestFastifyApplication,
+  testDb: TestDb,
+  superAdminToken: string,
+  values: { defaultTimezone?: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura' } = {},
+): Promise<CompanyFixture> {
+  const code = uniqueCompanyCode();
+  const created = await asSession(app, superAdminToken, {
+    method: 'POST',
+    url: '/api/v1/group/companies',
+    payload: { code, legalName: `PT ${code}`, displayName: code, ...values },
+  });
+  if (created.statusCode !== 201) {
+    throw new Error(`company creation failed with ${created.statusCode}: ${created.body}`);
+  }
+  return fixtureFor(app, testDb, created.json<{ id: string }>().id);
+}
+
+async function fixtureFor(
+  app: NestFastifyApplication,
+  testDb: TestDb,
+  companyId: string,
+): Promise<CompanyFixture> {
   return {
     companyId,
     admin: await newMember(app, testDb, companyId, 'company_admin', 'Company Admin'),

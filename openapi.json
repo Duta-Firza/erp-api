@@ -1991,6 +1991,91 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/employee-schedules/{id}/end": {
+      "post": {
+        "description": "The employee falls back to the default schedule from the next day.",
+        "operationId": "endEmployeeSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndEmployeeScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeSchedule"
+                }
+              }
+            },
+            "description": "The assignment."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such assignment in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_END_INVALID (field effectiveTo: before the start, or overlapping the next)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "End a schedule assignment",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/employees": {
       "get": {
         "description": "Ordered by name, with the department and the active primary position. `managerEmployeeId` lists the direct reports of one employee.",
@@ -2696,6 +2781,147 @@
         "summary": "End one of an employee's positions",
         "tags": [
           "employees"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employees/{id}/schedule": {
+      "get": {
+        "description": "From an assignment, else the company default.",
+        "operationId": "getEmployeeSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default: today in the employee's attendance timezone.",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeScheduleInForce"
+                }
+              }
+            },
+            "description": "The schedule."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The employee's schedule in force on a date",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employees/{id}/schedules": {
+      "get": {
+        "operationId": "listEmployeeSchedules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeScheduleHistory"
+                }
+              }
+            },
+            "description": "The history."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The employee's schedule assignments, newest first",
+        "tags": [
+          "attendance"
         ],
         "x-tenant-scoped": true
       }
@@ -7728,6 +7954,689 @@
         ],
         "x-tenant-scoped": true
       }
+    },
+    "/api/v1/work-schedules": {
+      "get": {
+        "description": "The default first, then by name, with the assigned-employee count.",
+        "operationId": "listWorkSchedules",
+        "parameters": [
+          {
+            "description": "Default false.",
+            "in": "query",
+            "name": "includeArchived",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkScheduleList"
+                }
+              }
+            },
+            "description": "The schedules."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.read)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List work schedules",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "operationId": "createWorkSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "Created."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_TIME_INVALID (one error per invalid day, days.<weekday>), SCHEDULE_NO_WORKING_DAY, SCHEDULE_CODE_TAKEN (field code), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Create a work schedule",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/work-schedules/{id}": {
+      "get": {
+        "operationId": "getWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "The schedule."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get a work schedule",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      },
+      "patch": {
+        "description": "Applies from today on. Changing the default schedule's working days also changes the company work week, in the same transaction.",
+        "operationId": "updateWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "The updated schedule."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_TIME_INVALID (one error per invalid day, days.<weekday>), SCHEDULE_NO_WORKING_DAY, SCHEDULE_CODE_TAKEN (field code), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Update a work schedule",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/work-schedules/{id}/archive": {
+      "post": {
+        "operationId": "archiveWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "Archived."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_ALREADY_ARCHIVED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_IS_DEFAULT, or SCHEDULE_IN_USE (a current or upcoming assignment; assignedEmployeeCount)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Archive a work schedule",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/work-schedules/{id}/assignments": {
+      "get": {
+        "description": "By employee name. Today is the company date.",
+        "operationId": "listScheduleAssignments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "current: in force today; upcoming: starts later; ended: ended before today. Default: all. Today is the company date.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "upcoming",
+                "ended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeScheduleList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List a schedule's assignments",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "Each employee's assignment covering the date ends the day before; later ones are cancelled; the new one is open-ended. Failed employees (EMPLOYEE_NOT_FOUND, SCHEDULE_BEFORE_JOIN, EMPLOYMENT_ENDED) are skipped and listed.",
+        "operationId": "assignWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignScheduleResult"
+                }
+              }
+            },
+            "description": "The outcome."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_ARCHIVED, or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Assign the schedule to employees from a date (\"Tetapkan ke pegawai\")",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/work-schedules/{id}/make-default": {
+      "post": {
+        "description": "The old default stops being one, and the company work week becomes the working days of the new default.",
+        "operationId": "makeDefaultWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "The new default."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_ARCHIVED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Make a work schedule the company default (\"Jadikan default\")",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/work-schedules/{id}/restore": {
+      "post": {
+        "operationId": "restoreWorkSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkSchedule"
+                }
+              }
+            },
+            "description": "Active again."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.schedule.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such work schedule in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SCHEDULE_NOT_ARCHIVED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Restore an archived work schedule",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
     }
   },
   "components": {
@@ -7882,6 +8791,72 @@
         },
         "required": [
           "userId"
+        ],
+        "type": "object"
+      },
+      "AssignScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "effectiveFrom": {
+            "description": "The new assignment starts that day and is open-ended. The assignment covering it ends the day before; later ones are cancelled. May be in the past.",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "employeeIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "employeeIds",
+          "effectiveFrom"
+        ],
+        "type": "object"
+      },
+      "AssignScheduleResult": {
+        "description": "Failed employees are skipped.",
+        "properties": {
+          "assigned": {
+            "description": "Employee IDs that got the assignment.",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "properties": {
+                "code": {
+                  "$ref": "#/components/schemas/ScheduleAssignmentFailureCode"
+                },
+                "employeeId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "employeeId",
+                "code"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "assigned",
+          "failed"
         ],
         "type": "object"
       },
@@ -8945,6 +9920,55 @@
           "code",
           "latitude",
           "longitude"
+        ],
+        "type": "object"
+      },
+      "CreateWorkScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "breakMinutes": {
+            "default": 0,
+            "description": "0 to 240. Default 0.",
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "code": {
+            "description": "1 to 20 letters, digits or dashes, unique in the company. Stored upper case.",
+            "pattern": "^[A-Za-z0-9-]{1,20}$",
+            "type": "string"
+          },
+          "days": {
+            "$ref": "#/components/schemas/ScheduleWeekInput"
+          },
+          "earlyOutGraceMinutes": {
+            "default": 0,
+            "description": "0 to 120, fixed schedules only. Default 0.",
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lateGraceMinutes": {
+            "default": 0,
+            "description": "0 to 120. Default 0.",
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduleType"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "type",
+          "days"
         ],
         "type": "object"
       },
@@ -10177,6 +11201,144 @@
         ],
         "type": "object"
       },
+      "EmployeeSchedule": {
+        "description": "An assignment of a schedule to an employee.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "description": "Null: open-ended.",
+            "example": "2026-12-25",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeRef"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/WorkScheduleRef"
+          }
+        },
+        "required": [
+          "id",
+          "employee",
+          "schedule",
+          "effectiveFrom",
+          "effectiveTo",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "EmployeeScheduleHistory": {
+        "description": "Newest first.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeSchedule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "EmployeeScheduleInForce": {
+        "description": "The schedule in force on a date.",
+        "properties": {
+          "assignment": {
+            "nullable": true,
+            "properties": {
+              "effectiveFrom": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "effectiveTo": {
+                "example": "2026-12-25",
+                "format": "date",
+                "nullable": true,
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "effectiveFrom",
+              "effectiveTo"
+            ],
+            "type": "object"
+          },
+          "date": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "schedule": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkSchedule"
+              }
+            ],
+            "description": "Null only when the company has no default schedule.",
+            "nullable": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScheduleSource"
+          }
+        },
+        "required": [
+          "date",
+          "source",
+          "schedule",
+          "assignment"
+        ],
+        "type": "object"
+      },
+      "EmployeeScheduleList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeSchedule"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
       "EmployeeSummary": {
         "description": "An employee in a list.",
         "properties": {
@@ -10298,6 +11460,22 @@
         },
         "required": [
           "endDate"
+        ],
+        "type": "object"
+      },
+      "EndEmployeeScheduleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "effectiveTo": {
+            "description": "The last day, on or after the start (SCHEDULE_END_INVALID).",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "effectiveTo"
         ],
         "type": "object"
       },
@@ -11714,6 +12892,8 @@
           "attendance.holiday.manage",
           "attendance.holiday.read",
           "attendance.national_holiday.manage",
+          "attendance.schedule.manage",
+          "attendance.schedule.read",
           "iam.group_role_assignment.manage",
           "iam.invitation.manage",
           "iam.role.read",
@@ -12074,6 +13254,183 @@
           "employee"
         ],
         "type": "string"
+      },
+      "ScheduleAssignmentFailureCode": {
+        "enum": [
+          "EMPLOYEE_NOT_FOUND",
+          "SCHEDULE_BEFORE_JOIN",
+          "EMPLOYMENT_ENDED"
+        ],
+        "type": "string"
+      },
+      "ScheduleDay": {
+        "description": "One weekday of a schedule; null where not applicable.",
+        "properties": {
+          "end": {
+            "description": "Fixed working days, after start.",
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "latestStart": {
+            "description": "Flexible working days: lateness counts after it (plus the grace). Optional.",
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "requiredMinutes": {
+            "description": "Flexible working days, 60 to 960.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
+          "start": {
+            "description": "Fixed working days.",
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "working": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "working",
+          "start",
+          "end",
+          "requiredMinutes",
+          "latestStart"
+        ],
+        "type": "object"
+      },
+      "ScheduleDayInput": {
+        "additionalProperties": false,
+        "description": "Fixed working days need start and end (end after start); flexible working days need requiredMinutes. Keys of the other type and of days off are ignored.",
+        "properties": {
+          "end": {
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "latestStart": {
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "requiredMinutes": {
+            "maximum": 960,
+            "minimum": 60,
+            "nullable": true,
+            "type": "integer"
+          },
+          "start": {
+            "example": "08:00",
+            "nullable": true,
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "working": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "working"
+        ],
+        "type": "object"
+      },
+      "ScheduleSource": {
+        "enum": [
+          "assignment",
+          "default"
+        ],
+        "type": "string"
+      },
+      "ScheduleType": {
+        "description": "`fixed`: start and end times. `flexible`: required minutes per day.",
+        "enum": [
+          "fixed",
+          "flexible"
+        ],
+        "type": "string"
+      },
+      "ScheduleWeek": {
+        "description": "Seven days keyed by ISO weekday: 1 = Monday ... 7 = Sunday.",
+        "properties": {
+          "1": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "2": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "3": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "4": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "5": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "6": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          },
+          "7": {
+            "$ref": "#/components/schemas/ScheduleDay"
+          }
+        },
+        "required": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "type": "object"
+      },
+      "ScheduleWeekInput": {
+        "additionalProperties": false,
+        "description": "Seven days keyed by ISO weekday: 1 = Monday ... 7 = Sunday.",
+        "properties": {
+          "1": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "2": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "3": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "4": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "5": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "6": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          },
+          "7": {
+            "$ref": "#/components/schemas/ScheduleDayInput"
+          }
+        },
+        "required": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "type": "object"
       },
       "SendInvitationsRequest": {
         "additionalProperties": false,
@@ -12684,6 +14041,45 @@
         },
         "type": "object"
       },
+      "UpdateWorkScheduleRequest": {
+        "additionalProperties": false,
+        "description": "Only the fields to change.",
+        "properties": {
+          "breakMinutes": {
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "code": {
+            "description": "1 to 20 letters, digits or dashes, unique in the company. Stored upper case.",
+            "pattern": "^[A-Za-z0-9-]{1,20}$",
+            "type": "string"
+          },
+          "days": {
+            "$ref": "#/components/schemas/ScheduleWeekInput"
+          },
+          "earlyOutGraceMinutes": {
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lateGraceMinutes": {
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduleType",
+            "description": "Changing the type revalidates the days (send them for the new type)."
+          }
+        },
+        "type": "object"
+      },
       "Upload": {
         "description": "PUT the file to `url` with `headers`, then complete it.",
         "properties": {
@@ -12994,6 +14390,131 @@
           "id",
           "code",
           "name",
+          "archived"
+        ],
+        "type": "object"
+      },
+      "WorkSchedule": {
+        "description": "A work schedule of the company (ATT-02).",
+        "properties": {
+          "archivedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "assignedEmployeeCount": {
+            "description": "Employees with a current or upcoming assignment of this schedule.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "breakMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "days": {
+            "$ref": "#/components/schemas/ScheduleWeek"
+          },
+          "earlyOutGraceMinutes": {
+            "description": "Fixed schedules only.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "isDefault": {
+            "description": "Applies to employees without an assignment.",
+            "type": "boolean"
+          },
+          "lateGraceMinutes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduleType"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "type",
+          "days",
+          "breakMinutes",
+          "lateGraceMinutes",
+          "earlyOutGraceMinutes",
+          "isDefault",
+          "assignedEmployeeCount",
+          "archivedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "WorkScheduleList": {
+        "description": "The default first, then by name.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkSchedule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "WorkScheduleRef": {
+        "description": "A schedule, as shown next to an assignment.",
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ScheduleType"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "type",
           "archived"
         ],
         "type": "object"

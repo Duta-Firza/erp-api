@@ -54,6 +54,8 @@ describe('permission catalog', () => {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.holiday.manage',
+      'attendance.schedule.read',
+      'attendance.schedule.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -70,6 +72,8 @@ describe('permission catalog', () => {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.holiday.manage',
+      'attendance.schedule.read',
+      'attendance.schedule.manage',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',

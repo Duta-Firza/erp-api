@@ -8,12 +8,19 @@ import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { DbContext, type Transaction } from '../../db/db-context';
 import { escapeLike, uniqueViolationConstraint } from '../../db/errors';
-import { type CompanyRow, type CompanyStatus, companies, type Timezone } from '../../db/schema';
+import {
+  type CompanyRow,
+  type CompanyStatus,
+  companies,
+  DEFAULT_WORK_WEEK,
+  type Timezone,
+} from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
 import { FilesService } from '../../platform/storage/files.service';
 import { createDefaultCompanySettings } from '../company-settings/default-settings';
 import { GroupSettingsService } from '../group-settings/group-settings.service';
+import { CompanyLifecycle } from './company-lifecycle';
 import { companyCodeProblem } from './company-rules';
 
 /** Arbitrary constant key of the advisory lock that serializes parent changes (cycle checks). */
@@ -65,6 +72,7 @@ export class CompaniesService {
     private readonly audit: AuditService,
     private readonly groupSettings: GroupSettingsService,
     private readonly files: FilesService,
+    private readonly lifecycle: CompanyLifecycle,
   ) {}
 
   async find(id: string): Promise<CompanyRow | undefined> {
@@ -177,8 +185,8 @@ export class CompaniesService {
   }
 
   /**
-   * Creates an active company (ORG-02) with its settings row (ORG-07). The timezone and locale
-   * default to the group's.
+   * Creates an active company (ORG-02) with its settings row (ORG-07) and whatever the registered
+   * company hooks add (`CompanyLifecycle`). The timezone and locale default to the group's.
    */
   async create(input: CompanyInput): Promise<CompanyRow> {
     const code = input.code.trim();
@@ -238,6 +246,8 @@ export class CompaniesService {
       });
       // ORG-07: every company has its settings row from the start.
       await createDefaultCompanySettings(tx, this.audit, row.id, group.defaultLocale);
+      // ATT-02, ATT-03: the default schedule and the attendance policy, in the same transaction.
+      await this.lifecycle.companyCreated(row.id, { workWeek: [...DEFAULT_WORK_WEEK] });
       return row;
     });
   }

@@ -598,6 +598,39 @@ export class EmployeeReader {
     });
   }
 
+  /** Employees of the company by ID (any status), without a lock. */
+  async rowsByIds(companyId: string, ids: readonly string[]): Promise<EmployeeRow[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.db.withTenant(companyId, (tx) =>
+      tx
+        .select()
+        .from(employees)
+        .where(and(eq(employees.companyId, companyId), inArray(employees.id, [...ids])))
+        .orderBy(asc(employees.id)),
+    );
+  }
+
+  /**
+   * Employees of the company by ID (any status), locked `FOR UPDATE` for the caller's transaction,
+   * in ID order so concurrent callers cannot deadlock. Attendance serializes an employee's schedule
+   * assignments (ATT-02) and clock events (ATT-04) on this lock.
+   */
+  async lockForUpdate(companyId: string, ids: readonly string[]): Promise<EmployeeRow[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.db.withTenant(companyId, (tx) =>
+      tx
+        .select()
+        .from(employees)
+        .where(and(eq(employees.companyId, companyId), inArray(employees.id, [...ids])))
+        .orderBy(asc(employees.id))
+        .for('update'),
+    );
+  }
+
   /** Summaries of employees of the company. */
   async refs(companyId: string, ids: readonly string[]): Promise<Map<string, EmployeeRef>> {
     if (ids.length === 0) {

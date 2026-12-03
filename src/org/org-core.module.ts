@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { IamCoreModule } from '../iam/iam-core.module';
 import { CompaniesService } from './companies/companies.service';
+import { CompanyLifecycle } from './companies/company-lifecycle';
 import { CompanySettingsService } from './company-settings/company-settings.service';
 import { DepartmentsService } from './departments/departments.service';
 import { GroupSettingsService } from './group-settings/group-settings.service';
@@ -15,6 +16,7 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
   imports: [IamCoreModule],
   providers: [
     GroupSettingsService,
+    CompanyLifecycle,
     CompaniesService,
     CompanySettingsService,
     WorkLocationsService,
@@ -26,6 +28,7 @@ import { WorkLocationsService } from './work-locations/work-locations.service';
   ],
   exports: [
     GroupSettingsService,
+    CompanyLifecycle,
     CompaniesService,
     CompanySettingsService,
     WorkLocationsService,
