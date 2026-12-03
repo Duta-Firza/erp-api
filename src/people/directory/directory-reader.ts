@@ -260,6 +260,14 @@ export class DirectoryReader {
     });
   }
 
+  /** Directory cards of employees of the company, by employee ID (any status). */
+  async cardsFor(
+    companyId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, DirectoryCardView>> {
+    return this.db.withTenant(companyId, (tx) => this.cards(tx, companyId, ids));
+  }
+
   /** The managers above an employee, nearest first, at most ten levels (no cycles can exist). */
   private async managerChain(
     tx: Transaction,

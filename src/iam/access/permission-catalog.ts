@@ -120,6 +120,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Recompute the daily attendance of employees over a date range',
   },
+  'attendance.record.read': {
+    scope: 'company',
+    description: "Read the whole company's attendance: the team view, the map and anyone's days",
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -165,6 +169,7 @@ export const SYSTEM_ROLES = {
       'attendance.policy.read',
       'attendance.policy.update',
       'attendance.day.recompute',
+      'attendance.record.read',
     ],
   },
   hr_admin: {
@@ -189,6 +194,7 @@ export const SYSTEM_ROLES = {
       'attendance.policy.read',
       'attendance.policy.update',
       'attendance.day.recompute',
+      'attendance.record.read',
     ],
   },
   /**
