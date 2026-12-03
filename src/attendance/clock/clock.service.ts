@@ -7,6 +7,7 @@ import { DbContext, type Transaction } from '../../db/db-context';
 import {
   type AttendanceEventRow,
   attendanceConsents,
+  attendanceDays,
   attendanceEvents,
   type ClockEventKind,
   type EmployeeRow,
@@ -24,7 +25,7 @@ import type { AttendancePolicy } from '../policy/policy-rules';
 import { type ResolvedSchedule, ScheduleResolver } from '../schedules/schedule-resolver';
 import { dayOn, type ScheduleDay } from '../schedules/schedule-rules';
 import { AttendanceTimezone } from '../time/attendance-timezone';
-import { daysBetween, localDateOf } from '../time/local-time';
+import { addDays, daysBetween, localDateOf } from '../time/local-time';
 import {
   type ClockState,
   CONSENT_VERSION,
@@ -88,7 +89,12 @@ export interface TodayView {
   readonly events: EventView[];
   readonly policy: AttendancePolicy;
   readonly consent: { required: boolean; version: number };
+  /** ATT-11: incomplete days from 7 days before today up to today, oldest first. */
+  readonly incompleteDays: string[];
 }
+
+/** How far back the Today card looks for incomplete days (ATT-11). */
+export const INCOMPLETE_NOTICE_DAYS = 7;
 
 export interface ClockResult {
   /** False for a replay of the same key and payload (`200`, nothing stored). */
@@ -606,7 +612,31 @@ export class ClockService {
         required: !(await this.hasConsented(tx, companyId, employee.id)),
         version: CONSENT_VERSION,
       },
+      incompleteDays: await this.incompleteDays(tx, companyId, employee.id, localDateOf(zone, now)),
     };
+  }
+
+  /** ATT-11: the employee's incomplete days of the last week, for the Today notice. */
+  private async incompleteDays(
+    tx: Transaction,
+    companyId: string,
+    employeeId: string,
+    today: string,
+  ): Promise<string[]> {
+    const rows = await tx
+      .select({ date: attendanceDays.localDate })
+      .from(attendanceDays)
+      .where(
+        and(
+          eq(attendanceDays.companyId, companyId),
+          eq(attendanceDays.employeeId, employeeId),
+          eq(attendanceDays.status, 'incomplete'),
+          gte(attendanceDays.localDate, addDays(today, -INCOMPLETE_NOTICE_DAYS)),
+          lte(attendanceDays.localDate, today),
+        ),
+      )
+      .orderBy(asc(attendanceDays.localDate));
+    return rows.map((row) => row.date);
   }
 
   /**

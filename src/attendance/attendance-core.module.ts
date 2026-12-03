@@ -6,6 +6,7 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { AttendanceCompanyHooks } from './attendance-company-hooks';
 import { ClockService } from './clock/clock.service';
+import { HrClockOutService } from './clock/hr-clock-out.service';
 import { AttendanceDayReader } from './days/attendance-day-reader';
 import { AttendanceDaysService } from './days/attendance-days.service';
 import { AttendanceRecomputeService } from './days/attendance-recompute.service';
@@ -49,6 +50,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     ScheduleResolver,
     AttendancePolicyService,
     ClockService,
+    HrClockOutService,
     LocationAnonymizer,
     AttendanceDaysService,
     AttendanceRecomputeService,
@@ -70,6 +72,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     ScheduleResolver,
     AttendancePolicyService,
     ClockService,
+    HrClockOutService,
     LocationAnonymizer,
     AttendanceDaysService,
     AttendanceRecomputeService,

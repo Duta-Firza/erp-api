@@ -188,12 +188,13 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       on_leave: 'Cuti',
     },
     kinds: { in: 'Masuk', out: 'Pulang' },
-    sources: { online: 'Online', offline: 'Offline', native: 'Aplikasi' },
+    sources: { online: 'Online', offline: 'Offline', native: 'Aplikasi', hr: 'Dicatat oleh HR' },
     flags: {
       outside_location: 'Di luar lokasi',
       low_accuracy: 'Akurasi rendah',
       no_location: 'Tanpa lokasi',
       offline: 'Offline',
+      manual: 'Manual',
     },
     employmentTypes: {
       permanent: 'Tetap',
@@ -292,12 +293,13 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       on_leave: 'On leave',
     },
     kinds: { in: 'In', out: 'Out' },
-    sources: { online: 'Online', offline: 'Offline', native: 'App' },
+    sources: { online: 'Online', offline: 'Offline', native: 'App', hr: 'Recorded by HR' },
     flags: {
       outside_location: 'Outside location',
       low_accuracy: 'Low accuracy',
       no_location: 'No location',
       offline: 'Offline',
+      manual: 'Manual',
     },
     employmentTypes: {
       permanent: 'Permanent',

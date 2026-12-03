@@ -6,10 +6,18 @@ import { ClockService } from '../../../src/attendance/clock/clock.service';
 import { GeocodingService } from '../../../src/attendance/geocoding/geocoding.service';
 import { AttendanceProcessor } from '../../../src/attendance/jobs/attendance.processor';
 import { LocationAnonymizer } from '../../../src/attendance/jobs/location-anonymizer';
+import { AttendancePolicyService } from '../../../src/attendance/policy/attendance-policy.service';
+import { ClockOutReminders } from '../../../src/attendance/reminders/clock-out-reminders';
 import { localDateOf } from '../../../src/attendance/time/local-time';
 import { runWithContext, systemContext } from '../../../src/common/context/request-context';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
+import { DbContext } from '../../../src/db/db-context';
 import { attendanceEvents, auditLogs } from '../../../src/db/schema';
+import { UsersService } from '../../../src/iam/users/users.service';
+import { CompaniesService } from '../../../src/org/companies/companies.service';
+import { WorkLocationsService } from '../../../src/org/work-locations/work-locations.service';
+import { EmployeeReader } from '../../../src/people/employees/employee-reader';
+import { EmailService } from '../../../src/platform/email/email.service';
 import {
   createApiTestApp,
   type InjectResponse,
@@ -498,6 +506,15 @@ describe('attendance.location.anonymize', () => {
     const processor = new AttendanceProcessor(
       app.get(LocationAnonymizer),
       app.get(GeocodingService),
+      new ClockOutReminders(
+        app.get(DbContext),
+        app.get(CompaniesService),
+        app.get(AttendancePolicyService),
+        app.get(EmployeeReader),
+        app.get(UsersService),
+        app.get(WorkLocationsService),
+        app.get(EmailService),
+      ),
     );
     const now = new Date('2026-12-03T17:00:00Z');
     const run = () => runWithContext(systemContext('test'), () => processor.anonymize({}, now));

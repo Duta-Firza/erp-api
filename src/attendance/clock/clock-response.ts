@@ -65,5 +65,6 @@ export function toAttendanceToday(view: TodayView) {
       offlineMaxAgeHours: view.policy.offlineMaxAgeHours,
     },
     consent: view.consent,
+    incompleteDays: view.incompleteDays.map((date) => ({ date })),
   };
 }

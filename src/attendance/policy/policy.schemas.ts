@@ -26,6 +26,9 @@ export const attendancePolicySchema = z
     allowOffline: z.boolean(),
     offlineMaxAgeHours: z.number().int(),
     locationRetentionDays: z.number().int(),
+    clockOutReminderMinutes: z.number().int().nullable().meta({
+      description: 'ATT-11: minutes after the expected end before the reminder. Null: off.',
+    }),
     attendanceStartDate: calendarDateSchema.meta({
       description:
         'ATT-07: from this date on every employee has a day row; earlier days only with clock events.',
@@ -60,6 +63,10 @@ export const updateAttendancePolicySchema = z
     locationRetentionDays: range('locationRetentionDays')
       .optional()
       .meta({ description: '90 to 1825. Shortening it applies at the next anonymization run.' }),
+    clockOutReminderMinutes: range('clockOutReminderMinutes')
+      .nullable()
+      .optional()
+      .meta({ description: '15 to 480, or null to send no clock-out reminders.' }),
     attendanceStartDate: calendarDateSchema.optional().meta({
       description:
         'Not in the future (ATTENDANCE_START_DATE_INVALID). Moving it recomputes the days in ' +

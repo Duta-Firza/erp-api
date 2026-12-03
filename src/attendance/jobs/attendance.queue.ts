@@ -12,6 +12,11 @@ export const AttendanceJob = {
    * unresolved events of the last 7 days, purge old cache rows, audit the counts).
    */
   GeocodeSweep: 'attendance.geocode.sweep',
+  /**
+   * Every 15 minutes (ATT-11): one clock-out reminder email for each open day past its expected
+   * end plus the company's `clockOutReminderMinutes`.
+   */
+  ClockOutRemind: 'attendance.clockout.remind',
 } as const;
 
 /** `{}` for the scheduled runs, or `{ companyId }` to anonymize one company now. */
@@ -39,3 +44,12 @@ export const GEOCODE_SWEEP_SCHEDULE = {
 
 /** `{}` for the scheduled runs, or `{ companyId }` to sweep one company now. */
 export type GeocodeSweepData = Record<string, never> | { readonly companyId: string };
+
+/** The scheduler ID and repeat options of the clock-out reminder: every 15 minutes (UTC). */
+export const CLOCK_OUT_REMIND_SCHEDULE = {
+  id: AttendanceJob.ClockOutRemind,
+  repeat: { pattern: '*/15 * * * *', tz: 'UTC' },
+} as const;
+
+/** `{}` for the scheduled runs, or `{ companyId }` to check one company now. */
+export type ClockOutRemindData = Record<string, never> | { readonly companyId: string };

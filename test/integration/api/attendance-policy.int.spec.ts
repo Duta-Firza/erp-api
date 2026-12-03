@@ -48,6 +48,7 @@ const DEFAULTS = {
   allowOffline: true,
   offlineMaxAgeHours: 72,
   locationRetentionDays: 365,
+  clockOutReminderMinutes: 60,
 };
 
 beforeAll(async () => {

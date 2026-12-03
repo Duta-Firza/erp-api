@@ -99,6 +99,50 @@ describe('password_reset template (IAM-02)', () => {
   });
 });
 
+describe('attendance_clock_out_reminder template (ATT-11)', () => {
+  const data = {
+    fullName: 'Budi <Santoso>',
+    companyCode: 'DF',
+    date: '2026-11-16',
+    clockInTime: '08:05',
+    timezone: 'Asia/Makassar' as const,
+    place: 'Kantor Pusat',
+  };
+
+  it('renders Indonesian with the clock-in and a link to the company Home', () => {
+    const email = renderEmail('attendance_clock_out_reminder', data, context());
+    expect(email.subject).toBe('Anda belum absen pulang');
+    expect(email.text).toContain('Halo Budi <Santoso>,');
+    expect(email.text).toContain(
+      'Anda absen masuk pada Senin, 16 November 2026 pukul 08:05 WITA di Kantor Pusat, dan belum absen pulang.',
+    );
+    expect(email.html).toContain('Halo Budi &lt;Santoso&gt;,');
+    expect(links(email.html)).toEqual(['https://erp.example.com/df', 'https://erp.example.com/df']);
+  });
+
+  it('renders English, without a place when none is known', () => {
+    const email = renderEmail(
+      'attendance_clock_out_reminder',
+      { ...data, place: null },
+      context({ locale: 'en' }),
+    );
+    expect(email.subject).toBe('You have not clocked out yet');
+    expect(email.text).toContain(
+      'You clocked in on Monday, 16 November 2026 at 08:05 WITA, and have not clocked out yet.',
+    );
+    expect(email.text).toContain('This reminder is sent only once for that day.');
+  });
+
+  it('needs a valid company code and time', () => {
+    expect(() =>
+      parseEmailData('attendance_clock_out_reminder', { ...data, companyCode: '../x' }),
+    ).toThrow(/companyCode/);
+    expect(() =>
+      parseEmailData('attendance_clock_out_reminder', { ...data, clockInTime: '8:05' }),
+    ).toThrow(/clockInTime/);
+  });
+});
+
 describe('appUrl', () => {
   it('builds an absolute URL on the origin, with the token in the fragment', () => {
     expect(appUrl('https://erp.example.com', '/reset-password', { token: 'a+b/c' })).toBe(

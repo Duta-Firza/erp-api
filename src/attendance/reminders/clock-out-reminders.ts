@@ -1,0 +1,177 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { DbContext } from '../../db/db-context';
+import { type AttendanceDayRow, attendanceDays, attendanceEvents } from '../../db/schema';
+import { UsersService } from '../../iam/users/users.service';
+import { CompaniesService } from '../../org/companies/companies.service';
+import { WorkLocationsService } from '../../org/work-locations/work-locations.service';
+import { EmployeeReader } from '../../people/employees/employee-reader';
+import { EmailService } from '../../platform/email/email.service';
+import { AttendancePolicyService } from '../policy/attendance-policy.service';
+import { localMinutesOf, timeOfMinutes } from '../time/local-time';
+import { reminderDue } from './clock-out-rules';
+
+export interface ReminderRunResult {
+  /** Companies with reminders turned on. */
+  readonly companies: number;
+  readonly sent: number;
+  /** Due, but not sent: a disabled account. */
+  readonly skipped: number;
+}
+
+/**
+ * The clock-out reminder (ATT-11), run every 15 minutes by `attendance.clockout.remind`: for each
+ * company with `clockOutReminderMinutes` set, the days still `open` (ATT-07) whose expected end
+ * plus the delay has passed get one email in the employee's language, and
+ * `attendance_days.clock_out_reminded_at`, so a person gets at most one reminder a day. The day is
+ * marked and the email queued in one tenant transaction, so a queue failure leaves the day for the
+ * next run. Disabled accounts get none. Days whose clock-in has expired (`incomplete`) are never
+ * reminded.
+ */
+@Injectable()
+export class ClockOutReminders {
+  private readonly logger = new Logger(ClockOutReminders.name);
+
+  constructor(
+    private readonly db: DbContext,
+    private readonly companies: CompaniesService,
+    private readonly policies: AttendancePolicyService,
+    private readonly employees: EmployeeReader,
+    private readonly users: UsersService,
+    private readonly locations: WorkLocationsService,
+    private readonly emails: EmailService,
+  ) {}
+
+  async run(now: Date = new Date(), companyId?: string): Promise<ReminderRunResult> {
+    const companies =
+      companyId === undefined
+        ? await this.companies.all({ activeOnly: true })
+        : [await this.companies.require(companyId)];
+    let enabled = 0;
+    let sent = 0;
+    let skipped = 0;
+    for (const company of companies) {
+      const policy = await this.policies.policyOf(company.id);
+      if (policy.clockOutReminderMinutes === null) {
+        continue;
+      }
+      enabled += 1;
+      const days = await this.db.withTenant(company.id, (tx) =>
+        tx
+          .select()
+          .from(attendanceDays)
+          .where(
+            and(
+              eq(attendanceDays.companyId, company.id),
+              eq(attendanceDays.status, 'open'),
+              isNull(attendanceDays.clockOutRemindedAt),
+              isNotNull(attendanceDays.firstInAt),
+            ),
+          ),
+      );
+      for (const day of days) {
+        try {
+          const outcome = await this.remind(
+            company,
+            day,
+            policy.clockOutReminderMinutes,
+            policy.maxShiftHours,
+            now,
+          );
+          sent += outcome === 'sent' ? 1 : 0;
+          skipped += outcome === 'skipped' ? 1 : 0;
+        } catch (error) {
+          this.logger.warn(
+            `Clock-out reminder for day ${day.id} failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+    }
+    if (sent + skipped > 0) {
+      this.logger.log(`Sent ${sent} clock-out reminders (${skipped} skipped)`);
+    }
+    return { companies: enabled, sent, skipped };
+  }
+
+  private async remind(
+    company: { readonly id: string; readonly code: string },
+    day: AttendanceDayRow,
+    reminderMinutes: number,
+    maxShiftHours: number,
+    now: Date,
+  ): Promise<'sent' | 'skipped' | 'not_due'> {
+    return this.db.withTenant(company.id, async (tx) => {
+      const [latest] = await tx
+        .select()
+        .from(attendanceEvents)
+        .where(
+          and(
+            eq(attendanceEvents.companyId, company.id),
+            eq(attendanceEvents.employeeId, day.employeeId),
+            eq(attendanceEvents.localDate, day.localDate),
+          ),
+        )
+        .orderBy(desc(attendanceEvents.occurredAt), desc(attendanceEvents.id))
+        .limit(1);
+      if (latest === undefined || latest.kind !== 'in' || day.firstInAt === null) {
+        return 'not_due';
+      }
+      const due = reminderDue(
+        {
+          date: day.localDate,
+          timeZone: day.timezone,
+          expected: day.expected,
+          schedule: day.scheduleSnapshot,
+          firstInAt: day.firstInAt,
+          openInAt: latest.occurredAt,
+        },
+        reminderMinutes,
+        maxShiftHours,
+        now,
+      );
+      if (!due) {
+        return 'not_due';
+      }
+      const [employee] = await this.employees.rowsByIds(company.id, [day.employeeId]);
+      const user = employee === undefined ? undefined : await this.users.findById(employee.userId);
+      if (user === undefined || user.status !== 'active') {
+        return 'skipped';
+      }
+      const [claimed] = await tx
+        .update(attendanceDays)
+        .set({ clockOutRemindedAt: now })
+        .where(
+          and(
+            eq(attendanceDays.companyId, company.id),
+            eq(attendanceDays.id, day.id),
+            isNull(attendanceDays.clockOutRemindedAt),
+          ),
+        )
+        .returning({ id: attendanceDays.id });
+      if (claimed === undefined) {
+        return 'not_due';
+      }
+      const location =
+        latest.withinLocation === true && latest.nearestLocationId !== null
+          ? await this.locations.find(company.id, latest.nearestLocationId)
+          : undefined;
+      await this.emails.send({
+        template: 'attendance_clock_out_reminder',
+        to: user.email,
+        locale: user.locale,
+        companyId: company.id,
+        data: {
+          fullName: user.fullName,
+          companyCode: company.code,
+          date: day.localDate,
+          clockInTime: timeOfMinutes(localMinutesOf(latest.timezone, latest.occurredAt)),
+          timezone: latest.timezone,
+          place: location?.name ?? latest.address ?? null,
+        },
+      });
+      return 'sent';
+    });
+  }
+}

@@ -18,6 +18,7 @@ import {
   SEED_CLOCK_EVENTS,
   SEED_FLEXIBLE_SCHEDULE,
   SEED_GROUP_HOLIDAYS,
+  SEED_INCOMPLETE_DAY,
 } from '../../src/cli/commands/seed-attendance';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
@@ -420,7 +421,8 @@ describe('pnpm cli db:seed', () => {
       expect(policy, company.code).toEqual([{ mode: 'flag' }]);
     }
 
-    // ATT-04: consents and five past days of clock events for some DF employees, none for Siti.
+    // ATT-04: consents and five past days of clock events for some DF employees, none for Siti;
+    // ATT-11: one clock-in without a clock-out for Rina.
     const clockRows = await asSystem(() =>
       testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
         tx
@@ -432,7 +434,7 @@ describe('pnpm cli db:seed', () => {
           .from(attendanceEvents),
       ),
     );
-    expect(clockRows).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 10);
+    expect(clockRows).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 10 + 1);
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
     expect(clockRows.every((row) => row.localDate < today)).toBe(true);
     const sitiUser = await userByEmail('siti.rahayu@example.test');
@@ -451,7 +453,7 @@ describe('pnpm cli db:seed', () => {
         tx.select({ employeeId: attendanceConsents.employeeId }).from(attendanceConsents),
       ),
     );
-    expect(consents).toHaveLength(SEED_CLOCK_EVENTS.employees.length);
+    expect(consents).toHaveLength(SEED_CLOCK_EVENTS.employees.length + 1);
     expect(consents.some((row) => row.employeeId === sitiEmployee?.id)).toBe(false);
 
     // ATT-07: DF starts on its earliest seeded event; seeded days are present, Siti's absent.
@@ -473,13 +475,25 @@ describe('pnpm cli db:seed', () => {
           .from(attendanceDays),
       ),
     );
+    const rinaUser = await userByEmail(SEED_INCOMPLETE_DAY.email);
+    const rinaEvents = clockRows.filter((row) =>
+      clockRows.every((other) => other.employeeId !== row.employeeId || other === row),
+    );
+    expect(rinaEvents).toHaveLength(1);
+    expect(rinaEvents[0]?.kind).toBe('in');
     const seededDays = dayRows.filter((row) =>
       clockRows.some(
         (event) => event.employeeId === row.employeeId && event.localDate === row.localDate,
       ),
     );
-    expect(seededDays).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 5);
-    expect(seededDays.every((row) => row.status === 'present')).toBe(true);
+    expect(seededDays).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 5 + 1);
+    expect(seededDays.filter((row) => row.status === 'present')).toHaveLength(
+      SEED_CLOCK_EVENTS.employees.length * 5,
+    );
+    expect(
+      seededDays.filter((row) => row.status === 'incomplete').map((row) => row.localDate),
+    ).toEqual([rinaEvents[0]?.localDate]);
+    expect(rinaUser).toBeDefined();
     const sitiDays = dayRows.filter(
       (row) => row.employeeId === sitiEmployee?.id && row.localDate < today,
     );

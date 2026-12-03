@@ -90,8 +90,14 @@ and the location access audit `LocationViewAudit` (`attendance_location · view`
 Redis per viewer, person and date). Attendance reports (ATT-10): `/api/v1/attendance/reports/recap`,
 `/daily`, `/events` and `/{view}/export` (`AttendanceReportsService`, `AttendanceReportExporter`):
 the export labels in `report-labels.ts` (`id`, `en`), the sheet builders in `report-export.ts`, and
-the shared CSV writer in `src/common/export/csv-writer.ts`. Setup, environment and conventions are
-in [README.md](README.md).
+the shared CSV writer in `src/common/export/csv-writer.ts`. Missing clock-out (ATT-11):
+`clock_out_reminder_minutes` on the policy, `attendance_days.clock_out_reminded_at`, the
+`attendance.clockout.remind` job every 15 minutes (`ClockOutReminders`, worker only, with the
+`attendance_clock_out_reminder` email), `incompleteDays` on Today, and the HR clock-out
+(`HrClockOutService`, source `hr`, flag `manual`) at
+`POST /api/v1/attendance/employees/{id}/days/{date}/clock-out`; the pure rules are in
+`src/attendance/reminders/clock-out-rules.ts`. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 
