@@ -12,12 +12,15 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { timestamptz } from './columns';
+import { approvalInstances } from './approvals';
+import { bytea, timestamptz } from './columns';
 import { users } from './iam';
 import { companies } from './org';
 import { type EmploymentType, employees } from './people';
+import { files } from './platform';
 
 /** Leave amounts are days with two decimals (LEV-03): requests in halves, accruals in hundredths. */
 const days = () => numeric({ precision: 6, scale: 2, mode: 'number' });
@@ -361,3 +364,212 @@ export const leaveReconciliationRuns = pgTable(
 );
 
 export type LeaveReconciliationRunRow = typeof leaveReconciliationRuns.$inferSelect;
+
+export const LEAVE_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type LeaveRequestStatus = (typeof LEAVE_REQUEST_STATUSES)[number];
+export const HALF_DAY_PARTS = ['first_half', 'second_half'] as const;
+export type HalfDayPart = (typeof HALF_DAY_PARTS)[number];
+export const LEAVE_CANCEL_KINDS = [
+  'withdrawn',
+  'cancellation_approved',
+  'hr',
+  'employment_ended',
+  'no_days_left',
+] as const;
+export type LeaveCancelKind = (typeof LEAVE_CANCEL_KINDS)[number];
+
+/**
+ * Leave requests (LEV-04, LEV-05): one per request, with its status kept by the leave module;
+ * approval goes through the engine (`approval_instance_id`), HR-recorded leave has none. Tenant
+ * table with forced RLS; never deleted.
+ */
+export const leaveRequests = pgTable(
+  'leave_requests',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    leaveTypeId: uuid().notNull(),
+    startDate: date({ mode: 'string' }).notNull(),
+    endDate: date({ mode: 'string' }).notNull(),
+    halfDayPart: text().$type<HalfDayPart>(),
+    daysCount: days().notNull(),
+    reason: text().notNull(),
+    attachmentFileId: uuid().references(() => files.id),
+    handoverEmployeeId: uuid(),
+    status: text().$type<LeaveRequestStatus>().notNull().default('pending'),
+    origin: text().$type<'self' | 'hr'>().notNull().default('self'),
+    approvalInstanceId: uuid(),
+    decidedAt: timestamptz(),
+    decisionNote: text(),
+    cancelledAt: timestamptz(),
+    cancelKind: text().$type<LeaveCancelKind>(),
+    cancelReason: text(),
+    idempotencyKey: text().notNull(),
+    requestHash: bytea().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('leave_requests_company_id_id_key').on(t.companyId, t.id),
+    unique('leave_requests_idempotency_key').on(t.companyId, t.employeeId, t.idempotencyKey),
+    index('leave_requests_company_employee_start_idx').on(t.companyId, t.employeeId, t.startDate),
+    index('leave_requests_company_status_start_idx').on(t.companyId, t.status, t.startDate),
+    index('leave_requests_company_type_start_idx').on(t.companyId, t.leaveTypeId, t.startDate),
+    foreignKey({
+      name: 'leave_requests_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'leave_requests_type_fk',
+      columns: [t.companyId, t.leaveTypeId],
+      foreignColumns: [leaveTypes.companyId, leaveTypes.id],
+    }),
+    foreignKey({
+      name: 'leave_requests_handover_fk',
+      columns: [t.companyId, t.handoverEmployeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'leave_requests_instance_fk',
+      columns: [t.companyId, t.approvalInstanceId],
+      foreignColumns: [approvalInstances.companyId, approvalInstances.id],
+    }),
+    check('leave_requests_dates', sql`${t.endDate} >= ${t.startDate}`),
+    check(
+      'leave_requests_half_day',
+      sql`${t.halfDayPart} is null or (${t.halfDayPart} in ('first_half', 'second_half') and ${t.startDate} = ${t.endDate})`,
+    ),
+    check('leave_requests_days_count', sql`${t.daysCount} >= 0`),
+    check('leave_requests_reason_length', sql`char_length(${t.reason}) between 3 and 500`),
+    check(
+      'leave_requests_status',
+      sql`${t.status} in ('pending', 'approved', 'rejected', 'cancelled')`,
+    ),
+    check('leave_requests_origin', sql`${t.origin} in ('self', 'hr')`),
+    check(
+      'leave_requests_cancel_kind',
+      sql`${t.cancelKind} in ('withdrawn', 'cancellation_approved', 'hr', 'employment_ended', 'no_days_left')`,
+    ),
+    check(
+      'leave_requests_cancelled',
+      sql`(${t.status} = 'cancelled') = (${t.cancelKind} is not null)`,
+    ),
+  ],
+);
+
+export type LeaveRequestRow = typeof leaveRequests.$inferSelect;
+
+export const LEAVE_DAY_PORTIONS = ['full', 'first_half', 'second_half'] as const;
+export type LeaveDayPortion = (typeof LEAVE_DAY_PORTIONS)[number];
+
+/**
+ * The counted days of a request (LEV-04): one row per date. Active while the request is pending or
+ * approved and the day was not freed. An exclusion constraint on (employee, date, slot) among
+ * active days keeps two requests from sharing a slot (hand-written migration; `slot` is a
+ * generated `int4range`). Tenant table with forced RLS.
+ */
+export const leaveRequestDays = pgTable(
+  'leave_request_days',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    leaveRequestId: uuid().notNull(),
+    employeeId: uuid().notNull(),
+    date: date({ mode: 'string' }).notNull(),
+    portion: text().$type<LeaveDayPortion>().notNull(),
+    amount: numeric({ precision: 3, scale: 1, mode: 'number' }).notNull(),
+    periodStart: date({ mode: 'string' }).notNull(),
+    active: boolean().notNull().default(true),
+    freedReason: text().$type<'recount' | 'employment_ended'>(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    index('leave_request_days_company_date_active_idx')
+      .on(t.companyId, t.date)
+      .where(sql`${t.active}`),
+    index('leave_request_days_company_request_idx').on(t.companyId, t.leaveRequestId),
+    foreignKey({
+      name: 'leave_request_days_request_fk',
+      columns: [t.companyId, t.leaveRequestId],
+      foreignColumns: [leaveRequests.companyId, leaveRequests.id],
+    }),
+    foreignKey({
+      name: 'leave_request_days_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    check('leave_request_days_portion', sql`${t.portion} in ('full', 'first_half', 'second_half')`),
+    check(
+      'leave_request_days_amount',
+      sql`(${t.portion} = 'full' and ${t.amount} = 1) or (${t.portion} <> 'full' and ${t.amount} = 0.5)`,
+    ),
+    check(
+      'leave_request_days_freed_reason',
+      sql`${t.freedReason} in ('recount', 'employment_ended')`,
+    ),
+  ],
+);
+
+export type LeaveRequestDayRow = typeof leaveRequestDays.$inferSelect;
+
+/**
+ * Requests to cancel an approved leave (LEV-05), approved through the engine. At most one pending
+ * per leave. Tenant table with forced RLS; never deleted.
+ */
+export const leaveCancellations = pgTable(
+  'leave_cancellations',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    leaveRequestId: uuid().notNull(),
+    employeeId: uuid().notNull(),
+    reason: text().notNull(),
+    status: text().$type<LeaveRequestStatus>().notNull().default('pending'),
+    approvalInstanceId: uuid(),
+    decidedAt: timestamptz(),
+    decisionNote: text(),
+    idempotencyKey: text().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    updatedBy: uuid().references(() => users.id),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('leave_cancellations_company_id_id_key').on(t.companyId, t.id),
+    unique('leave_cancellations_idempotency_key').on(t.companyId, t.employeeId, t.idempotencyKey),
+    uniqueIndex('leave_cancellations_pending_key')
+      .on(t.companyId, t.leaveRequestId)
+      .where(sql`${t.status} = 'pending'`),
+    foreignKey({
+      name: 'leave_cancellations_request_fk',
+      columns: [t.companyId, t.leaveRequestId],
+      foreignColumns: [leaveRequests.companyId, leaveRequests.id],
+    }),
+    foreignKey({
+      name: 'leave_cancellations_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'leave_cancellations_instance_fk',
+      columns: [t.companyId, t.approvalInstanceId],
+      foreignColumns: [approvalInstances.companyId, approvalInstances.id],
+    }),
+    check('leave_cancellations_reason_length', sql`char_length(${t.reason}) between 5 and 500`),
+    check(
+      'leave_cancellations_status',
+      sql`${t.status} in ('pending', 'approved', 'rejected', 'cancelled')`,
+    ),
+  ],
+);
+
+export type LeaveCancellationRow = typeof leaveCancellations.$inferSelect;

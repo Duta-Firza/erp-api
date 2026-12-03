@@ -171,6 +171,19 @@ export const PERMISSIONS = {
     description:
       'Adjust balances, grant leave in bulk, import opening balances and run the reconciliation',
   },
+  'leave.request.create': {
+    scope: 'company',
+    description:
+      'Request leave, upload its attachment, withdraw it and ask to cancel an approved leave',
+  },
+  'leave.record.read': {
+    scope: 'company',
+    description: 'Read every leave request of the company, with its reason and attachment',
+  },
+  'leave.request.manage': {
+    scope: 'company',
+    description: 'Record leave for an employee and cancel any leave request',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -228,6 +241,8 @@ export const SYSTEM_ROLES = {
       'leave.type.manage',
       'leave.balance.read',
       'leave.balance.adjust',
+      'leave.record.read',
+      'leave.request.manage',
     ],
   },
   hr_admin: {
@@ -264,6 +279,8 @@ export const SYSTEM_ROLES = {
       'leave.type.manage',
       'leave.balance.read',
       'leave.balance.adjust',
+      'leave.record.read',
+      'leave.request.manage',
     ],
   },
   /**
@@ -281,6 +298,7 @@ export const SYSTEM_ROLES = {
       'people.directory.read',
       'attendance.holiday.read',
       'attendance.event.create',
+      'leave.request.create',
     ],
     implicit: true,
   },

@@ -1,0 +1,302 @@
+import { Injectable } from '@nestjs/common';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { ApprovalEngineService } from '../../approvals/engine/approval-engine.service';
+import type { ApprovalInstanceSummary } from '../../approvals/engine/contract';
+import { currentRequestContext, currentUserId } from '../../common/context/request-context';
+import { notFoundProblem } from '../../common/problem/problems';
+import { DbContext } from '../../db/db-context';
+import {
+  type LeaveCancellationRow,
+  type LeaveRequestRow,
+  leaveCancellations,
+  leaveRequestDays,
+  leaveTypes,
+} from '../../db/schema';
+import { UsersService } from '../../iam/users/users.service';
+import { EmployeeReader } from '../../people/employees/employee-reader';
+import { FilesService } from '../../platform/storage/files.service';
+import { LeaveLedgerService } from '../ledger/leave-ledger.service';
+import { round2 } from '../ledger/ledger-rules';
+import { eligibilityDate } from '../policies/policy-rules';
+import { LeaveTypesService } from '../types/leave-types.service';
+import { ruleLine } from '../types/rule-line';
+
+/**
+ * Leave request views (LEV-04 to LEV-06): who may read a request (the requester, the approvers of
+ * its instances, or `leave.record.read`), its detail and list rows, and the types an employee can
+ * request. Runs in the request's tenant transaction.
+ */
+@Injectable()
+export class LeaveRequestViews {
+  constructor(
+    private readonly db: DbContext,
+    private readonly engine: ApprovalEngineService,
+    private readonly employees: EmployeeReader,
+    private readonly users: UsersService,
+    private readonly files: FilesService,
+    private readonly ledger: LeaveLedgerService,
+    private readonly types: LeaveTypesService,
+  ) {}
+
+  /** The viewer's relation, or `404` when they may not read it. */
+  async requireVisible(
+    companyId: string,
+    request: LeaveRequestRow,
+  ): Promise<'requester' | 'approver' | 'admin'> {
+    const userId = currentUserId() ?? '';
+    const [employee] = await this.employees.rowsByIds(companyId, [request.employeeId]);
+    if (employee?.userId === userId) {
+      return 'requester';
+    }
+    const instances = [
+      request.approvalInstanceId,
+      ...(await this.cancellations(companyId, [request.id])).map((row) => row.approvalInstanceId),
+    ].filter((id): id is string => id !== null);
+    for (const instanceId of instances) {
+      if (await this.engine.isParticipant(instanceId, userId)) {
+        return 'approver';
+      }
+    }
+    if (this.canReadAll()) {
+      return 'admin';
+    }
+    throw notFoundProblem('No such leave request.');
+  }
+
+  canReadAll(): boolean {
+    return currentRequestContext()?.tenant?.permissions.company.has('leave.record.read') === true;
+  }
+
+  canManage(): boolean {
+    return (
+      currentRequestContext()?.tenant?.permissions.company.has('leave.request.manage') === true
+    );
+  }
+
+  /** List rows: the request with its type, employee, approval summary and attachment name. */
+  async rows(companyId: string, requests: readonly LeaveRequestRow[]) {
+    if (requests.length === 0) {
+      return [];
+    }
+    const types = await this.db
+      .requireTransaction()
+      .select()
+      .from(leaveTypes)
+      .where(
+        and(
+          eq(leaveTypes.companyId, companyId),
+          inArray(leaveTypes.id, [...new Set(requests.map((r) => r.leaveTypeId))]),
+        ),
+      );
+    const employees = await this.employees.rowsByIds(companyId, [
+      ...new Set(
+        requests.flatMap((r) => [
+          r.employeeId,
+          ...(r.handoverEmployeeId === null ? [] : [r.handoverEmployeeId]),
+        ]),
+      ),
+    ]);
+    const people = new Map(
+      (await this.users.findMany(employees.map((row) => row.userId))).map((row) => [
+        row.id,
+        row.fullName,
+      ]),
+    );
+    const nameOf = (employeeId: string) => {
+      const row = employees.find((item) => item.id === employeeId);
+      return row === undefined ? '—' : (people.get(row.userId) ?? '—');
+    };
+    const summaries = await this.engine.summaries(
+      requests.flatMap((r) => (r.approvalInstanceId === null ? [] : [r.approvalInstanceId])),
+    );
+    const result = [];
+    for (const request of requests) {
+      const type = types.find((item) => item.id === request.leaveTypeId);
+      const file =
+        request.attachmentFileId === null
+          ? undefined
+          : await this.files.findInCompany(companyId, request.attachmentFileId);
+      result.push({
+        id: request.id,
+        employee: { id: request.employeeId, fullName: nameOf(request.employeeId) },
+        leaveType: {
+          id: request.leaveTypeId,
+          code: type?.code ?? '',
+          name: type?.name ?? '',
+          color: type?.color ?? 'gray',
+          category: type?.category ?? 'other',
+        },
+        startDate: request.startDate,
+        endDate: request.endDate,
+        halfDayPart: request.halfDayPart,
+        daysCount: request.daysCount,
+        reason: request.reason,
+        status: request.status,
+        origin: request.origin,
+        attachment:
+          file === undefined ? null : { fileName: file.originalName, mimeType: file.mimeType },
+        handover:
+          request.handoverEmployeeId === null
+            ? null
+            : {
+                employeeId: request.handoverEmployeeId,
+                fullName: nameOf(request.handoverEmployeeId),
+              },
+        approval:
+          request.approvalInstanceId === null
+            ? null
+            : summaryView(summaries.get(request.approvalInstanceId)),
+        decidedAt: request.decidedAt?.toISOString() ?? null,
+        decisionNote: request.decisionNote,
+        cancelledAt: request.cancelledAt?.toISOString() ?? null,
+        cancelKind: request.cancelKind,
+        cancelReason: request.cancelReason,
+        createdAt: request.createdAt.toISOString(),
+      });
+    }
+    return result;
+  }
+
+  async detail(companyId: string, request: LeaveRequestRow) {
+    const relation = await this.requireVisible(companyId, request);
+    const [row] = await this.rows(companyId, [request]);
+    if (row === undefined) {
+      throw notFoundProblem('No such leave request.');
+    }
+    const days = await this.db
+      .requireTransaction()
+      .select()
+      .from(leaveRequestDays)
+      .where(
+        and(
+          eq(leaveRequestDays.companyId, companyId),
+          eq(leaveRequestDays.leaveRequestId, request.id),
+        ),
+      )
+      .orderBy(asc(leaveRequestDays.date));
+    const ledgerRows = await this.ledger.rowsOfRequest(companyId, request.id);
+    const periods = new Map<string, number>();
+    if (ledgerRows.length > 0) {
+      for (const entry of ledgerRows) {
+        periods.set(entry.periodStart, round2((periods.get(entry.periodStart) ?? 0) + entry.days));
+      }
+    } else if (request.status === 'pending') {
+      for (const day of days.filter((item) => item.active)) {
+        periods.set(day.periodStart, round2((periods.get(day.periodStart) ?? 0) - day.amount));
+      }
+    }
+    const [latest] = await this.cancellations(companyId, [request.id]);
+    const cancellation = latest === undefined ? null : await this.cancellationView(latest);
+    const own = relation === 'requester';
+    return {
+      ...row,
+      days: days.map((day) => ({
+        date: day.date,
+        portion: day.portion,
+        amount: day.amount,
+        periodStart: day.periodStart,
+        active: day.active,
+        freedReason: day.freedReason,
+      })),
+      periods: [...periods].map(([periodStart, net]) => ({ periodStart, days: net })),
+      cancellation,
+      can: {
+        withdraw: own && request.status === 'pending' && request.origin === 'self',
+        requestCancellation:
+          own && request.status === 'approved' && cancellation?.status !== 'pending',
+        withdrawCancellation: own && cancellation?.status === 'pending',
+        replaceAttachment: own && request.status === 'pending',
+        hrCancel:
+          this.canManage() && (request.status === 'pending' || request.status === 'approved'),
+      },
+    };
+  }
+
+  async cancellationView(row: LeaveCancellationRow) {
+    const summaries = await this.engine.summaries(
+      row.approvalInstanceId === null ? [] : [row.approvalInstanceId],
+    );
+    return {
+      id: row.id,
+      leaveRequestId: row.leaveRequestId,
+      reason: row.reason,
+      status: row.status,
+      approval:
+        row.approvalInstanceId === null ? null : summaryView(summaries.get(row.approvalInstanceId)),
+      decidedAt: row.decidedAt?.toISOString() ?? null,
+      decisionNote: row.decisionNote,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  /** The types the signed-in employee can request (LEV-04 `/me/leave/types`). */
+  async myTypes(
+    companyId: string,
+    employee: { joinDate: string; employmentType: string },
+    today: string,
+  ) {
+    const types = await this.types.list(companyId, { includeArchived: false });
+    return types
+      .filter(
+        (type) =>
+          type.policy.selfService &&
+          (type.policy.eligibleEmploymentTypes as string[]).includes(employee.employmentType),
+      )
+      .map((type) => {
+        const eligibleFrom = eligibilityDate(employee.joinDate, type.policy.eligibilityMonths);
+        return {
+          id: type.id,
+          code: type.code,
+          name: type.name,
+          category: type.category,
+          color: type.color,
+          description: type.description,
+          paid: type.paid,
+          eligible: eligibleFrom <= today,
+          eligibleFrom,
+          ruleLine: ruleLine(type.policy, 'id'),
+          rules: {
+            counting: type.policy.counting,
+            tracksBalance: type.policy.tracksBalance,
+            allowHalfDay: type.policy.allowHalfDay,
+            minNoticeDays: type.policy.minNoticeDays,
+            maxBackdateDays: type.policy.maxBackdateDays,
+            maxDaysPerRequest: type.policy.maxDaysPerRequest,
+            periodLimitDays: type.policy.periodLimitDays,
+            periodLimitUnit: type.policy.periodLimitUnit,
+            attachmentMode: type.policy.attachmentMode,
+            attachmentRequiredFromDays: type.policy.attachmentRequiredFromDays,
+            eligibleGender: type.policy.eligibleGender,
+          },
+        };
+      });
+  }
+
+  private cancellations(companyId: string, requestIds: readonly string[]) {
+    return this.db
+      .requireTransaction()
+      .select()
+      .from(leaveCancellations)
+      .where(
+        and(
+          eq(leaveCancellations.companyId, companyId),
+          inArray(leaveCancellations.leaveRequestId, [...requestIds]),
+        ),
+      )
+      .orderBy(asc(leaveCancellations.createdAt))
+      .then((rows) => rows.reverse());
+  }
+}
+
+function summaryView(summary: ApprovalInstanceSummary | undefined) {
+  return summary === undefined
+    ? null
+    : {
+        id: summary.id,
+        status: summary.status,
+        currentStep: summary.currentStep,
+        totalSteps: summary.totalSteps,
+        pendingApprovers: summary.pendingApprovers,
+        needsAssignment: summary.needsAssignment,
+      };
+}

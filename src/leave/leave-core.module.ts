@@ -13,6 +13,12 @@ import { LeaveLedgerService } from './ledger/leave-ledger.service';
 import { LeaveLedgerViews } from './ledger/leave-ledger-views';
 import { LeaveReconciliationService } from './ledger/leave-reconciliation.service';
 import { LeaveSettingsService } from './policies/leave-settings.service';
+import { LeaveApprovalHandlers } from './requests/leave-approval-handlers';
+import { LeaveRecountService } from './requests/leave-recount.service';
+import { LeaveRequestChecks } from './requests/leave-request-checks';
+import { LeaveRequestEvaluator } from './requests/leave-request-evaluator';
+import { LeaveRequestViews } from './requests/leave-request-views';
+import { LeaveRequestsService } from './requests/leave-requests.service';
 import { LeaveSetupService } from './types/leave-setup.service';
 import { LeaveTypesService } from './types/leave-types.service';
 
@@ -27,6 +33,11 @@ const SERVICES = [
   LeaveReconciliationService,
   LeaveLedgerViews,
   LeaveExpiryWarnings,
+  LeaveRequestEvaluator,
+  LeaveRequestsService,
+  LeaveApprovalHandlers,
+  LeaveRecountService,
+  LeaveRequestViews,
 ];
 
 /**
@@ -42,7 +53,7 @@ const SERVICES = [
     AttendanceCoreModule,
     ApprovalsCoreModule,
   ],
-  providers: [...SERVICES, LeaveCompanyHooks],
+  providers: [...SERVICES, LeaveCompanyHooks, LeaveRequestChecks],
   exports: SERVICES,
 })
 export class LeaveCoreModule {}

@@ -15,6 +15,7 @@ import {
 import { CompanySettingsService } from '../../org/company-settings/company-settings.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
+import { WorkCalendarChanges } from '../calendar/work-calendar-changes';
 import { AttendanceTimezone } from '../time/attendance-timezone';
 import {
   defaultWeek,
@@ -72,6 +73,7 @@ export class WorkSchedulesService {
     private readonly audit: AuditService,
     private readonly settings: CompanySettingsService,
     private readonly timezone: AttendanceTimezone,
+    private readonly calendarChanges: WorkCalendarChanges,
   ) {}
 
   /** The default first, then by name. Archived schedules only with `includeArchived`. */
@@ -208,6 +210,15 @@ export class WorkSchedulesService {
         companyId,
         changes,
       });
+      if ('days' in changes || 'type' in changes) {
+        // ATT-13: leave on the schedule's working days is recounted from today (LEV-05).
+        await this.calendarChanges.changed({
+          companyId,
+          employeeIds: 'all',
+          from: await this.timezone.companyToday(companyId),
+          to: null,
+        });
+      }
       if (after.isDefault) {
         await this.settings.update(
           companyId,
@@ -388,6 +399,12 @@ export class WorkSchedulesService {
         companyId,
         changes: diffChanges({ days: before.days }, { days }),
         metadata: { via: 'company_settings' },
+      });
+      await this.calendarChanges.changed({
+        companyId,
+        employeeIds: 'all',
+        from: await this.timezone.companyToday(companyId),
+        to: null,
       });
     });
   }

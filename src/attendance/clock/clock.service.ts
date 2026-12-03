@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gt, gte, lte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, lte } from 'drizzle-orm';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { conflictProblem, fieldProblem } from '../../common/problem/problems';
@@ -465,6 +465,38 @@ export class ClockService {
   }
 
   /** Whether the employee has any clock event (the dev seed skips those who have). */
+  /**
+   * The attendance days of employees with clock events between two dates (LEV-04 warns when leave
+   * covers a day with clock events): `employeeId|date` keys.
+   */
+  async eventDays(
+    companyId: string,
+    employeeIds: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<Set<string>> {
+    if (employeeIds.length === 0) {
+      return new Set();
+    }
+    return this.db.withTenant(companyId, async (tx) => {
+      const rows = await tx
+        .selectDistinct({
+          employeeId: attendanceEvents.employeeId,
+          date: attendanceEvents.localDate,
+        })
+        .from(attendanceEvents)
+        .where(
+          and(
+            eq(attendanceEvents.companyId, companyId),
+            inArray(attendanceEvents.employeeId, [...employeeIds]),
+            gte(attendanceEvents.localDate, from),
+            lte(attendanceEvents.localDate, to),
+          ),
+        );
+      return new Set(rows.map((row) => `${row.employeeId}|${row.date}`));
+    });
+  }
+
   async hasEvents(companyId: string, employeeId: string): Promise<boolean> {
     return this.db.withTenant(companyId, async (tx) => {
       const [row] = await tx

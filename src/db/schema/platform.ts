@@ -65,6 +65,7 @@ export const FILE_PURPOSES = [
   'avatar',
   'attachment',
   'import',
+  'request_attachment',
 ] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
@@ -103,7 +104,7 @@ export const files = pgTable(
       .where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`),
     check(
       'files_purpose',
-      sql`${t.purpose} in ('group_logo', 'company_logo', 'avatar', 'attachment', 'import')`,
+      sql`${t.purpose} in ('group_logo', 'company_logo', 'avatar', 'attachment', 'import', 'request_attachment')`,
     ),
     check(
       'files_company_by_purpose',
