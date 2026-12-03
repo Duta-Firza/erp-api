@@ -15,6 +15,7 @@ import { AuthGuard } from './iam/auth/auth.guard';
 import { OriginGuard } from './iam/auth/origin.guard';
 import { IamModule } from './iam/iam.module';
 import { queueRootModule } from './jobs/queue-root.module';
+import { LeaveModule } from './leave/leave.module';
 import { loggingModule } from './logging/logging.module';
 import { OrgModule } from './org/org.module';
 import { TenantGuard } from './org/tenant/tenant.guard';
@@ -51,6 +52,7 @@ export class AppModule {
         PeopleModule,
         AttendanceModule,
         ApprovalsModule,
+        LeaveModule,
         AuditViewerModule,
         FilesModule,
         NotificationsModule,

@@ -153,6 +153,15 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Reassign the current step of a pending approval',
   },
+  'leave.type.read': {
+    scope: 'company',
+    description: 'View leave types, their policies, the templates and the leave settings',
+  },
+  'leave.type.manage': {
+    scope: 'company',
+    description:
+      'Create, edit, archive, restore and review leave types; edit policies and leave settings',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -206,6 +215,8 @@ export const SYSTEM_ROLES = {
       'approvals.flow.manage',
       'approvals.request.read',
       'approvals.request.manage',
+      'leave.type.read',
+      'leave.type.manage',
     ],
   },
   hr_admin: {
@@ -238,6 +249,8 @@ export const SYSTEM_ROLES = {
       'approvals.flow.manage',
       'approvals.request.read',
       'approvals.request.manage',
+      'leave.type.read',
+      'leave.type.manage',
     ],
   },
   /**

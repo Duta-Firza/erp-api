@@ -33,7 +33,7 @@ describe('permission catalog', () => {
     }
   });
 
-  it('matches the approved system roles of IAM-05, ORG-04 to ORG-07, PPL-01, IAM-03, PPL-03, ATT and APR', () => {
+  it('matches the approved system roles of IAM-05, ORG-04 to ORG-07, PPL-01, IAM-03, PPL-03, ATT, APR and LEV', () => {
     expect(rolePermissions('company_admin')).toEqual([
       'org.company.read',
       'iam.role.read',
@@ -67,6 +67,8 @@ describe('permission catalog', () => {
       'approvals.flow.manage',
       'approvals.request.read',
       'approvals.request.manage',
+      'leave.type.read',
+      'leave.type.manage',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -96,6 +98,8 @@ describe('permission catalog', () => {
       'approvals.flow.manage',
       'approvals.request.read',
       'approvals.request.manage',
+      'leave.type.read',
+      'leave.type.manage',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',
