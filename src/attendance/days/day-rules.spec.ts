@@ -48,6 +48,7 @@ function compute(overrides: Partial<DayComputationInput> = {}): ComputedDay | nu
     schedule: { id: 'reguler', snapshot: FIXED },
     holidayId: null,
     events: [],
+    leave: null,
     ...overrides,
   });
 }
@@ -314,5 +315,187 @@ describe('computeDay: dates and timezones', () => {
       ],
     });
     expect(day?.flags).toEqual(['low_accuracy', 'offline', 'outside_location']);
+  });
+});
+
+describe('computeDay: approved leave (ATT-13)', () => {
+  const FULL = { requestId: 'leave-1', portion: 'full' } as const;
+  const MORNING = { requestId: 'leave-2', portion: 'first_half' } as const;
+  const AFTERNOON = { requestId: 'leave-3', portion: 'second_half' } as const;
+  const pair = (inAt: string, outAt: string) =>
+    events([
+      ['in', at(inAt)],
+      ['out', at(outAt)],
+    ]);
+  const FLEX: Pick<DayComputationInput, 'schedule'> = {
+    schedule: { id: 'flex', snapshot: FLEXIBLE },
+  };
+
+  it.each([
+    ['a working day', {}],
+    ['a weekend of a calendar-day leave', { schedule: { id: 'reguler', snapshot: OFF } }],
+    ['a holiday', { holidayId: 'h1' }],
+    ['a day without a schedule', { schedule: null }],
+    ['today, before local midnight', { now: at('09:00') }],
+  ] as const)('makes a full day of leave on_leave on %s', (_, overrides) => {
+    const day = compute({ ...overrides, leave: FULL });
+    expect(day).toMatchObject({
+      status: 'on_leave',
+      expected: false,
+      lateMinutes: 0,
+      earlyOutMinutes: 0,
+      shortMinutes: 0,
+      eventCount: 0,
+      flags: [],
+      leaveRequestId: 'leave-1',
+      leavePortion: 'full',
+    });
+  });
+
+  it('keeps the holiday of a full day of leave', () => {
+    expect(compute({ holidayId: 'h1', leave: FULL })?.holidayId).toBe('h1');
+  });
+
+  it('sums clock events on a full day of leave and flags them, without lateness', () => {
+    const day = compute({
+      leave: FULL,
+      events: [
+        { kind: 'in', occurredAt: at('09:30'), flags: ['outside_location'] },
+        { kind: 'out', occurredAt: at('15:00'), flags: [] },
+      ],
+    });
+    expect(day).toMatchObject({
+      status: 'on_leave',
+      expected: false,
+      presenceMinutes: 330,
+      workedMinutes: 270,
+      lateMinutes: 0,
+      earlyOutMinutes: 0,
+      eventCount: 2,
+      flags: ['clocked_on_leave', 'outside_location'],
+    });
+    expect(
+      compute({ leave: FULL, events: events([['in', at('09:30')]]), now: at('10:00') }),
+    ).toMatchObject({ status: 'on_leave', flags: ['clocked_on_leave'] });
+  });
+
+  it('creates no row for leave outside the employment or before the start date', () => {
+    expect(
+      compute({ leave: FULL, date: '2026-11-30', attendanceStartDate: '2026-12-01' }),
+    ).toBeNull();
+    expect(
+      compute({ leave: FULL, employment: { joinDate: '2026-12-08', endDate: null } }),
+    ).toBeNull();
+  });
+
+  it.each([
+    // [case, leave, events, now, expected]
+    [
+      'morning leave, on time at the midpoint plus grace',
+      MORNING,
+      ['12:40', '17:00'],
+      null,
+      { status: 'present', lateMinutes: 0, earlyOutMinutes: 0 },
+    ],
+    [
+      'morning leave, late after the midpoint plus grace',
+      MORNING,
+      ['12:41', '17:00'],
+      null,
+      { status: 'present', lateMinutes: 11 },
+    ],
+    [
+      'morning leave, leaving early before the end',
+      MORNING,
+      ['12:30', '16:54'],
+      null,
+      { status: 'present', earlyOutMinutes: 6 },
+    ],
+    [
+      'afternoon leave, leaving at the midpoint minus grace',
+      AFTERNOON,
+      ['08:00', '12:25'],
+      null,
+      { status: 'present', lateMinutes: 0, earlyOutMinutes: 0 },
+    ],
+    [
+      'afternoon leave, leaving early before it',
+      AFTERNOON,
+      ['08:00', '12:24'],
+      null,
+      { status: 'present', earlyOutMinutes: 6 },
+    ],
+    [
+      'afternoon leave, late after the start plus grace',
+      AFTERNOON,
+      ['08:11', '12:30'],
+      null,
+      { status: 'present', lateMinutes: 11 },
+    ],
+  ] as const)(
+    'measures a fixed day against the half-day window: %s',
+    (_, leave, times, __, expected) => {
+      const day = compute({ leave, events: pair(times[0], times[1]) });
+      expect(day).toMatchObject({ ...expected, expected: true, leavePortion: leave.portion });
+      expect(day?.leaveRequestId).toBe(leave.requestId);
+    },
+  );
+
+  it('keeps the status of a half day from its events: absent, pending, open', () => {
+    for (const leave of [MORNING, AFTERNOON]) {
+      expect(compute({ leave }), leave.portion).toMatchObject({
+        status: 'absent',
+        expected: true,
+        leavePortion: leave.portion,
+      });
+      expect(compute({ leave, now: at('11:00') })?.status, leave.portion).toBe('pending');
+      expect(
+        compute({ leave, events: events([['in', at('12:35')]]), now: at('13:00') })?.status,
+        leave.portion,
+      ).toBe('open');
+    }
+  });
+
+  it('rounds the midpoint down to the minute', () => {
+    // 08:00–16:59: 539 minutes, midpoint 12:29, so a morning leave is late after 12:39.
+    const odd: ScheduleSnapshot = { ...FIXED, day: { ...FIXED.day, end: '16:59' } };
+    const late = (time: string) =>
+      compute({
+        schedule: { id: 'odd', snapshot: odd },
+        leave: MORNING,
+        events: pair(time, '17:00'),
+      })?.lateMinutes;
+    expect(late('12:39')).toBe(0);
+    expect(late('12:40')).toBe(11);
+  });
+
+  it('halves the required minutes of a flexible day; a morning leave has no lateness', () => {
+    expect(compute({ ...FLEX, leave: MORNING, events: pair('14:00', '17:20') })).toMatchObject({
+      status: 'present',
+      lateMinutes: 0,
+      workedMinutes: 200,
+      shortMinutes: 40,
+    });
+    expect(compute({ ...FLEX, leave: AFTERNOON, events: pair('10:20', '14:20') })).toMatchObject({
+      status: 'present',
+      lateMinutes: 20,
+      workedMinutes: 240,
+      shortMinutes: 0,
+    });
+    expect(compute({ ...FLEX, leave: AFTERNOON })).toMatchObject({
+      status: 'absent',
+      expected: true,
+      shortMinutes: 0,
+    });
+  });
+
+  it('gives the same row for the same inputs', () => {
+    const input = { leave: MORNING, events: pair('12:45', '17:00') };
+    expect(compute(input)).toEqual(compute(input));
+    expect(compute({ leave: FULL })).toEqual(compute({ leave: FULL }));
+  });
+
+  it('clears the leave columns without leave', () => {
+    expect(compute()).toMatchObject({ leaveRequestId: null, leavePortion: null });
   });
 });

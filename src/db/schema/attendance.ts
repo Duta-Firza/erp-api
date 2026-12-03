@@ -445,6 +445,14 @@ export const ATTENDANCE_DAY_STATUSES = [
 ] as const;
 export type AttendanceDayStatus = (typeof ATTENDANCE_DAY_STATUSES)[number];
 
+/** The flags of a day: its events' flags, plus `clocked_on_leave` (ATT-13). */
+export const ATTENDANCE_DAY_FLAGS = [...ATTENDANCE_EVENT_FLAGS, 'clocked_on_leave'] as const;
+export type AttendanceDayFlag = (typeof ATTENDANCE_DAY_FLAGS)[number];
+
+/** How much of a day an approved leave takes (ATT-13): the whole day, the morning or the afternoon. */
+export const ATTENDANCE_LEAVE_PORTIONS = ['full', 'first_half', 'second_half'] as const;
+export type AttendanceLeavePortion = (typeof ATTENDANCE_LEAVE_PORTIONS)[number];
+
 /** The schedule a day was first computed with (ATT-07): editing a schedule never rewrites it. */
 export interface ScheduleSnapshot {
   readonly type: ScheduleType;
@@ -463,7 +471,9 @@ export interface ScheduleSnapshot {
 /**
  * Daily attendance (ATT-07): one derived row per employee and attendance day. A tenant table with
  * forced RLS (`tenant_isolation`). Recomputation replaces rows and deletes those outside the
- * employment; rows hold no coordinates and are kept without limit.
+ * employment; rows hold no coordinates and are kept without limit. ATT-13 adds the approved leave
+ * of the day (`leave_request_id`, `leave_portion`); there is no foreign key to `leave_requests`,
+ * because attendance never depends on leave (ADR 0010).
  */
 export const attendanceDays = pgTable(
   'attendance_days',
@@ -488,10 +498,14 @@ export const attendanceDays = pgTable(
     earlyOutMinutes: integer().notNull().default(0),
     shortMinutes: integer().notNull().default(0),
     eventCount: integer().notNull().default(0),
-    flags: text().array().$type<AttendanceEventFlag[]>().notNull().default(sql`'{}'`),
+    flags: text().array().$type<AttendanceDayFlag[]>().notNull().default(sql`'{}'`),
     computedAt: timestamptz().notNull().defaultNow(),
     /** ATT-11: when the clock-out reminder was sent (at most one per day); kept on recomputation. */
     clockOutRemindedAt: timestamptz(),
+    /** ATT-13: the approved leave request covering the day, if any. */
+    leaveRequestId: uuid(),
+    /** ATT-13: `full`, `first_half` or `second_half`; set together with `leave_request_id`. */
+    leavePortion: text().$type<AttendanceLeavePortion>(),
   },
   (t): PgTableExtraConfigValue[] => [
     unique('attendance_days_company_id_id_key').on(t.companyId, t.id),
@@ -521,7 +535,15 @@ export const attendanceDays = pgTable(
     ),
     check(
       'attendance_days_flags',
-      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual}'::text[]`,
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline,manual,clocked_on_leave}'::text[]`,
+    ),
+    check(
+      'attendance_days_leave_portion',
+      sql`${t.leavePortion} in ('full', 'first_half', 'second_half')`,
+    ),
+    check(
+      'attendance_days_leave',
+      sql`(${t.leaveRequestId} is null) = (${t.leavePortion} is null)`,
     ),
   ],
 );

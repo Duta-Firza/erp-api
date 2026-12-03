@@ -1,4 +1,5 @@
-import type { AttendanceDayStatus } from '../../db/schema';
+import type { AttendanceDayStatus, AttendanceLeavePortion } from '../../db/schema';
+import { leaveAmount } from '../leave/leave-days';
 import { addDays, datesBetween } from '../time/local-time';
 
 /** One day of "My attendance" (ATT-08), from a stored row or built from the resolvers. */
@@ -13,6 +14,8 @@ export interface MonthDay {
   readonly workedMinutes: number;
   readonly lateMinutes: number;
   readonly earlyOutMinutes: number;
+  /** The day's approved leave (ATT-13). */
+  readonly leavePortion: AttendanceLeavePortion | null;
 }
 
 /** The monthly summary tiles (ATT-08), for the month up to today. */
@@ -32,6 +35,8 @@ export interface MonthSummary {
   readonly workedMinutes: number;
   /** Libur: observed holidays on working days. */
   readonly holidayDays: number;
+  /** Cuti (ATT-13): a full day of leave counts 1, a half day 0.5. */
+  readonly onLeaveDays: number;
 }
 
 const PRESENT: readonly AttendanceDayStatus[] = ['present', 'open', 'incomplete'];
@@ -49,6 +54,7 @@ export function monthSummary(days: readonly MonthDay[], today: string): MonthSum
     incompleteDays: count((day) => day.status === 'incomplete'),
     workedMinutes: past.reduce((sum, day) => sum + day.workedMinutes, 0),
     holidayDays: count((day) => day.holidayId !== null && day.workingDay),
+    onLeaveDays: past.reduce((sum, day) => sum + leaveAmount(day.leavePortion), 0),
   };
 }
 

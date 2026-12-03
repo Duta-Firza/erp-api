@@ -20,6 +20,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { HolidayCalendar } from '../holidays/holiday-calendar';
 import type { CalendarEntry } from '../holidays/holiday-rules';
 import { AttendanceJobs } from '../jobs/attendance-jobs';
+import { type DayLeave, LeaveDays, leaveOfDay } from '../leave/leave-days';
 import { AttendancePolicyService } from '../policy/attendance-policy.service';
 import type { AttendancePolicy } from '../policy/policy-rules';
 import { type ResolvedSchedule, ScheduleResolver } from '../schedules/schedule-resolver';
@@ -83,6 +84,9 @@ export interface TodayView {
   readonly timezone: Timezone;
   readonly schedule: { resolved: ResolvedSchedule; day: ScheduleDay } | null;
   readonly holiday: CalendarEntry | null;
+  /** ATT-13: the approved leave of the day. */
+  readonly leave: DayLeave | null;
+  /** False on days off, holidays and full days of leave. */
   readonly expectedToWork: boolean;
   readonly state: ClockState;
   readonly openEvent: EventView | null;
@@ -122,6 +126,7 @@ export class ClockService {
     private readonly calendar: HolidayCalendar,
     private readonly locations: WorkLocationsService,
     private readonly jobs: AttendanceJobs,
+    private readonly leaveDays: LeaveDays,
   ) {}
 
   /** The Today card. `403 NOT_AN_EMPLOYEE` without an active employment in the company. */
@@ -578,10 +583,16 @@ export class ClockService {
     const holiday = day.working
       ? await this.calendar.isObservedHoliday(companyId, localDate)
       : null;
+    // A full day of leave opens the clock as a holiday does (ATT-13).
+    const leave = day.working ? await this.leaveOn(companyId, employee.id, localDate) : null;
     const opensAt = earliestClockIn({
       scheduleType: resolved.schedule.type,
       day,
-      expectedToWork: day.working && holiday === null && employedOn(employee, localDate),
+      expectedToWork:
+        day.working &&
+        holiday === null &&
+        leave?.portion !== 'full' &&
+        employedOn(employee, localDate),
       date: localDate,
       timeZone: zone,
       clockInEarlyMinutes: policy.clockInEarlyMinutes,
@@ -612,6 +623,7 @@ export class ClockService {
     const resolved = await this.resolver.scheduleFor(companyId, employee.id, localDate);
     const day = resolved === null ? null : dayOn(resolved.week, localDate);
     const holiday = await this.calendar.isObservedHoliday(companyId, localDate);
+    const leave = await this.leaveOn(companyId, employee.id, localDate);
     const rows = await tx
       .select()
       .from(attendanceEvents)
@@ -630,7 +642,12 @@ export class ClockService {
       timezone,
       schedule: resolved === null || day === null ? null : { resolved, day },
       holiday,
-      expectedToWork: day?.working === true && holiday === null && employedOn(employee, localDate),
+      leave,
+      expectedToWork:
+        day?.working === true &&
+        holiday === null &&
+        leave?.portion !== 'full' &&
+        employedOn(employee, localDate),
       state: clockState(open, rows),
       openEvent:
         open === null
@@ -646,6 +663,22 @@ export class ClockService {
       },
       incompleteDays: await this.incompleteDays(tx, companyId, employee.id, localDateOf(zone, now)),
     };
+  }
+
+  /** ATT-13: the employee's approved leave on a date. */
+  private async leaveOn(
+    companyId: string,
+    employeeId: string,
+    date: string,
+  ): Promise<DayLeave | null> {
+    return leaveOfDay(
+      await this.leaveDays.approvedDays({
+        companyId,
+        employeeIds: [employeeId],
+        from: date,
+        to: date,
+      }),
+    );
   }
 
   /** ATT-11: the employee's incomplete days of the last week, for the Today notice. */

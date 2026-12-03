@@ -15,6 +15,7 @@ import {
   toAttendanceDay,
   toAttendanceMonth,
 } from '../days/day-view.schemas';
+import { toAttendanceDayLeave } from '../leave/leave-day.schemas';
 import { LocationViewAudit } from './location-view-audit';
 import {
   MemberDayParamDto,
@@ -47,8 +48,9 @@ export class TeamAttendanceController {
   @ApiOperation({
     summary: "The team's attendance of a day",
     description:
-      'The counts and the people in scope with their status, first in, last out, place and ' +
-      'flags. Days without a computed row have no status and are left out of the counts.',
+      'The counts and the people in scope with their status, first in, last out, place, flags ' +
+      'and approved leave. Days without a computed row have no status and are left out of the ' +
+      'counts, except a full day of leave, which counts as onLeave.',
   })
   @ZodResponse({ status: 200, type: TeamAttendanceDto, description: 'The day.' })
   @ApiProblems({
@@ -197,5 +199,6 @@ function toTeamPerson(person: TeamPersonView) {
             address: event.address,
           },
     flags: person.day?.flags ?? [],
+    leave: toAttendanceDayLeave(person.leave),
   };
 }

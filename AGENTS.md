@@ -150,7 +150,16 @@ restricted `request_attachment` purpose, withdrawal, cancellation requests);
 `LeaveApprovalHandlers` (`leave_request` and `leave_cancellation`); `LeaveRecountService`
 (`leave.requests.recount` after attendance's `WorkCalendarChanges` and people's employment date
 changes); the endpoints `/api/v1/me/leave/types`, `/api/v1/leave-requests` and
-`/api/v1/leave-cancellations/{id}/withdraw`. Setup, environment and conventions are in
+`/api/v1/leave-cancellations/{id}/withdraw`. Leave and attendance (ATT-13): the attendance port
+`LeaveDays` (`src/attendance/leave/`: the active days of approved requests, implemented and
+registered by leave's `LeaveAttendanceDays`, so any process that computes days imports
+`LeaveCoreModule`), `attendance_days.leave_request_id` and `leave_portion` and the day flag
+`clocked_on_leave`; `computeDay` makes a full day of leave `on_leave` (not expected, on any date)
+and measures a half day against `halfDayWindow` in `schedule-rules.ts` (the midpoint of a fixed
+day, half the required minutes of a flexible one); `leave` on Today, the day views, the team view
+(the `onLeave` tile) and the daily report; `onLeaveDays` on the month summary; the recap's
+`expectedDays`, `absentDays` and `onLeaveDays` in steps of 0.5; the leave column of the daily export
+and the half-day midpoint of the clock-out reminder. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands

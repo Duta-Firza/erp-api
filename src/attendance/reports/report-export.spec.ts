@@ -114,6 +114,7 @@ describe('the export columns (ATT-10)', () => {
     const row: DailyRow = {
       employee,
       day,
+      leave: null,
       firstInPlace: {
         nearestLocation: null,
         withinLocation: false,
@@ -132,6 +133,66 @@ describe('the export columns (ATT-10)', () => {
     expect(cell('firstInPlace')).toEqual({ kind: 'text', value: 'Jl. Sudirman' });
     expect(cell('lastOut')).toBeNull();
     expect(cell('flags')).toEqual({ kind: 'text', value: 'Di luar lokasi' });
+    expect(cell('leave')).toBeNull();
+  });
+
+  it('writes the leave type and portion of the daily view, and leave in halves (ATT-13)', () => {
+    const day = {
+      localDate: '2026-11-17',
+      timezone: 'Asia/Jakarta',
+      status: 'on_leave',
+      scheduleSnapshot: fixed,
+      firstInAt: null,
+      lastOutAt: null,
+      presenceMinutes: 0,
+      workedMinutes: 0,
+      lateMinutes: 0,
+      earlyOutMinutes: 0,
+      shortMinutes: 0,
+      flags: ['clocked_on_leave'],
+    } as unknown as AttendanceDayRow;
+    const leave = {
+      requestId: '0190f0f0-0000-7000-8000-000000000009',
+      leaveTypeName: 'Cuti tahunan',
+      leaveTypeColor: 'blue',
+      portion: 'full' as const,
+    };
+    const rows: DailyRow[] = [
+      { employee, day, leave, firstInPlace: null, lastOutPlace: null },
+      {
+        employee,
+        day: { ...day, status: 'present', flags: [] },
+        leave: { ...leave, portion: 'first_half' },
+        firstInPlace: null,
+        lastOutPlace: null,
+      },
+    ];
+    const index = DAILY_COLUMNS.indexOf('leave');
+    const id = dailySheet(rows, REPORT_LABELS.id);
+    expect(id.header[index]).toBe('Cuti');
+    expect(id.rows.map((row) => row[index])).toEqual([
+      { kind: 'text', value: 'Cuti tahunan' },
+      { kind: 'text', value: 'Cuti tahunan (½ hari, pagi)' },
+    ]);
+    expect(id.rows[0]?.[DAILY_COLUMNS.indexOf('status')]).toEqual({ kind: 'text', value: 'Cuti' });
+    expect(id.rows[0]?.[DAILY_COLUMNS.indexOf('flags')]).toEqual({
+      kind: 'text',
+      value: 'Absen saat cuti',
+    });
+    const en = dailySheet(
+      [{ ...rows[0], leave: { ...leave, portion: 'second_half' } } as DailyRow],
+      REPORT_LABELS.en,
+    );
+    expect(en.rows[0]?.[index]).toEqual({ kind: 'text', value: 'Cuti tahunan (½ day, afternoon)' });
+    const halves = recapSheet(
+      [{ ...recap, expectedDays: 19.5, absentDays: 0.5, onLeaveDays: 1.5 }],
+      REPORT_LABELS.id,
+    );
+    const cell = (column: (typeof RECAP_COLUMNS)[number]) =>
+      halves.rows[0]?.[RECAP_COLUMNS.indexOf(column)];
+    expect(cell('expectedDays')).toEqual({ kind: 'number', value: 19.5 });
+    expect(cell('absentDays')).toEqual({ kind: 'number', value: 0.5 });
+    expect(cell('onLeaveDays')).toEqual({ kind: 'number', value: 1.5 });
   });
 
   it('formats schedules, places and times', () => {

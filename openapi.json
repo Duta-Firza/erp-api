@@ -2549,7 +2549,7 @@
     },
     "/api/v1/attendance/team": {
       "get": {
-        "description": "The counts and the people in scope with their status, first in, last out, place and flags. Days without a computed row have no status and are left out of the counts.",
+        "description": "The counts and the people in scope with their status, first in, last out, place, flags and approved leave. Days without a computed row have no status and are left out of the counts, except a full day of leave, which counts as onLeave.",
         "operationId": "getTeamAttendance",
         "parameters": [
           {
@@ -15412,7 +15412,7 @@
           },
           "flags": {
             "items": {
-              "$ref": "#/components/schemas/AttendanceEventFlag"
+              "$ref": "#/components/schemas/AttendanceDayFlag"
             },
             "type": "array"
           },
@@ -15434,6 +15434,14 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "leave": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayLeave"
+              }
+            ],
+            "nullable": true
           },
           "presenceMinutes": {
             "maximum": 9007199254740991,
@@ -15508,12 +15516,13 @@
           "lateMinutes",
           "earlyOutMinutes",
           "shortMinutes",
-          "flags"
+          "flags",
+          "leave"
         ],
         "type": "object"
       },
       "AttendanceDay": {
-        "description": "One attendance day (ATT-07, ATT-08).",
+        "description": "One attendance day (ATT-07, ATT-08, ATT-13).",
         "properties": {
           "date": {
             "example": "2026-12-25",
@@ -15532,7 +15541,7 @@
             "type": "integer"
           },
           "expected": {
-            "description": "A working day, no holiday, employed.",
+            "description": "A working day, no holiday, employed, not a full day of leave.",
             "type": "boolean"
           },
           "firstInAt": {
@@ -15544,7 +15553,7 @@
           "flags": {
             "description": "The union of the day's flags.",
             "items": {
-              "$ref": "#/components/schemas/AttendanceEventFlag"
+              "$ref": "#/components/schemas/AttendanceDayFlag"
             },
             "type": "array"
           },
@@ -15584,6 +15593,14 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "leave": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayLeave"
+              }
+            ],
+            "nullable": true
           },
           "presenceMinutes": {
             "maximum": 9007199254740991,
@@ -15636,7 +15653,7 @@
                 "$ref": "#/components/schemas/AttendanceDayStatus"
               }
             ],
-            "description": "Null for future days and days without a computed row: the plan only.",
+            "description": "Null for future days and days without a computed row: the plan only (`on_leave` for a full day of approved leave).",
             "nullable": true
           },
           "timezone": {
@@ -15668,7 +15685,8 @@
           "earlyOutMinutes",
           "shortMinutes",
           "eventCount",
-          "flags"
+          "flags",
+          "leave"
         ],
         "type": "object"
       },
@@ -15691,8 +15709,48 @@
         ],
         "type": "object"
       },
+      "AttendanceDayFlag": {
+        "description": "The flags of a day: its events' flags (see AttendanceEventFlag), plus `clocked_on_leave` (clock events on a full day of leave, ATT-13: \"Anda absen pada hari cuti\").",
+        "enum": [
+          "outside_location",
+          "low_accuracy",
+          "no_location",
+          "offline",
+          "manual",
+          "clocked_on_leave"
+        ],
+        "type": "string"
+      },
+      "AttendanceDayLeave": {
+        "description": "The approved leave of a day (ATT-13). Two half days of different requests show as one full day, named after the morning request.",
+        "properties": {
+          "leaveTypeColor": {
+            "description": "The leave type colour (LEV-01).",
+            "type": "string"
+          },
+          "leaveTypeName": {
+            "type": "string"
+          },
+          "portion": {
+            "$ref": "#/components/schemas/AttendanceLeavePortion"
+          },
+          "requestId": {
+            "description": "The leave request (\"Lihat pengajuan cuti\").",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "leaveTypeName",
+          "leaveTypeColor",
+          "portion"
+        ],
+        "type": "object"
+      },
       "AttendanceDayStatus": {
-        "description": "`pending` (expected, not clocked in yet), `open` (clocked in), `present`, `incomplete` (a clock-in never closed), `absent`, `holiday`, `day_off`; `on_leave` later (ATT-13).",
+        "description": "`pending` (expected, not clocked in yet), `open` (clocked in), `present`, `incomplete` (a clock-in never closed), `absent`, `holiday`, `day_off`, `on_leave` (a full day of approved leave, ATT-13).",
         "enum": [
           "pending",
           "open",
@@ -16076,6 +16134,15 @@
         ],
         "type": "string"
       },
+      "AttendanceLeavePortion": {
+        "description": "`full` (the whole day), `first_half` (morning), `second_half` (afternoon).",
+        "enum": [
+          "full",
+          "first_half",
+          "second_half"
+        ],
+        "type": "string"
+      },
       "AttendanceLocationRef": {
         "properties": {
           "code": {
@@ -16189,6 +16256,11 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "onLeaveDays": {
+            "description": "Cuti (ATT-13): a full day of leave counts 1, a half day 0.5.",
+            "multipleOf": 0.5,
+            "type": "number"
+          },
           "presentDays": {
             "description": "Hadir: present, open and incomplete.",
             "maximum": 9007199254740991,
@@ -16209,7 +16281,8 @@
           "absentDays",
           "incompleteDays",
           "workedMinutes",
-          "holidayDays"
+          "holidayDays",
+          "onLeaveDays"
         ],
         "type": "object"
       },
@@ -16323,9 +16396,9 @@
       "AttendanceRecapRow": {
         "properties": {
           "absentDays": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
+            "description": "In steps of 0.5: an absent day with a half day of leave counts 0.5 (ATT-13).",
+            "multipleOf": 0.5,
+            "type": "number"
           },
           "earlyOutDays": {
             "maximum": 9007199254740991,
@@ -16341,10 +16414,9 @@
             "$ref": "#/components/schemas/AttendanceReportEmployee"
           },
           "expectedDays": {
-            "description": "Expected working days up to today.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
+            "description": "Expected working days up to today, in steps of 0.5: a day with a half day of leave counts 0.5, a full day of leave 0 (ATT-13).",
+            "multipleOf": 0.5,
+            "type": "number"
           },
           "flaggedEvents": {
             "description": "Clock events of the period with these flags.",
@@ -16394,10 +16466,9 @@
             "type": "integer"
           },
           "onLeaveDays": {
-            "description": "ATT-13; zero until leave exists.",
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer"
+            "description": "Cuti (ATT-13): a full day of approved leave counts 1, a half day 0.5.",
+            "multipleOf": 0.5,
+            "type": "number"
           },
           "presentDays": {
             "description": "Present, open and incomplete days.",
@@ -16560,6 +16631,7 @@
             "type": "array"
           },
           "expectedToWork": {
+            "description": "False on days off, holidays and full days of leave.",
             "type": "boolean"
           },
           "holiday": {
@@ -16606,6 +16678,15 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "leave": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayLeave"
+              }
+            ],
+            "description": "ATT-13: the approved leave of that day (\"Hari ini Anda cuti\", \"Cuti setengah hari\"). The clock stays available. On a fixed schedule a half day moves the start (morning leave) or the end (afternoon leave) to the midpoint, start + (end − start) / 2 rounded down.",
+            "nullable": true
           },
           "localDate": {
             "description": "Today in the attendance timezone, or the open clock-in's day while it is open.",
@@ -16683,6 +16764,7 @@
           "timezone",
           "schedule",
           "holiday",
+          "leave",
           "expectedToWork",
           "state",
           "openEvent",
@@ -23981,6 +24063,11 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "onLeave": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "pending": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -23998,7 +24085,8 @@
           "pending",
           "absent",
           "incomplete",
-          "off"
+          "off",
+          "onLeave"
         ],
         "type": "object"
       },
@@ -24216,7 +24304,7 @@
           },
           "flags": {
             "items": {
-              "$ref": "#/components/schemas/AttendanceEventFlag"
+              "$ref": "#/components/schemas/AttendanceDayFlag"
             },
             "type": "array"
           },
@@ -24230,6 +24318,15 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "leave": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceDayLeave"
+              }
+            ],
+            "description": "ATT-13: \"Cuti\" with the type on a full day, \"½ cuti\" on a half day.",
+            "nullable": true
           },
           "place": {
             "description": "The day's latest clock event, for the place label. No coordinates.",
@@ -24295,19 +24392,21 @@
           "lateMinutes",
           "earlyOutMinutes",
           "place",
-          "flags"
+          "flags",
+          "leave"
         ],
         "type": "object"
       },
       "TeamFilter": {
-        "description": "The count tiles: present (Hadir: present, open, incomplete), late, pending, absent, incomplete, off (holiday and day off).",
+        "description": "The count tiles: present (Hadir: present, open, incomplete), late, pending, absent, incomplete, off (holiday and day off), onLeave (Cuti: a full day of approved leave, ATT-13; never counted as pending, absent or off).",
         "enum": [
           "present",
           "late",
           "pending",
           "absent",
           "incomplete",
-          "off"
+          "off",
+          "onLeave"
         ],
         "type": "string"
       },

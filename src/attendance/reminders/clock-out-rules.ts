@@ -1,4 +1,5 @@
-import type { ScheduleSnapshot } from '../../db/schema';
+import type { AttendanceLeavePortion, ScheduleSnapshot } from '../../db/schema';
+import { halfDayWindow, midpointMinutes } from '../schedules/schedule-rules';
 import { addDays, minutesOfTime, zonedInstant } from '../time/local-time';
 
 /** Days off and holidays: the clock-in plus nine hours (ATT-11). */
@@ -14,29 +15,43 @@ export interface OpenDay {
   readonly expected: boolean;
   readonly schedule: ScheduleSnapshot | null;
   readonly firstInAt: Date;
+  /** ATT-13: the day's approved leave. */
+  readonly leavePortion: AttendanceLeavePortion | null;
 }
 
 /**
  * When the employee was expected to stop (ATT-11): the scheduled end on fixed working days (the
  * next date when the end is not after the start), the first clock-in plus the required minutes and
  * the break on flexible working days, and the first clock-in plus nine hours otherwise (days off,
- * holidays, days without a schedule).
+ * holidays, days without a schedule). A full day of leave follows the day-off rule; a half day
+ * measures the half-day window (ATT-13): an afternoon leave ends a fixed day at its midpoint (a
+ * morning leave keeps its end), and a flexible day needs half the required minutes.
  */
 export function expectedEnd(day: OpenDay): Date {
   const schedule = day.schedule;
   const plus = (minutes: number) => new Date(day.firstInAt.getTime() + minutes * MINUTE_MS);
-  if (schedule === null || !day.expected || !schedule.day.working) {
+  if (schedule === null || !day.expected || !schedule.day.working || day.leavePortion === 'full') {
     return plus(DAY_OFF_SHIFT_MINUTES);
   }
   if (schedule.type === 'flexible') {
-    return plus((schedule.day.requiredMinutes ?? DAY_OFF_SHIFT_MINUTES) + schedule.breakMinutes);
+    const required =
+      day.leavePortion === null
+        ? schedule.day.requiredMinutes
+        : halfDayWindow(schedule.type, schedule.day, day.leavePortion).requiredMinutes;
+    return plus((required ?? DAY_OFF_SHIFT_MINUTES) + schedule.breakMinutes);
   }
   const { start, end } = schedule.day;
   if (start === null || end === null) {
     return plus(DAY_OFF_SHIFT_MINUTES);
   }
-  const endDate = minutesOfTime(end) > minutesOfTime(start) ? day.date : addDays(day.date, 1);
-  return zonedInstant(endDate, minutesOfTime(end), day.timeZone);
+  // Minutes after the attendance day's midnight: an end not after the start is on the next date.
+  const endMinutes =
+    day.leavePortion === 'second_half'
+      ? (midpointMinutes(schedule.day) ?? minutesOfTime(end))
+      : minutesOfTime(end) > minutesOfTime(start)
+        ? minutesOfTime(end)
+        : minutesOfTime(end) + 24 * 60;
+  return zonedInstant(day.date, endMinutes, day.timeZone);
 }
 
 /**

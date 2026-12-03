@@ -1,4 +1,5 @@
-import type { AttendanceDayStatus } from '../../db/schema';
+import type { AttendanceDayStatus, AttendanceLeavePortion } from '../../db/schema';
+import { leaveAmount } from '../leave/leave-days';
 import { addDays, daysBetween } from '../time/local-time';
 
 /** The three report views (ATT-10): one row per employee, per employee and day, per clock event. */
@@ -59,11 +60,13 @@ export interface RecapDay {
   readonly earlyOutMinutes: number;
   readonly shortMinutes: number;
   readonly workedMinutes: number;
+  /** ATT-13: the day's approved leave. */
+  readonly leavePortion: AttendanceLeavePortion | null;
 }
 
 /** The recap of one employee over the period (ATT-10). */
 export interface RecapTotals {
-  /** Expected working days up to today. */
+  /** Expected working days up to today; a half day of leave counts 0.5 (ATT-13). */
   readonly expectedDays: number;
   /** Present, open and incomplete days (as "Hadir" in ATT-08). */
   readonly presentDays: number;
@@ -74,25 +77,34 @@ export interface RecapTotals {
   /** Flexible days short of the required minutes. */
   readonly shortDays: number;
   readonly shortMinutes: number;
+  /** Absent days; an absent day with a half day of leave counts 0.5 (ATT-13). */
   readonly absentDays: number;
   readonly incompleteDays: number;
   /** Observed holidays on working days. */
   readonly holidayDays: number;
-  /** ATT-13; zero until leave exists. */
+  /** ATT-13: a full day of leave counts 1, a half day 0.5. */
   readonly onLeaveDays: number;
   readonly workedMinutes: number;
 }
 
 const PRESENT: readonly AttendanceDayStatus[] = ['present', 'open', 'incomplete'];
 
-/** Adds up the stored days of one employee up to (and including) `today`. */
+/** What a day counts toward the expected and absent days: half with a half day of leave. */
+function workShare(day: RecapDay): number {
+  return 1 - leaveAmount(day.leavePortion);
+}
+
+/**
+ * Adds up the stored days of one employee up to (and including) `today`. `expectedDays`,
+ * `absentDays` and `onLeaveDays` are in steps of 0.5 (ATT-13).
+ */
 export function recapOf(days: readonly RecapDay[], today: string): RecapTotals {
   const past = days.filter((day) => day.date <= today);
   const count = (test: (day: RecapDay) => boolean) => past.filter(test).length;
   const sum = (pick: (day: RecapDay) => number) =>
     past.reduce((total, day) => total + pick(day), 0);
   return {
-    expectedDays: count((day) => day.expected),
+    expectedDays: sum((day) => (day.expected ? workShare(day) : 0)),
     presentDays: count((day) => PRESENT.includes(day.status)),
     lateDays: count((day) => day.lateMinutes > 0),
     lateMinutes: sum((day) => day.lateMinutes),
@@ -100,10 +112,10 @@ export function recapOf(days: readonly RecapDay[], today: string): RecapTotals {
     earlyOutMinutes: sum((day) => day.earlyOutMinutes),
     shortDays: count((day) => day.shortMinutes > 0),
     shortMinutes: sum((day) => day.shortMinutes),
-    absentDays: count((day) => day.status === 'absent'),
+    absentDays: sum((day) => (day.status === 'absent' ? workShare(day) : 0)),
     incompleteDays: count((day) => day.status === 'incomplete'),
     holidayDays: count((day) => day.status === 'holiday'),
-    onLeaveDays: count((day) => day.status === 'on_leave'),
+    onLeaveDays: sum((day) => leaveAmount(day.leavePortion)),
     workedMinutes: sum((day) => day.workedMinutes),
   };
 }

@@ -5,9 +5,10 @@ import {
   instantSchema,
   timezoneSchema,
 } from '../../common/schemas/common.schemas';
-import { ATTENDANCE_DAY_STATUSES } from '../../db/schema';
-import { attendanceEventFlagSchema, attendanceEventSchema } from '../clock/clock.schemas';
+import { ATTENDANCE_DAY_FLAGS, ATTENDANCE_DAY_STATUSES } from '../../db/schema';
+import { attendanceEventSchema } from '../clock/clock.schemas';
 import { holidayScopeSchema, holidayTypeSchema } from '../holidays/holiday.schemas';
+import { attendanceDayLeaveSchema, toAttendanceDayLeave } from '../leave/leave-day.schemas';
 import { scheduleDaySchema, scheduleTypeSchema } from '../schedules/schedule.schemas';
 import type { DayView, MonthView } from './attendance-day-reader';
 
@@ -15,7 +16,15 @@ export const attendanceDayStatusSchema = z.enum(ATTENDANCE_DAY_STATUSES).meta({
   id: 'AttendanceDayStatus',
   description:
     '`pending` (expected, not clocked in yet), `open` (clocked in), `present`, `incomplete` ' +
-    '(a clock-in never closed), `absent`, `holiday`, `day_off`; `on_leave` later (ATT-13).',
+    '(a clock-in never closed), `absent`, `holiday`, `day_off`, `on_leave` (a full day of ' +
+    'approved leave, ATT-13).',
+});
+
+export const attendanceDayFlagSchema = z.enum(ATTENDANCE_DAY_FLAGS).meta({
+  id: 'AttendanceDayFlag',
+  description:
+    "The flags of a day: its events' flags (see AttendanceEventFlag), plus `clocked_on_leave` " +
+    '(clock events on a full day of leave, ATT-13: "Anda absen pada hari cuti").',
 });
 
 export const attendanceDaySchema = z
@@ -23,9 +32,13 @@ export const attendanceDaySchema = z
     date: calendarDateSchema,
     timezone: timezoneSchema,
     status: attendanceDayStatusSchema.nullable().meta({
-      description: 'Null for future days and days without a computed row: the plan only.',
+      description:
+        'Null for future days and days without a computed row: the plan only (`on_leave` for a ' +
+        'full day of approved leave).',
     }),
-    expected: z.boolean().meta({ description: 'A working day, no holiday, employed.' }),
+    expected: z
+      .boolean()
+      .meta({ description: 'A working day, no holiday, employed, not a full day of leave.' }),
     workingDay: z.boolean().meta({ description: 'The schedule makes it a working day.' }),
     holiday: z
       .object({
@@ -53,11 +66,10 @@ export const attendanceDaySchema = z
     earlyOutMinutes: z.number().int(),
     shortMinutes: z.number().int(),
     eventCount: z.number().int(),
-    flags: z
-      .array(attendanceEventFlagSchema)
-      .meta({ description: "The union of the day's flags." }),
+    flags: z.array(attendanceDayFlagSchema).meta({ description: "The union of the day's flags." }),
+    leave: attendanceDayLeaveSchema.nullable(),
   })
-  .meta({ id: 'AttendanceDay', description: 'One attendance day (ATT-07, ATT-08).' });
+  .meta({ id: 'AttendanceDay', description: 'One attendance day (ATT-07, ATT-08, ATT-13).' });
 
 export const attendanceMonthSummarySchema = z
   .object({
@@ -69,6 +81,9 @@ export const attendanceMonthSummarySchema = z
     incompleteDays: z.number().int(),
     workedMinutes: z.number().int(),
     holidayDays: z.number().int().meta({ description: 'Holidays on working days.' }),
+    onLeaveDays: z.number().multipleOf(0.5).meta({
+      description: 'Cuti (ATT-13): a full day of leave counts 1, a half day 0.5.',
+    }),
   })
   .meta({ id: 'AttendanceMonthSummary', description: 'The month up to today.' });
 
@@ -134,6 +149,7 @@ export function toAttendanceDay(day: DayView) {
     shortMinutes: day.shortMinutes,
     eventCount: day.eventCount,
     flags: day.flags,
+    leave: toAttendanceDayLeave(day.leave),
   };
 }
 

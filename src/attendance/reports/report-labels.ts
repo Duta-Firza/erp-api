@@ -1,7 +1,8 @@
 import type {
+  AttendanceDayFlag,
   AttendanceDayStatus,
-  AttendanceEventFlag,
   AttendanceEventSource,
+  AttendanceLeavePortion,
   ClockEventKind,
   EmploymentType,
   Locale,
@@ -40,6 +41,7 @@ export const DAILY_COLUMNS = [
   'department',
   'date',
   'status',
+  'leave',
   'schedule',
   'firstIn',
   'firstInPlace',
@@ -91,7 +93,9 @@ export interface ReportLabels {
   readonly statuses: Readonly<Record<AttendanceDayStatus, string>>;
   readonly kinds: Readonly<Record<ClockEventKind, string>>;
   readonly sources: Readonly<Record<AttendanceEventSource, string>>;
-  readonly flags: Readonly<Record<AttendanceEventFlag, string>>;
+  readonly flags: Readonly<Record<AttendanceDayFlag, string>>;
+  /** ATT-13: the daily view's leave cell, from the type name and the portion. */
+  readonly leave: (leaveTypeName: string, portion: AttendanceLeavePortion) => string;
   readonly employmentTypes: Readonly<Record<EmploymentType, string>>;
   readonly workArrangements: Readonly<Record<WorkArrangement, string>>;
   readonly yes: string;
@@ -144,6 +148,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         department: 'Departemen',
         date: 'Tanggal',
         status: 'Status',
+        leave: 'Cuti',
         schedule: 'Jadwal',
         firstIn: 'Masuk',
         firstInPlace: 'Tempat masuk',
@@ -195,7 +200,12 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       no_location: 'Tanpa lokasi',
       offline: 'Offline',
       manual: 'Manual',
+      clocked_on_leave: 'Absen saat cuti',
     },
+    leave: (name, portion) =>
+      portion === 'full'
+        ? name
+        : `${name} (½ hari, ${portion === 'first_half' ? 'pagi' : 'siang'})`,
     employmentTypes: {
       permanent: 'Tetap',
       contract: 'Kontrak',
@@ -249,6 +259,7 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
         department: 'Department',
         date: 'Date',
         status: 'Status',
+        leave: 'Leave',
         schedule: 'Schedule',
         firstIn: 'In',
         firstInPlace: 'In place',
@@ -300,7 +311,12 @@ export const REPORT_LABELS: Readonly<Record<Locale, ReportLabels>> = {
       no_location: 'No location',
       offline: 'Offline',
       manual: 'Manual',
+      clocked_on_leave: 'Clocked in on leave',
     },
+    leave: (name, portion) =>
+      portion === 'full'
+        ? name
+        : `${name} (½ day, ${portion === 'first_half' ? 'morning' : 'afternoon'})`,
     employmentTypes: {
       permanent: 'Permanent',
       contract: 'Contract',

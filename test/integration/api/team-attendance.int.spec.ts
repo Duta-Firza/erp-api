@@ -148,6 +148,7 @@ describe('GET /api/v1/attendance/team', () => {
       absent: 1,
       incomplete: 0,
       off: 0,
+      onLeave: 0,
     });
 
     const all = await teamOf(people.andi, '&scope=all');

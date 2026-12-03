@@ -114,6 +114,8 @@ export function dailySheet(rows: readonly DailyRow[], labels: ReportLabels): Exp
     department: (row) => text(row.employee.department?.name),
     date: (row) => date(row.day.localDate),
     status: (row) => text(labels.statuses[row.day.status]),
+    leave: (row) =>
+      text(row.leave === null ? null : labels.leave(row.leave.leaveTypeName, row.leave.portion)),
     schedule: (row) => text(scheduleLabel(row.day.scheduleSnapshot, labels)),
     firstIn: (row) => time(row, row.day.firstInAt),
     firstInPlace: (row) => text(placeLabel(row.firstInPlace, labels)),
