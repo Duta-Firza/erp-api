@@ -1,5 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { type DynamicModule, Module } from '@nestjs/common';
+import { AttendanceWorkerModule } from './attendance/attendance-worker.module';
 import { LifecycleLogger } from './common/lifecycle/lifecycle-logger';
 import { ConfigModule } from './config/config.module';
 import type { AppEnv } from './config/env';
@@ -36,6 +37,7 @@ export class WorkerModule {
         StorageWorkerModule,
         IamWorkerModule,
         PeopleWorkerModule,
+        AttendanceWorkerModule,
       ],
       providers: [LifecycleLogger, SystemProcessor],
     };

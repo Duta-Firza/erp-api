@@ -121,7 +121,10 @@ managers. `rina.wijaya@example.test` is employed by both DF and DF18. `siti.raha
 Sample holidays (ATT-01) for the current year, named "… (contoh)" (no official list ships with the
 code): five group holidays and "Ulang Tahun DF (contoh)" for DF. Every company has the default
 schedule "Reguler"; DF also has "Fleksibel" (flexible, 8 hours, latest start 10:00), assigned to
-Dewi Lestari and Rina Wijaya from the first day of the current month. Employees sign in as
+Dewi Lestari and Rina Wijaya from the first day of the current month. Andi Pratama, Budi Santoso
+and Dewi Lestari (DF) have accepted the location notice and have clock events on the five working
+days before the seed ran; Siti Rahayu has no consent and no event, to try the first clock-in.
+Employees sign in as
 `<first>.<last>@example.test` (for example `andi.pratama@example.test`, manager of DF operations),
 except `wahyu.saputra@example.test` and `lina.marlina@example.test` of DFT, who have no password yet:
 invite them (IAM-03) and activate through the link in Mailpit.
@@ -177,6 +180,10 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/employee-schedules/{id}/end` | Tenant (ATT-02, `attendance.schedule.manage`): `{ effectiveTo }`; `422 SCHEDULE_END_INVALID` before the start or overlapping the next assignment. |
 | `GET /api/v1/employees/{id}/schedule`, `/schedules` | Tenant (ATT-02, `attendance.schedule.read`): the schedule in force `?date=` (default: today in the employee's attendance timezone) with its `source` (`assignment` or `default`), and the assignment history, newest first. |
 | `GET`, `PATCH /api/v1/attendance-policy` | Tenant (ATT-03, `attendance.policy.read` / `.update`: Company Admin, HR Admin): `{ requireLocation, locationMode: record \| flag, flaggedArrangements, noteRequiredWhenFlagged, accuracyThresholdM (10–1000), clockInEarlyMinutes (0–720 or null), maxShiftHours (4–24), allowOffline, offlineMaxAgeHours (1–168), locationRetentionDays (90–1825), updatedAt }`. One row per company, created with it (defaults: `true`, `flag`, `[office]`, `false`, 100, 120, 16, `true`, 72, 365); `GET` falls back to the defaults (`updatedAt: null`). `422 LOCATION_MODE_NOT_AVAILABLE` for `enforce`. |
+| `GET /api/v1/me/attendance/today` | Tenant, session only (ATT-04): `{ serverTime, localDate, timezone, schedule \| null, holiday \| null, expectedToWork, state: not_clocked_in \| clocked_in \| clocked_out, openEvent \| null, events, policy: { requireLocation, accuracyThresholdM, noteRequiredWhenFlagged, locationMode, locationRetentionDays }, consent: { required, version } }`. While a clock-in is open, `localDate` is its attendance day. `403 NOT_AN_EMPLOYEE` without an active employment (the web hides the card). |
+| `GET /api/v1/me/attendance/events` | Tenant, session only (ATT-04): `?from=&to=` (attendance days, default today, at most 31 days) → own events with coordinates, oldest first. `422 DATE_RANGE_INVALID`, `DATE_RANGE_TOO_LONG`. |
+| `POST /api/v1/attendance/consent` | Tenant (ATT-04, `attendance.event.create`, implicit `employee` role): `{ version }` → `204`, once per version (`422 CONSENT_VERSION_INVALID`). |
+| `POST /api/v1/attendance/events` | Tenant (ATT-04, `attendance.event.create`): header `Idempotency-Key` (1–128 visible ASCII), `{ kind: in \| out, location: { latitude, longitude, accuracyM } \| null, note?, deviceTime }` → `201 { event, today }`, or `200` with the original event for the same key and payload. Server time, the attendance day and timezone (the assigned work location's, else the company's; a clock-out keeps its clock-in's day), the nearest active location (haversine), `distanceM`, `withinLocation` and the flags `outside_location`, `low_accuracy`, `no_location`. Errors: `403 NOT_AN_EMPLOYEE`; `409 IDEMPOTENCY_KEY_REUSED`, `CONSENT_REQUIRED`, `ALREADY_CLOCKED_IN`, `NOT_CLOCKED_IN`, `DAILY_EVENT_LIMIT` (20 per day); `422 IDEMPOTENCY_KEY_REQUIRED`, `EMPLOYMENT_NOT_STARTED` (`joinDate`), `LOCATION_REQUIRED`, `CLOCK_IN_TOO_EARLY` (`opensAt`), `NOTE_REQUIRED` (`flags`). Audit entries carry `{ kind, source, withinLocation, flags }`, never coordinates. |
 | `GET /api/v1/me/employment` | Tenant, session only: the signed-in user's own employee record in the active company. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
 | `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
@@ -205,7 +212,11 @@ company timezone: one schedule per timezone, one tenant transaction per company)
 employee imports (PPL-04) on the `people-imports` queue: `people.import.validate` and
 `people.import.commit` (tenant context, progress in `processed_rows`, retried when they run before
 the request that queued them has committed) and the daily `people.import.cleanup` (03:00 Jakarta
-time: imports older than 30 days and their rows are deleted, their files soft-deleted).
+time: imports older than 30 days and their rows are deleted, their files soft-deleted). On the
+`attendance` queue it removes the location data of clock events past each company's retention
+(`attendance.location.anonymize`, ATT-04): hourly, each run handles the companies whose local hour
+is 02, in batches of 500, with one `attendance_policy · anonymize` audit entry (the count) per
+company that changed, so a second run changes nothing.
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
 

@@ -7,6 +7,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   type PgTableExtraConfigValue,
   pgTable,
   text,
@@ -14,9 +15,9 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { timestamptz } from './columns';
+import { bytea, type Timezone, timestamptz } from './columns';
 import { users } from './iam';
-import { companies } from './org';
+import { companies, workLocations } from './org';
 import { employees, type WorkArrangement } from './people';
 
 export const HOLIDAY_TYPES = ['national', 'collective_leave', 'company'] as const;
@@ -276,3 +277,145 @@ export const attendancePolicies = pgTable(
 );
 
 export type AttendancePolicyRow = typeof attendancePolicies.$inferSelect;
+
+/** The version of the consent text an employee accepted (ATT-04). */
+export const attendanceConsents = pgTable(
+  'attendance_consents',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    version: integer().notNull(),
+    acceptedAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('attendance_consents_company_employee_version_key').on(
+      t.companyId,
+      t.employeeId,
+      t.version,
+    ),
+    foreignKey({
+      name: 'attendance_consents_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    check('attendance_consents_version', sql`${t.version} >= 1`),
+  ],
+);
+
+export type AttendanceConsentRow = typeof attendanceConsents.$inferSelect;
+
+export const CLOCK_EVENT_KINDS = ['in', 'out'] as const;
+export type ClockEventKind = (typeof CLOCK_EVENT_KINDS)[number];
+
+export const ATTENDANCE_EVENT_FLAGS = [
+  'outside_location',
+  'low_accuracy',
+  'no_location',
+  'offline',
+] as const;
+export type AttendanceEventFlag = (typeof ATTENDANCE_EVENT_FLAGS)[number];
+
+/** `online` now; `offline` (ATT-06) and `native` later. */
+export const ATTENDANCE_EVENT_SOURCES = ['online', 'offline', 'native'] as const;
+export type AttendanceEventSource = (typeof ATTENDANCE_EVENT_SOURCES)[number];
+
+/** The device of a clock event, from the IAM-04 user-agent parser. No fingerprinting. */
+export interface AttendanceEventDevice {
+  readonly label: string | null;
+  readonly kind: 'desktop' | 'mobile' | 'tablet' | 'unknown';
+}
+
+/**
+ * Clock events (ATT-04): append-only. A tenant table: forced RLS with `tenant_isolation`. `erp_app`
+ * may not delete rows, and may update only the columns that anonymization and geocoding (ATT-05)
+ * change, so a clock event cannot be rewritten; corrections come as new records (ATT-12).
+ */
+export const attendanceEvents = pgTable(
+  'attendance_events',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    kind: text().$type<ClockEventKind>().notNull(),
+    /** Server time for online events (authoritative). */
+    occurredAt: timestamptz().notNull(),
+    /** What the device reported, for reference. */
+    deviceTime: timestamptz(),
+    /** The attendance day: a clock-out belongs to the day of the clock-in it closes. */
+    localDate: date({ mode: 'string' }).notNull(),
+    /** The attendance timezone used. */
+    timezone: text().$type<Timezone>().notNull(),
+    latitude: numeric({ precision: 9, scale: 6, mode: 'number' }),
+    longitude: numeric({ precision: 9, scale: 6, mode: 'number' }),
+    accuracyM: integer(),
+    /** The nearest active work location at the time. */
+    nearestLocationId: uuid(),
+    distanceM: integer(),
+    withinLocation: boolean(),
+    flags: text().array().$type<AttendanceEventFlag[]>().notNull().default(sql`'{}'`),
+    source: text().$type<AttendanceEventSource>().notNull().default('online'),
+    note: text(),
+    device: jsonb().$type<AttendanceEventDevice>(),
+    /** Filled by ATT-05. */
+    address: text(),
+    addressResolvedAt: timestamptz(),
+    idempotencyKey: text().notNull(),
+    /** SHA-256 of the request payload, to tell a replay from a reused key. */
+    requestHash: bytea().notNull(),
+    /** Set by the retention job. */
+    anonymizedAt: timestamptz(),
+    createdBy: uuid().references(() => users.id),
+    createdAt: timestamptz().notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('attendance_events_company_id_id_key').on(t.companyId, t.id),
+    unique('attendance_events_idempotency_key').on(t.companyId, t.employeeId, t.idempotencyKey),
+    foreignKey({
+      name: 'attendance_events_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'attendance_events_nearest_location_fk',
+      columns: [t.companyId, t.nearestLocationId],
+      foreignColumns: [workLocations.companyId, workLocations.id],
+    }),
+    index('attendance_events_company_employee_occurred_idx').on(
+      t.companyId,
+      t.employeeId,
+      t.occurredAt,
+    ),
+    index('attendance_events_company_local_date_idx').on(t.companyId, t.localDate),
+    index('attendance_events_company_unanonymized_idx')
+      .on(t.companyId, t.occurredAt)
+      .where(sql`${t.anonymizedAt} is null`),
+    check('attendance_events_kind', sql`${t.kind} in ('in', 'out')`),
+    check(
+      'attendance_events_timezone',
+      sql`${t.timezone} in ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+    check(
+      'attendance_events_flags',
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline}'::text[]`,
+    ),
+    check('attendance_events_source', sql`${t.source} in ('online', 'offline', 'native')`),
+    check('attendance_events_coordinates', sql`(${t.latitude} is null) = (${t.longitude} is null)`),
+    check('attendance_events_latitude', sql`${t.latitude} between -90 and 90`),
+    check('attendance_events_longitude', sql`${t.longitude} between -180 and 180`),
+    check('attendance_events_accuracy', sql`${t.accuracyM} >= 0`),
+    check('attendance_events_distance', sql`${t.distanceM} >= 0`),
+    check('attendance_events_note_length', sql`char_length(${t.note}) <= 500`),
+    check(
+      'attendance_events_idempotency_key_length',
+      sql`char_length(${t.idempotencyKey}) between 1 and 128`,
+    ),
+  ],
+);
+
+export type AttendanceEventRow = typeof attendanceEvents.$inferSelect;

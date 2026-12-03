@@ -1,10 +1,20 @@
 import type { INestApplicationContext } from '@nestjs/common';
+import { ClockService } from '../../attendance/clock/clock.service';
+import { CONSENT_VERSION } from '../../attendance/clock/clock-rules';
 import { HolidayCalendar } from '../../attendance/holidays/holiday-calendar';
 import { HolidaysService } from '../../attendance/holidays/holidays.service';
 import { EmployeeSchedulesService } from '../../attendance/schedules/employee-schedules.service';
 import { WEEKDAY_KEYS } from '../../attendance/schedules/schedule-rules';
 import { WorkSchedulesService } from '../../attendance/schedules/work-schedules.service';
-import { localDateOf } from '../../attendance/time/local-time';
+import { AttendanceTimezone } from '../../attendance/time/attendance-timezone';
+import {
+  addDays,
+  isoWeekdayOf,
+  localDateOf,
+  minutesOfTime,
+  zonedInstant,
+} from '../../attendance/time/local-time';
+import { DbContext } from '../../db/db-context';
 import type { CompanyRow, GroupHolidayType } from '../../db/schema';
 import { UsersService } from '../../iam/users/users.service';
 import { EmployeeReader } from '../../people/employees/employee-reader';
@@ -44,8 +54,65 @@ export const SEED_FLEXIBLE_SCHEDULE = {
 } as const;
 
 /**
- * Seeds the attendance demo data idempotently: sample holidays (ATT-01) and a flexible DF schedule
- * with two assignments (ATT-02). Rows that exist are left as they are.
+ * Past clock events (ATT-04) for some DF employees: a consent and one in/out pair on each of the
+ * last five working days before today (weekends and observed holidays skipped). Budi Santoso clocks
+ * in once outside every location (a field worker: recorded, not flagged). Siti Rahayu gets nothing,
+ * no consent and no event, so the consent sheet and the first clock-in can be tried with her.
+ * Employees who already have events are skipped, so a re-run adds nothing.
+ */
+export const SEED_CLOCK_EVENTS: {
+  readonly company: string;
+  readonly employees: readonly {
+    readonly email: string;
+    readonly near: { readonly latitude: number; readonly longitude: number };
+    readonly outsideOnFirstDay?: { readonly latitude: number; readonly longitude: number };
+    /** Local clock-in and clock-out times, oldest day first. */
+    readonly times: readonly (readonly [string, string])[];
+  }[];
+} = {
+  company: 'DF',
+  employees: [
+    {
+      email: 'andi.pratama@example.test',
+      near: { latitude: -6.20865, longitude: 106.84575 },
+      times: [
+        ['07:52', '17:06'],
+        ['07:58', '17:15'],
+        ['08:25', '17:30'],
+        ['07:49', '17:02'],
+        ['08:03', '17:11'],
+      ],
+    },
+    {
+      email: 'budi.santoso@example.test',
+      near: { latitude: -6.2391, longitude: 106.9749 },
+      outsideOnFirstDay: { latitude: -6.2615, longitude: 107.0012 },
+      times: [
+        ['07:45', '16:58'],
+        ['07:55', '17:20'],
+        ['07:40', '17:05'],
+        ['07:58', '17:01'],
+        ['07:50', '17:10'],
+      ],
+    },
+    {
+      email: 'dewi.lestari@example.test',
+      near: { latitude: -6.20872, longitude: 106.84551 },
+      times: [
+        ['09:12', '18:20'],
+        ['09:40', '18:45'],
+        ['08:55', '18:02'],
+        ['10:05', '19:10'],
+        ['09:30', '18:35'],
+      ],
+    },
+  ],
+};
+
+/**
+ * Seeds the attendance demo data idempotently: sample holidays (ATT-01), a flexible DF schedule
+ * with two assignments (ATT-02) and past clock events (ATT-04). Rows that exist are left as they
+ * are.
  */
 export async function seedAttendance(
   app: INestApplicationContext,
@@ -89,6 +156,79 @@ export async function seedAttendance(
   if (df !== undefined) {
     await seedFlexibleSchedule(app, df);
   }
+  const clockCompany = companies.get(SEED_CLOCK_EVENTS.company);
+  if (clockCompany !== undefined) {
+    const seeded = await seedClockEvents(app, clockCompany);
+    if (seeded > 0) {
+      io.out(`Seeded ${seeded} past clock events of ${SEED_CLOCK_EVENTS.company}.`);
+    }
+  }
+}
+
+async function seedClockEvents(app: INestApplicationContext, company: CompanyRow): Promise<number> {
+  const clock = app.get(ClockService);
+  const users = app.get(UsersService);
+  const reader = app.get(EmployeeReader);
+  const calendar = app.get(HolidayCalendar);
+  const timezones = app.get(AttendanceTimezone);
+  let seeded = 0;
+  for (const seed of SEED_CLOCK_EVENTS.employees) {
+    const user = await users.findByEmail(seed.email);
+    const employeeId =
+      user === undefined ? undefined : await reader.activeIdOfUser(company.id, user.id);
+    if (employeeId === undefined || (await clock.hasEvents(company.id, employeeId))) {
+      continue;
+    }
+    seeded += await app.get(DbContext).withTenant(company.id, async () => {
+      const [employee] = await reader.lockForUpdate(company.id, [employeeId]);
+      if (employee === undefined) {
+        return 0;
+      }
+      const zone = await timezones.of(company.id, employee);
+      const days: string[] = [];
+      for (
+        let date = addDays(localDateOf(zone, new Date()), -1);
+        days.length < seed.times.length;
+        date = addDays(date, -1)
+      ) {
+        if (
+          isoWeekdayOf(date) <= 5 &&
+          (await calendar.isObservedHoliday(company.id, date)) === null
+        ) {
+          days.unshift(date);
+        }
+      }
+      await clock.acceptConsent(company.id, employee.id, CONSENT_VERSION);
+      let count = 0;
+      for (const [index, date] of days.entries()) {
+        const [inAt, outAt] = seed.times[index] ?? ['08:00', '17:00'];
+        for (const [kind, time] of [
+          ['in', inAt],
+          ['out', outAt],
+        ] as const) {
+          const now = zonedInstant(date, minutesOfTime(time), zone);
+          const point =
+            kind === 'in' && index === 0 && seed.outsideOnFirstDay !== undefined
+              ? seed.outsideOnFirstDay
+              : seed.near;
+          await clock.recordFor(
+            company.id,
+            employee,
+            `seed:${employee.employeeNo}:${date}:${kind}`,
+            {
+              kind,
+              location: { ...point, accuracyM: 12 + index },
+              deviceTime: now.toISOString(),
+            },
+            now,
+          );
+          count += 1;
+        }
+      }
+      return count;
+    });
+  }
+  return seeded;
 }
 
 async function seedFlexibleSchedule(app: INestApplicationContext, company: CompanyRow) {

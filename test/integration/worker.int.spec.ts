@@ -4,6 +4,11 @@ import { NestFactory } from '@nestjs/core';
 import { type Queue, QueueEvents } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
+  ANONYMIZE_SCHEDULE,
+  ATTENDANCE_QUEUE,
+  AttendanceJob,
+} from '../../src/attendance/jobs/attendance.queue';
+import {
   EXPIRE_INVITATIONS_SCHEDULE,
   IAM_QUEUE,
   IamJob,
@@ -105,6 +110,15 @@ describe('worker', () => {
         tz: timeZone,
       });
     }
+  });
+
+  it('schedules the hourly location anonymization', async () => {
+    const attendanceQueue = worker.get<Queue>(getQueueToken(ATTENDANCE_QUEUE));
+    expect(await attendanceQueue.getJobScheduler(ANONYMIZE_SCHEDULE.id)).toMatchObject({
+      name: AttendanceJob.AnonymizeLocations,
+      pattern: '0 * * * *',
+      tz: 'UTC',
+    });
   });
 
   it('fails an unknown job without retrying it', async () => {
