@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { localDateOf } from '../../../src/attendance/time/local-time';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
 import { MIGRATIONS_FOLDER } from '../../../src/db/migrator';
 import { attendancePolicies, auditLogs } from '../../../src/db/schema';
@@ -85,14 +86,23 @@ describe('GET /api/v1/attendance-policy', () => {
   it('has the defaults, created with the company and audited', async () => {
     const response = await a.call(a.hr, 'GET', URL);
     expect(response.statusCode, response.body).toBe(200);
-    expect(response.json()).toEqual({ ...DEFAULTS, updatedAt: expect.any(String) });
+    expect(response.json()).toEqual({
+      ...DEFAULTS,
+      attendanceStartDate: localDateOf('Asia/Jakarta', new Date()),
+      updatedAt: expect.any(String),
+    });
     expect((await entriesOf(a.companyId)).map((entry) => entry.action)).toEqual(['create']);
   });
 
   it('falls back to the defaults when the row is missing', async () => {
     const bare = await setUpCompany(app, testDb);
     const response = await bare.call(bare.admin, 'GET', URL);
-    expect(response.json()).toEqual({ ...DEFAULTS, updatedAt: null });
+    // ATT-07: the start date falls back to the company's local creation date.
+    expect(response.json()).toEqual({
+      ...DEFAULTS,
+      attendanceStartDate: localDateOf('Asia/Jakarta', new Date()),
+      updatedAt: null,
+    });
   });
 });
 

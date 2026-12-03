@@ -4,6 +4,7 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { DirectoryReader } from './directory/directory-reader';
 import { EmployeeReader } from './employees/employee-reader';
 import { EmployeesService } from './employees/employees.service';
+import { EmploymentChanges } from './employment-changes';
 import { MyCompaniesService } from './my-companies/my-companies.service';
 import { PeopleLookups } from './people-lookups';
 
@@ -13,7 +14,20 @@ import { PeopleLookups } from './people-lookups';
  */
 @Module({
   imports: [IamCoreModule, OrgCoreModule],
-  providers: [EmployeeReader, EmployeesService, PeopleLookups, MyCompaniesService, DirectoryReader],
-  exports: [EmployeeReader, EmployeesService, MyCompaniesService, DirectoryReader],
+  providers: [
+    EmployeeReader,
+    EmployeesService,
+    EmploymentChanges,
+    PeopleLookups,
+    MyCompaniesService,
+    DirectoryReader,
+  ],
+  exports: [
+    EmployeeReader,
+    EmployeesService,
+    EmploymentChanges,
+    MyCompaniesService,
+    DirectoryReader,
+  ],
 })
 export class PeopleCoreModule {}

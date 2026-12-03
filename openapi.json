@@ -170,7 +170,7 @@
                 }
               }
             },
-            "description": "LOCATION_MODE_NOT_AVAILABLE (field locationMode: enforce), or VALIDATION_FAILED."
+            "description": "LOCATION_MODE_NOT_AVAILABLE (field locationMode: enforce), ATTENDANCE_START_DATE_INVALID (field attendanceStartDate: in the future), or VALIDATION_FAILED."
           },
           "default": {
             "content": {
@@ -240,6 +240,69 @@
           }
         },
         "summary": "Accept the location notice (\"Saya mengerti\")",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/attendance/days/recompute": {
+      "post": {
+        "description": "The employees (all when absent) over the range are recomputed in the background. Audited as attendance_day · recompute.",
+        "operationId": "recomputeAttendanceDays",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecomputeAttendanceDaysRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeAttendanceDaysAccepted"
+                }
+              }
+            },
+            "description": "Queued."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.day.recompute)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "DATE_RANGE_INVALID (field from), DATE_RANGE_TOO_LONG (field to, over 93 days), EMPLOYEE_NOT_FOUND (field employeeIds), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Recompute attendance days (\"Hitung ulang absensi\")",
         "tags": [
           "attendance"
         ],
@@ -9501,6 +9564,13 @@
           "allowOffline": {
             "type": "boolean"
           },
+          "attendanceStartDate": {
+            "description": "ATT-07: from this date on every employee has a day row; earlier days only with clock events.",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
           "clockInEarlyMinutes": {
             "description": "Null: no limit.",
             "maximum": 9007199254740991,
@@ -9557,6 +9627,7 @@
           "allowOffline",
           "offlineMaxAgeHours",
           "locationRetentionDays",
+          "attendanceStartDate",
           "updatedAt"
         ],
         "type": "object"
@@ -13821,6 +13892,7 @@
       },
       "PermissionCode": {
         "enum": [
+          "attendance.day.recompute",
           "attendance.event.create",
           "attendance.holiday.manage",
           "attendance.holiday.read",
@@ -14164,6 +14236,69 @@
         "required": [
           "status",
           "checks"
+        ],
+        "type": "object"
+      },
+      "RecomputeAttendanceDaysAccepted": {
+        "description": "Queued; computed in the background.",
+        "properties": {
+          "employeeCount": {
+            "description": "Employees whose days are recomputed.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "from": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "to": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "employeeCount"
+        ],
+        "type": "object"
+      },
+      "RecomputeAttendanceDaysRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "employeeIds": {
+            "description": "Employees of the company (EMPLOYEE_NOT_FOUND otherwise). All when absent.",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "from": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "to": {
+            "description": "At most 93 days from `from`; days after today are skipped.",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -14621,6 +14756,13 @@
           },
           "allowOffline": {
             "type": "boolean"
+          },
+          "attendanceStartDate": {
+            "description": "Not in the future (ATTENDANCE_START_DATE_INVALID). Moving it recomputes the days in between, at most 93 days back.",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
           },
           "clockInEarlyMinutes": {
             "description": "0 to 720, or null for no limit (\"Tanpa batas\").",

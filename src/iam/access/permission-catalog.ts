@@ -116,6 +116,10 @@ export const PERMISSIONS = {
     scope: 'company',
     description: 'Clock in and out, and accept the location notice',
   },
+  'attendance.day.recompute': {
+    scope: 'company',
+    description: 'Recompute the daily attendance of employees over a date range',
+  },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -160,6 +164,7 @@ export const SYSTEM_ROLES = {
       'attendance.schedule.manage',
       'attendance.policy.read',
       'attendance.policy.update',
+      'attendance.day.recompute',
     ],
   },
   hr_admin: {
@@ -183,6 +188,7 @@ export const SYSTEM_ROLES = {
       'attendance.schedule.manage',
       'attendance.policy.read',
       'attendance.policy.update',
+      'attendance.day.recompute',
     ],
   },
   /**

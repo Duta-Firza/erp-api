@@ -245,6 +245,12 @@ export const attendancePolicies = pgTable(
     allowOffline: boolean().notNull().default(true),
     offlineMaxAgeHours: integer().notNull().default(72),
     locationRetentionDays: integer().notNull().default(365),
+    /**
+     * ATT-07: days from this local date on get rows for every employee (pending, absent, ...);
+     * earlier days only when they have clock events. The service always sets it: the company's
+     * local creation date, or the migration date for existing companies.
+     */
+    attendanceStartDate: date({ mode: 'string' }).notNull().default(sql`current_date`),
     createdAt: timestamptz().notNull().defaultNow(),
     updatedAt: timestamptz().notNull().defaultNow(),
     /** Null when set by a migration, the CLI or the company's creation. */
@@ -419,3 +425,96 @@ export const attendanceEvents = pgTable(
 );
 
 export type AttendanceEventRow = typeof attendanceEvents.$inferSelect;
+
+export const ATTENDANCE_DAY_STATUSES = [
+  'pending',
+  'open',
+  'present',
+  'incomplete',
+  'absent',
+  'holiday',
+  'day_off',
+  'on_leave',
+] as const;
+export type AttendanceDayStatus = (typeof ATTENDANCE_DAY_STATUSES)[number];
+
+/** The schedule a day was first computed with (ATT-07): editing a schedule never rewrites it. */
+export interface ScheduleSnapshot {
+  readonly type: ScheduleType;
+  readonly day: {
+    readonly working: boolean;
+    readonly start: string | null;
+    readonly end: string | null;
+    readonly requiredMinutes: number | null;
+    readonly latestStart: string | null;
+  };
+  readonly breakMinutes: number;
+  readonly lateGraceMinutes: number;
+  readonly earlyOutGraceMinutes: number;
+}
+
+/**
+ * Daily attendance (ATT-07): one derived row per employee and attendance day. A tenant table with
+ * forced RLS (`tenant_isolation`). Recomputation replaces rows and deletes those outside the
+ * employment; rows hold no coordinates and are kept without limit.
+ */
+export const attendanceDays = pgTable(
+  'attendance_days',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    employeeId: uuid().notNull(),
+    localDate: date({ mode: 'string' }).notNull(),
+    timezone: text().$type<Timezone>().notNull(),
+    expected: boolean().notNull(),
+    scheduleId: uuid(),
+    scheduleSnapshot: jsonb().$type<ScheduleSnapshot>(),
+    holidayId: uuid().references(() => holidays.id),
+    status: text().$type<AttendanceDayStatus>().notNull(),
+    firstInAt: timestamptz(),
+    lastOutAt: timestamptz(),
+    presenceMinutes: integer().notNull().default(0),
+    workedMinutes: integer().notNull().default(0),
+    lateMinutes: integer().notNull().default(0),
+    earlyOutMinutes: integer().notNull().default(0),
+    shortMinutes: integer().notNull().default(0),
+    eventCount: integer().notNull().default(0),
+    flags: text().array().$type<AttendanceEventFlag[]>().notNull().default(sql`'{}'`),
+    computedAt: timestamptz().notNull().defaultNow(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('attendance_days_company_id_id_key').on(t.companyId, t.id),
+    unique('attendance_days_employee_date_key').on(t.companyId, t.employeeId, t.localDate),
+    index('attendance_days_company_date_status_idx').on(t.companyId, t.localDate, t.status),
+    foreignKey({
+      name: 'attendance_days_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'attendance_days_schedule_fk',
+      columns: [t.companyId, t.scheduleId],
+      foreignColumns: [workSchedules.companyId, workSchedules.id],
+    }),
+    check(
+      'attendance_days_status',
+      sql`${t.status} in ('pending', 'open', 'present', 'incomplete', 'absent', 'holiday', 'day_off', 'on_leave')`,
+    ),
+    check(
+      'attendance_days_timezone',
+      sql`${t.timezone} in ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+    check(
+      'attendance_days_minutes',
+      sql`${t.presenceMinutes} >= 0 and ${t.workedMinutes} >= 0 and ${t.lateMinutes} >= 0 and ${t.earlyOutMinutes} >= 0 and ${t.shortMinutes} >= 0 and ${t.eventCount} >= 0`,
+    ),
+    check(
+      'attendance_days_flags',
+      sql`${t.flags} <@ '{outside_location,low_accuracy,no_location,offline}'::text[]`,
+    ),
+  ],
+);
+
+export type AttendanceDayRow = typeof attendanceDays.$inferSelect;

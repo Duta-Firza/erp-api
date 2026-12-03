@@ -149,6 +149,44 @@ describe('DbContext (ADR 0009)', () => {
     );
   });
 
+  it('runs after-commit callbacks once the outermost transaction commits, and drops them on rollback', async () => {
+    const { dbContext } = testDb;
+    const seen: string[] = [];
+    await asSystem(() =>
+      dbContext.withTenant(companyId, async () => {
+        await dbContext.afterCommit(async () => {
+          seen.push(`after:${String(dbContext.current?.kind)}`);
+        });
+        await dbContext.withTenant(companyId, async () => {
+          await dbContext.afterCommit(async () => {
+            seen.push('nested');
+          });
+        });
+        seen.push('inside');
+      }),
+    );
+    expect(seen).toEqual(['inside', 'after:undefined', 'nested']);
+
+    seen.length = 0;
+    await expect(
+      dbContext.transaction(async () => {
+        await dbContext.afterCommit(async () => {
+          seen.push('never');
+        });
+        throw new Error('rolled back');
+      }),
+    ).rejects.toThrow('rolled back');
+    await dbContext.afterCommit(async () => {
+      seen.push('now');
+    });
+    await dbContext.transaction(async () => {
+      await dbContext.afterCommit(async () => {
+        throw new Error('logged, not thrown');
+      });
+    });
+    expect(seen).toEqual(['now']);
+  });
+
   it('hands out the active transaction and refuses requireTransaction() outside one', async () => {
     const { dbContext } = testDb;
     expect(dbContext.current).toBeUndefined();

@@ -267,6 +267,20 @@
       "when": 1796279992437,
       "tag": "0037_attendance_events_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796281409561,
+      "tag": "0038_attendance_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796281417669,
+      "tag": "0039_attendance_days_rls",
+      "breakpoints": true
     }
   ]
 }

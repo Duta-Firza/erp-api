@@ -68,7 +68,12 @@ columns), `/api/v1/me/attendance/today`, `/api/v1/me/attendance/events`, `/api/v
 and `/api/v1/attendance/events` (`Idempotency-Key`, serialized per employee with `SELECT … FOR
 UPDATE`), the pure clock rules in `src/attendance/clock/clock-rules.ts` (haversine, flags, the open
 clock-in, the early window), and the hourly `attendance.location.anonymize` job on the `attendance`
-queue. Setup, environment and conventions are in
+queue. Daily computation (ATT-07): `attendance_days` (tenant, derived), `attendance_start_date` on the
+policy, the pure `computeDay` in `src/attendance/days/day-rules.ts`, `AttendanceDaysService`, the
+`attendance-days` queue (`day.compute`, `day.range`, the hourly `day.tick`), the triggers (clock
+events, holidays, past assignments, employment dates through the people port `EmploymentChanges`, the
+start date, `POST /api/v1/attendance/days/recompute`), and `DbContext.afterCommit()` so jobs are queued
+only once their trigger has committed. Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
@@ -111,7 +116,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/iam/` | `IamCoreModule` (services), `IamModule` (HTTP and guards), `IamWorkerModule` (jobs). |
 | `src/org/` | `OrgCoreModule` (services) and `OrgModule` (HTTP): group settings, branding, companies, company settings, work locations, departments, positions and job levels. |
 | `src/people/` | `PeopleCoreModule` (employees, my companies, directory), `PeopleModule` (HTTP), `PeopleWorkerModule` (the closing job and the import jobs); `imports/` holds the PPL-04 import. |
-| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, clock events, the anonymizer, the company hooks), `AttendanceModule` (HTTP), `AttendanceWorkerModule` (the anonymization job); `time/` holds the local date and time helpers and the attendance timezone. |
+| `src/attendance/` | `AttendanceCoreModule` (holidays, schedules, the calendar and schedule resolvers, the policy, clock events, the anonymizer, the daily computation, `AttendanceJobs`, the company and employment hooks), `AttendanceQueuesModule` (the BullMQ sink of `AttendanceJobs`, for the API and the worker), `AttendanceModule` (HTTP), `AttendanceWorkerModule` (the anonymization and day jobs); `time/` holds the local date and time helpers and the attendance timezone. |
 | `src/cli/` | `pnpm cli`: `CliModule` (core modules; queues only for `email:test`) and one file per command. |
 | `src/redis/`, `src/jobs/` | ioredis client (`REDIS`), BullMQ connection and queues. |
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
@@ -184,7 +189,9 @@ change is any change to a route, a zod request or response schema, a status code
   (and the `files_purpose` check, in a migration).
 - **Jobs that read what a request wrote.** A request queues its job as the last step of its
   transaction, so the worker can run it before the commit. Such a job must retry when the row is not
-  visible yet (see `ImportNotReadyError` in `src/people/imports/`).
+  visible yet (see `ImportNotReadyError` in `src/people/imports/`). Attendance queues its jobs with
+  `DbContext.afterCommit()` (through `AttendanceJobs`), so they run after the commit; its jobs still
+  retry when their trigger is not visible.
   Image URLs in responses are presigned for 5 minutes from the file ID (`FilesService.imageUrl()`).
 - **RLS.** Tenant tables get `ENABLE` and `FORCE ROW LEVEL SECURITY` and policies named by the
   convention in `test/support/rls.ts` (`tenant_isolation`, `tenant_read`, `self_read`, `group_read`,

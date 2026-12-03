@@ -23,6 +23,7 @@ import { runSetPassword } from '../../src/cli/commands/set-password.command';
 import type { AppEnv } from '../../src/config/env';
 import {
   attendanceConsents,
+  attendanceDays,
   attendanceEvents,
   attendancePolicies,
   auditLogs,
@@ -452,6 +453,38 @@ describe('pnpm cli db:seed', () => {
     );
     expect(consents).toHaveLength(SEED_CLOCK_EVENTS.employees.length);
     expect(consents.some((row) => row.employeeId === sitiEmployee?.id)).toBe(false);
+
+    // ATT-07: DF starts on its earliest seeded event; seeded days are present, Siti's absent.
+    const earliest = [...clockRows].sort((x, y) => x.localDate.localeCompare(y.localDate))[0];
+    const [dfPolicy] = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx.select({ start: attendancePolicies.attendanceStartDate }).from(attendancePolicies),
+      ),
+    );
+    expect(dfPolicy?.start).toBe(earliest?.localDate);
+    const dayRows = await asSystem(() =>
+      testDb.dbContext.withTenant(df?.id ?? '', (tx) =>
+        tx
+          .select({
+            employeeId: attendanceDays.employeeId,
+            localDate: attendanceDays.localDate,
+            status: attendanceDays.status,
+          })
+          .from(attendanceDays),
+      ),
+    );
+    const seededDays = dayRows.filter((row) =>
+      clockRows.some(
+        (event) => event.employeeId === row.employeeId && event.localDate === row.localDate,
+      ),
+    );
+    expect(seededDays).toHaveLength(SEED_CLOCK_EVENTS.employees.length * 5);
+    expect(seededDays.every((row) => row.status === 'present')).toBe(true);
+    const sitiDays = dayRows.filter(
+      (row) => row.employeeId === sitiEmployee?.id && row.localDate < today,
+    );
+    expect(sitiDays.length).toBeGreaterThanOrEqual(5);
+    expect(sitiDays.some((row) => row.status === 'absent')).toBe(true);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

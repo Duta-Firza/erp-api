@@ -55,6 +55,17 @@ export class WorkLocationsService {
     );
   }
 
+  /** The timezone of every work location of the company, archived ones included (ATT-07). */
+  async timezones(companyId: string): Promise<Map<string, Timezone>> {
+    const rows = await this.db.withTenant(companyId, (tx) =>
+      tx
+        .select({ id: workLocations.id, timezone: workLocations.timezone })
+        .from(workLocations)
+        .where(eq(workLocations.companyId, companyId)),
+    );
+    return new Map(rows.map((row) => [row.id, row.timezone]));
+  }
+
   /** Every work location of the company by code, archived ones flagged (PPL-04 import checks). */
   async codes(
     companyId: string,

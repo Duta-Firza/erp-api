@@ -7,9 +7,11 @@ import {
   desc,
   eq,
   gt,
+  gte,
   ilike,
   inArray,
   isNull,
+  lte,
   or,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -596,6 +598,30 @@ export class EmployeeReader {
         .for('share');
       return row !== undefined;
     });
+  }
+
+  /**
+   * Employments of the company that overlap a date range (joined on or before its end, not ended
+   * before its start), any status, in ID order (ATT-07 day computation).
+   */
+  async employmentsOverlapping(
+    companyId: string,
+    from: string,
+    to: string,
+  ): Promise<EmployeeRow[]> {
+    return this.db.withTenant(companyId, (tx) =>
+      tx
+        .select()
+        .from(employees)
+        .where(
+          and(
+            eq(employees.companyId, companyId),
+            lte(employees.joinDate, to),
+            or(isNull(employees.endDate), gte(employees.endDate, from)),
+          ),
+        )
+        .orderBy(asc(employees.id)),
+    );
   }
 
   /** Employees of the company by ID (any status), without a lock. */
