@@ -19,6 +19,7 @@ import { AttendancePolicyService } from './policy/attendance-policy.service';
 import { EmployeeSchedulesService } from './schedules/employee-schedules.service';
 import { ScheduleResolver } from './schedules/schedule-resolver';
 import { WorkSchedulesService } from './schedules/work-schedules.service';
+import { TeamAttendanceService } from './team/team-attendance.service';
 import { AttendanceTimezone } from './time/attendance-timezone';
 
 /**
@@ -50,6 +51,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceDaysService,
     AttendanceRecomputeService,
     AttendanceDayReader,
+    TeamAttendanceService,
     AttendanceCompanyHooks,
   ],
   exports: [
@@ -68,6 +70,7 @@ import { AttendanceTimezone } from './time/attendance-timezone';
     AttendanceDaysService,
     AttendanceRecomputeService,
     AttendanceDayReader,
+    TeamAttendanceService,
   ],
 })
 export class AttendanceCoreModule {}

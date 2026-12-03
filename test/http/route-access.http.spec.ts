@@ -7,19 +7,24 @@ import { REQUIRED_PERMISSION } from '../../src/iam/access/require-permission.dec
 import { createTestApp } from '../support/create-test-app';
 
 /**
- * Routes that need only a session: they act on the signed-in user's own data, or (files, PLT-02)
- * their service checks a permission that depends on the request (the upload purpose).
+ * Routes that need only a session: they act on the signed-in user's own data, or their service
+ * checks access that depends on the request: the upload purpose (files, PLT-02), or the data scope
+ * of team attendance (ATT-09: a manager's reports, or the company with `attendance.record.read`).
  */
 const SESSION_ONLY = [
   'changeMyPassword',
   'completeUpload',
   'createUpload',
+  'getEmployeeAttendanceDay',
+  'getEmployeeAttendanceMonth',
   'getFileUrl',
   'getMe',
   'getMyAttendanceDay',
   'getMyAttendanceMonth',
   'getMyAttendanceToday',
   'getMyEmployment',
+  'getTeamAttendance',
+  'getTeamAttendanceMap',
   'listMyAttendanceEvents',
   'listMyCompanies',
   'listMySessions',

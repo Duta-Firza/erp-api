@@ -14,10 +14,12 @@ import {
   EmployeeScheduleViewsController,
   WorkSchedulesController,
 } from './schedules/work-schedules.controller';
+import { LocationViewAudit } from './team/location-view-audit';
+import { TeamAttendanceController } from './team/team-attendance.controller';
 
 /**
- * Attendance (ATT) for the API: holidays, work schedules, the policy, clocking in and out, and day
- * recomputation. It enqueues the attendance jobs (`AttendanceQueuesModule`).
+ * Attendance (ATT) for the API: holidays, work schedules, the policy, clocking in and out, day
+ * recomputation, my attendance, geocoding and the team view. It enqueues the attendance jobs (`AttendanceQueuesModule`).
  */
 @Module({
   imports: [AttendanceCoreModule, AttendanceQueuesModule, PeopleCoreModule],
@@ -33,8 +35,9 @@ import {
     AttendanceDaysController,
     MyAttendanceDaysController,
     GeocodingController,
+    TeamAttendanceController,
   ],
-  providers: [GeocodingRateLimit],
+  providers: [GeocodingRateLimit, LocationViewAudit],
   exports: [AttendanceCoreModule],
 })
 export class AttendanceModule {}

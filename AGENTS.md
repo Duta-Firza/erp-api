@@ -83,7 +83,11 @@ Reverse geocoding (ATT-05, ADR 0012): the `ReverseGeocoder` adapter (`geoapify`,
 rate-limited `attendance-geocode` queue (`attendance.geocode`, queued after commit for events with
 coordinates outside every location), the hourly `attendance.geocode.sweep` (local 03:00) and
 `POST /api/v1/geocoding/reverse`. Provider responses for tests are fixtures in
-`test/fixtures/geocoding/`; tests never call a live provider. Setup, environment and conventions are in
+`test/fixtures/geocoding/`; tests never call a live provider. Team attendance (ATT-09):
+`/api/v1/attendance/team`, `/team/map` and `/api/v1/attendance/employees/{id}/days(/{date})`, scoped
+by `TeamAttendanceService` (the PPL-03 manager tree, or the company with `attendance.record.read`),
+and the location access audit `LocationViewAudit` (`attendance_location · view`, deduplicated in
+Redis per viewer, person and date). Setup, environment and conventions are in
 [README.md](README.md).
 
 ### Commands
