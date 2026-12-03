@@ -1354,6 +1354,643 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/employee-imports": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "listEmployeeImports",
+        "parameters": [
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImportList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List imports",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "Validates an uploaded `import` file in the background (status validating, then validated or failed). A validated import that was not confirmed yet is cancelled.",
+        "operationId": "startEmployeeImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEmployeeImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_IN_PROGRESS: another import is validating or importing."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FILE_NOT_FOUND (fileId), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Start an import",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/template": {
+      "get": {
+        "description": "XLSX: the \"Pegawai\" sheet (header and an example row) and the \"Petunjuk\" sheet (rules, the active department, position and location codes, the accepted labels). CSV: the header and the example row (UTF-8 with a BOM).",
+        "operationId": "getEmployeeImportTemplate",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The template file."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download the import template",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/{id}": {
+      "get": {
+        "description": "Status, counts and progress.",
+        "operationId": "getEmployeeImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get an import",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/{id}/cancel": {
+      "post": {
+        "description": "Before it is confirmed.",
+        "operationId": "cancelEmployeeImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_NOT_CANCELLABLE (with status)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Cancel an import",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/{id}/confirm": {
+      "post": {
+        "description": "Imports the valid rows in the background (status importing, then completed).",
+        "operationId": "confirmEmployeeImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmployeeImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_NOT_VALIDATED (with status), or IMPORT_NO_VALID_ROWS."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Confirm an import",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/{id}/error-report": {
+      "get": {
+        "description": "UTF-8 CSV with a BOM: the original columns plus `kesalahan` (`field: code` pairs) for the invalid and skipped rows. Cells that look like formulas are prefixed with an apostrophe.",
+        "operationId": "getEmployeeImportErrorReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download the error report",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/employee-imports/{id}/rows": {
+      "get": {
+        "description": "In file order.",
+        "operationId": "listEmployeeImportRows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "valid",
+                "invalid",
+                "created",
+                "skipped"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImportRowList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs people.employee.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List the rows of an import",
+        "tags": [
+          "employee-imports"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/employees": {
       "get": {
         "description": "Ordered by name, with the department and the active primary position. `managerEmployeeId` lists the direct reports of one employee.",
@@ -7076,6 +7713,19 @@
         ],
         "type": "object"
       },
+      "ConfirmEmployeeImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "sendInvitations": {
+            "description": "Invite the new accounts (without a password) after the import (IAM-03).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sendInvitations"
+        ],
+        "type": "object"
+      },
       "CreateCompanyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8201,6 +8851,265 @@
         ],
         "type": "string"
       },
+      "EmployeeImport": {
+        "description": "A bulk employee import (PPL-04).",
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "confirmedBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "createdBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "createdRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "errorCode": {
+            "$ref": "#/components/schemas/EmployeeImportErrorCode"
+          },
+          "errorDetail": {
+            "additionalProperties": {},
+            "nullable": true,
+            "type": "object"
+          },
+          "fileId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "format": {
+            "$ref": "#/components/schemas/EmployeeImportFormat"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "invalidRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "invitedRows": {
+            "description": "Activation links sent to new accounts.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "linkedRows": {
+            "description": "Valid rows that link an existing account.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "processedRows": {
+            "description": "Progress of the running job: rows validated, then rows imported.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "sendInvitations": {
+            "type": "boolean"
+          },
+          "skippedRows": {
+            "description": "Valid rows that failed when imported.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmployeeImportStatus"
+          },
+          "totalRows": {
+            "description": "Data rows in the file (empty rows left out).",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "validRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "fileId",
+          "format",
+          "status",
+          "totalRows",
+          "validRows",
+          "invalidRows",
+          "linkedRows",
+          "processedRows",
+          "createdRows",
+          "skippedRows",
+          "sendInvitations",
+          "invitedRows",
+          "errorCode",
+          "errorDetail",
+          "createdAt",
+          "createdBy",
+          "confirmedAt",
+          "confirmedBy",
+          "completedAt"
+        ],
+        "type": "object"
+      },
+      "EmployeeImportErrorCode": {
+        "description": "Why the whole file failed: not a readable XLSX or UTF-8 CSV (also a ZIP that is not a workbook or unpacks too large), required columns missing (errorDetail.missingColumns), no data row, more than 1,000 rows, or an unexpected failure.",
+        "enum": [
+          "IMPORT_FILE_INVALID",
+          "IMPORT_MISSING_COLUMNS",
+          "IMPORT_EMPTY",
+          "IMPORT_TOO_MANY_ROWS",
+          "IMPORT_FAILED",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "EmployeeImportFormat": {
+        "enum": [
+          "xlsx",
+          "csv"
+        ],
+        "type": "string"
+      },
+      "EmployeeImportList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeImport"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "EmployeeImportRow": {
+        "properties": {
+          "employeeId": {
+            "description": "The created employee.",
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "linkedAccount": {
+            "description": "The email belongs to an existing account.",
+            "type": "boolean"
+          },
+          "rowNo": {
+            "description": "The spreadsheet row (the header is row 1).",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmployeeImportRowStatus"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ImportRowValues"
+          }
+        },
+        "required": [
+          "id",
+          "rowNo",
+          "status",
+          "values",
+          "errors",
+          "linkedAccount",
+          "employeeId"
+        ],
+        "type": "object"
+      },
+      "EmployeeImportRowList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmployeeImportRow"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "EmployeeImportRowStatus": {
+        "description": "valid, invalid, created or skipped (failed on import).",
+        "enum": [
+          "valid",
+          "invalid",
+          "created",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "EmployeeImportStatus": {
+        "description": "validating (job running), validated (preview ready), importing (job running), completed, failed (see errorCode), cancelled. Poll about every 2 seconds while validating or importing.",
+        "enum": [
+          "validating",
+          "validated",
+          "importing",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "EmployeeInvitation": {
         "description": "The latest invitation of the person in this company (resend or revoke it by ID).",
         "properties": {
@@ -8555,7 +9464,9 @@
           "image/png",
           "image/jpeg",
           "image/webp",
-          "application/pdf"
+          "application/pdf",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "text/csv"
         ],
         "type": "string"
       },
@@ -8565,7 +9476,8 @@
           "group_logo",
           "company_logo",
           "avatar",
-          "attachment"
+          "attachment",
+          "import"
         ],
         "type": "string"
       },
@@ -8934,6 +9846,88 @@
           "id",
           "roleCode",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "ImportColumn": {
+        "description": "The column key.",
+        "enum": [
+          "email",
+          "nama_lengkap",
+          "telepon",
+          "nomor_pegawai",
+          "jenis_kepegawaian",
+          "pengaturan_kerja",
+          "kode_departemen",
+          "kode_jabatan",
+          "nomor_pegawai_atasan",
+          "kode_lokasi",
+          "tanggal_bergabung",
+          "tanggal_akhir_kontrak"
+        ],
+        "type": "string"
+      },
+      "ImportRowError": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ImportRowErrorCode"
+          },
+          "field": {
+            "$ref": "#/components/schemas/ImportColumn"
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ],
+        "type": "object"
+      },
+      "ImportRowErrorCode": {
+        "description": "Translated by the web; the API sends no text.",
+        "enum": [
+          "required",
+          "invalid_email",
+          "invalid_length",
+          "invalid_phone",
+          "invalid_value",
+          "invalid_date",
+          "duplicate_in_file",
+          "already_active",
+          "employee_no_taken",
+          "department_not_found",
+          "department_archived",
+          "position_not_found",
+          "position_archived",
+          "location_not_found",
+          "location_archived",
+          "manager_not_found",
+          "manager_invalid",
+          "manager_cycle",
+          "contract_end_date_invalid",
+          "manager_not_set",
+          "not_imported"
+        ],
+        "type": "string"
+      },
+      "ImportRowValues": {
+        "additionalProperties": {
+          "nullable": true,
+          "type": "string"
+        },
+        "description": "Normalized values by column: enum codes, E.164 phones, YYYY-MM-DD dates, upper-case structure codes; null when empty or invalid.",
+        "required": [
+          "email",
+          "nama_lengkap",
+          "telepon",
+          "nomor_pegawai",
+          "jenis_kepegawaian",
+          "pengaturan_kerja",
+          "kode_departemen",
+          "kode_jabatan",
+          "nomor_pegawai_atasan",
+          "kode_lokasi",
+          "tanggal_bergabung",
+          "tanggal_akhir_kontrak"
         ],
         "type": "object"
       },
@@ -10148,6 +11142,21 @@
         "required": [
           "userId",
           "reason"
+        ],
+        "type": "object"
+      },
+      "StartEmployeeImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fileId": {
+            "description": "A completed `import` upload of this company (XLSX or CSV, at most 5 MB), not used by another import (FILE_NOT_FOUND).",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
         ],
         "type": "object"
       },

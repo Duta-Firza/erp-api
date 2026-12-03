@@ -14,6 +14,7 @@ import { EmailWorkerModule } from './platform/email/email-worker.module';
 import { PlatformModule } from './platform/platform.module';
 import { StorageModule } from './platform/storage/storage.module';
 import { StorageWorkerModule } from './platform/storage/storage-worker.module';
+import { RedisModule } from './redis/redis.module';
 
 /** Root module of the worker process: BullMQ processors, no HTTP server. */
 @Module({})
@@ -25,6 +26,8 @@ export class WorkerModule {
         ConfigModule.forRoot(env),
         loggingModule('erp-worker'),
         DatabaseModule,
+        // Redis for the invitation rate limit (PPL-04 imports invite new accounts, IAM-03).
+        RedisModule,
         PlatformModule,
         StorageModule,
         queueRootModule(),

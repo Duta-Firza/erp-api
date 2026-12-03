@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   contentDisposition,
+  contentMatches,
   FILE_PURPOSE_RULES,
   fileKey,
+  isCsvText,
   sniffMimeType,
   tmpKey,
   uploadProblem,
+  XLSX_MIME_TYPE,
 } from './file-purposes';
 
 const MB = 1024 * 1024;
@@ -71,5 +74,30 @@ describe('object keys', () => {
     expect(contentDisposition('inline', 'logo é.png')).toBe(
       `inline; filename="logo _.png"; filename*=UTF-8''logo%20%C3%A9.png`,
     );
+  });
+});
+
+describe('import spreadsheets (PPL-04)', () => {
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  it('accepts XLSX and CSV up to 5 MB for the company', () => {
+    expect(uploadProblem('import', XLSX, 5 * 1024 * 1024)).toBeNull();
+    expect(uploadProblem('import', 'text/csv', 1)).toBeNull();
+    expect(uploadProblem('import', 'text/csv', 5 * 1024 * 1024 + 1)).toBe('FILE_TOO_LARGE');
+    expect(uploadProblem('import', 'application/pdf', 10)).toBe('FILE_TYPE_NOT_ALLOWED');
+    expect(uploadProblem('attachment', XLSX, 10)).toBe('FILE_TYPE_NOT_ALLOWED');
+    expect(FILE_PURPOSE_RULES.import.scope).toBe('company');
+    expect(XLSX_MIME_TYPE).toBe(XLSX);
+  });
+
+  it('sees an XLSX by the ZIP signature, and checks CSV as UTF-8 without NUL bytes', () => {
+    expect(contentMatches(XLSX, bytes(0x50, 0x4b, 0x03, 0x04, 0x14, 0))).toBe(true);
+    expect(contentMatches(XLSX, new TextEncoder().encode('%PDF-1.7'))).toBe(false);
+    expect(isCsvText(new TextEncoder().encode('\uFEFFemail,nama\r\nä@b.c,Ä\r\n'))).toBe(true);
+    expect(isCsvText(bytes(0x61, 0x00, 0x62))).toBe(false);
+    expect(isCsvText(bytes(0xff, 0xfe, 0x61))).toBe(false);
+    expect(isCsvText(bytes())).toBe(false);
+    expect(contentMatches('text/csv', new TextEncoder().encode('a,b'))).toBe(true);
+    expect(contentMatches('image/png', new TextEncoder().encode('a,b'))).toBe(false);
   });
 });

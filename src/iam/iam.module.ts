@@ -4,7 +4,6 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { EmailModule } from '../platform/email/email.module';
 import { PermissionGuard } from './access/permission.guard';
 import { PermissionCatalogStartupSync } from './access/permission-catalog-sync';
-import { AccountRateLimiter } from './accounts/account-rate-limiter';
 import { PasswordChangeThrottle } from './accounts/password-change-throttle';
 import { PasswordResetRequests } from './accounts/password-reset-requests';
 import { AuthController } from './auth/auth.controller';
@@ -14,7 +13,7 @@ import { LoginRateLimiter } from './auth/login-rate-limiter';
 import { OriginGuard } from './auth/origin.guard';
 import { IamCoreModule } from './iam-core.module';
 import { ActivationController, InvitationsController } from './invitations/invitations.controller';
-import { InvitationsService } from './invitations/invitations.service';
+import { InvitationsCoreModule } from './invitations/invitations-core.module';
 import { IAM_QUEUE } from './jobs/iam.queue';
 import { MeController } from './me/me.controller';
 import { CompanyRolesController } from './roles/company-roles.controller';
@@ -35,6 +34,7 @@ import { UsersController } from './users/users.controller';
     IamCoreModule,
     OrgCoreModule,
     EmailModule,
+    InvitationsCoreModule,
     BullModule.registerQueue({ name: IAM_QUEUE }),
   ],
   controllers: [
@@ -54,10 +54,8 @@ import { UsersController } from './users/users.controller';
     AuthGuard,
     PermissionGuard,
     PermissionCatalogStartupSync,
-    AccountRateLimiter,
     PasswordResetRequests,
     PasswordChangeThrottle,
-    InvitationsService,
     GroupUsersService,
   ],
   exports: [IamCoreModule, OriginGuard, AuthGuard, PermissionGuard],

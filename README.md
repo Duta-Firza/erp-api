@@ -165,6 +165,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET /api/v1/directory` | Tenant (PPL-03, `people.directory.read`: employee, Company Admin, HR Admin): active employees as public cards (`employeeId`, `fullName`, `avatarUrl`, `primaryPosition`, `department`), `?query=&departmentId=&workLocationId=&limit=&cursor=`, ordered by name; `query` matches the name, the primary position title and the department name (`ILIKE`). |
 | `GET /api/v1/directory/{employeeId}` | Tenant (PPL-03): the profile with email, positions, department path, work location, manager and direct reports; `phone` only when the person shows it (absent otherwise); `employment` only for the person, a manager above them (10 levels, recursive query) or a holder of `people.employee.read` (`null` otherwise). Ended employees: `200` with `status: ended` for `people.employee.read`, `404` for everyone else. |
 | `GET /api/v1/me/team` | Tenant (PPL-03): `?include=direct\|all` → the caller's active reports (card plus `isDirect`, `employmentType`, `contractEndDate`), down to 10 levels; empty without an employment or reports. |
+| `/api/v1/employee-imports` | Tenant (PPL-04, `people.employee.manage`): `GET /template?format=xlsx\|csv` (XLSX with a "Petunjuk" sheet of the company's codes and the accepted labels; CSV with the header and an example row); `POST` `{ fileId }` (a completed `import` upload) → `201` with status `validating` (`409 IMPORT_IN_PROGRESS` while another import validates or imports; an older `validated` one is cancelled); `GET` (newest first), `GET /{id}` (status, counts, `processedRows`; poll while `validating` or `importing`), `GET /{id}/rows?status=&limit=&cursor=` (row errors are `{ field, code }`), `POST /{id}/confirm` `{ sendInvitations }` (`409 IMPORT_NOT_VALIDATED`, `IMPORT_NO_VALID_ROWS`), `POST /{id}/cancel` (`409 IMPORT_NOT_CANCELLABLE`), `GET /{id}/error-report` (UTF-8 CSV with a BOM: the original columns plus `kesalahan`, formula-like cells prefixed with `'`). A failed file has `errorCode` `IMPORT_FILE_INVALID`, `IMPORT_MISSING_COLUMNS` (`errorDetail.missingColumns`), `IMPORT_EMPTY`, `IMPORT_TOO_MANY_ROWS` or `IMPORT_FAILED`. |
 | `GET /api/v1/me/employment` | Tenant, session only: the signed-in user's own employee record in the active company. |
 | `GET /api/v1/roles` | Tenant: the company roles and their permissions (`iam.role.read`). |
 | `GET /api/v1/audit-logs`, `GET .../{id}` | Tenant: the company audit log (`platform.audit_log.read`), newest first; `?from=&to=&actorUserId=&entityType=&action=&limit=&cursor=`. |
@@ -188,8 +189,12 @@ parameters (`@node-rs/argon2`) and are rehashed on login when the parameters cha
 deletes sessions that ended more than 30 days ago (`iam.sessions.purge`, daily at 03:00 Jakarta time),
 deletes account tokens used, revoked or expired more than 30 days ago (`iam.tokens.purge`, 03:15;
 invitations keep their history with `activation_token_id` set to null)
-and closes employments whose end date has passed (`people.employments.close`, daily at 00:00 in each
-company timezone: one schedule per timezone, one tenant transaction per company).
+closes employments whose end date has passed (`people.employments.close`, daily at 00:00 in each
+company timezone: one schedule per timezone, one tenant transaction per company), and runs the
+employee imports (PPL-04) on the `people-imports` queue: `people.import.validate` and
+`people.import.commit` (tenant context, progress in `processed_rows`, retried when they run before
+the request that queued them has committed) and the daily `people.import.cleanup` (03:00 Jakarta
+time: imports older than 30 days and their rows are deleted, their files soft-deleted).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
 
@@ -394,8 +399,14 @@ type, copies the object to `company/<companyId>/<purpose>/<fileId>` or `shared/<
 (file names never appear in keys; downloads carry them in `Content-Disposition`) and inserts the row
 in the right context. Upload intents live in Redis for 15 minutes.
 
-- **Purposes:** `group_logo`, `company_logo`, `avatar` (PNG, JPEG or WebP, 2 MB) and `attachment`
-  (PDF, PNG or JPEG, 10 MB). `group_logo` and `avatar` are shared (no company).
+- **Purposes:** `group_logo`, `company_logo`, `avatar` (PNG, JPEG or WebP, 2 MB), `attachment`
+  (PDF, PNG or JPEG, 10 MB) and `import` (PPL-04: XLSX or CSV, 5 MB, upload and download need
+  `people.employee.manage` in the company). `group_logo` and `avatar` are shared (no company). An
+  XLSX must start with the ZIP signature; a CSV must be UTF-8 (a BOM is allowed) without NUL bytes.
+- **Spreadsheets** (PPL-04, ADR 0011): `read-excel-file` reads XLSX and `write-excel-file` writes the
+  template; `csv-parse` reads CSV. Before any XLSX is parsed, `src/people/imports/xlsx-guard.ts`
+  checks the ZIP itself (no ZIP64 or encryption, at most 200 entries, a workbook) and inflates every
+  entry with a hard limit of 50 MB in total, so a ZIP bomb is refused. Cell content is never logged.
 - **`files` RLS** (mixed table): `tenant_isolation` (company rows), `shared_read` (shared rows, any
   context), `tenant_or_group_insert`, `shared_update` (shared rows by their owner or in the group
   context). Rows are never deleted: a replaced logo is soft-deleted, and the daily `files.cleanup`
@@ -465,7 +476,9 @@ src/
                         IamWorkerModule (session purge job)
   org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings,
                         companies, company settings, work locations, departments, positions)
-  people/               PeopleCoreModule (employees), PeopleModule (HTTP), PeopleWorkerModule (jobs)
+  people/               PeopleCoreModule (employees, my companies, directory), PeopleModule (HTTP,
+                        the import endpoints), PeopleWorkerModule (closing job, import jobs);
+                        imports/: the PPL-04 import (columns, validation, ZIP guard, template)
   cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password, db:seed,
                         email:test and storage:setup commands
   platform/             PlatformModule: audit log service and change-diff builder; email/:
@@ -483,5 +496,7 @@ openapi.json            generated API contract (commit it after every contract c
 test/
   http/                 HTTP tests
   integration/          Testcontainers tests and global setup
-  support/              test helpers
+  support/              test helpers (zip.ts builds ZIP archives and ZIP bombs)
+  fixtures/             employee-import/contoh-impor.xlsx and .csv: example import files (DF seed
+                        codes, one bad row, one linked account), reusable by erp-web
 ```

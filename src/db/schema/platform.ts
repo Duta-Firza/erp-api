@@ -57,12 +57,19 @@ export const auditLogs = pgTable(
 
 export type AuditLogRow = typeof auditLogs.$inferSelect;
 
-export const FILE_PURPOSES = ['group_logo', 'company_logo', 'avatar', 'attachment'] as const;
+export const FILE_PURPOSES = [
+  'group_logo',
+  'company_logo',
+  'avatar',
+  'attachment',
+  'import',
+] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
 /**
  * Stored files (PLT-02). A mixed platform table (ADR 0009): shared images (`group_logo`, `avatar`)
- * have no company; `company_logo` and `attachment` rows belong to a company. RLS is forced:
+ * have no company; `company_logo`, `attachment` and `import` (PPL-04 spreadsheets) rows belong to a
+ * company. RLS is forced:
  * `tenant_isolation` for company rows, `shared_read` for shared rows, `tenant_or_group_insert`, and
  * `shared_update` (soft delete of shared rows by their owner or in the group context). Rows are
  * never deleted: a soft-deleted file is purged from storage after 30 days (`purged_at`).
@@ -94,7 +101,7 @@ export const files = pgTable(
       .where(sql`${t.deletedAt} is not null and ${t.purgedAt} is null`),
     check(
       'files_purpose',
-      sql`${t.purpose} in ('group_logo', 'company_logo', 'avatar', 'attachment')`,
+      sql`${t.purpose} in ('group_logo', 'company_logo', 'avatar', 'attachment', 'import')`,
     ),
     check(
       'files_company_by_purpose',

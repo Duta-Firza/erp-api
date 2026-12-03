@@ -5,6 +5,8 @@ import {
   date,
   foreignKey,
   index,
+  integer,
+  jsonb,
   type PgTableExtraConfigValue,
   pgTable,
   text,
@@ -15,6 +17,7 @@ import {
 import { timestamptz } from './columns';
 import { users } from './iam';
 import { companies, departments, positions, workLocations } from './org';
+import { files } from './platform';
 
 export const EMPLOYMENT_TYPES = [
   'permanent',
@@ -177,3 +180,198 @@ export const employeePositions = pgTable(
 );
 
 export type EmployeePositionRow = typeof employeePositions.$inferSelect;
+
+export const EMPLOYEE_IMPORT_STATUSES = [
+  'validating',
+  'validated',
+  'importing',
+  'completed',
+  'failed',
+  'cancelled',
+] as const;
+export type EmployeeImportStatus = (typeof EMPLOYEE_IMPORT_STATUSES)[number];
+
+export const EMPLOYEE_IMPORT_FORMATS = ['xlsx', 'csv'] as const;
+
+/** Why a whole import failed (PPL-04). */
+export const EMPLOYEE_IMPORT_ERROR_CODES = [
+  'IMPORT_FILE_INVALID',
+  'IMPORT_MISSING_COLUMNS',
+  'IMPORT_EMPTY',
+  'IMPORT_TOO_MANY_ROWS',
+  'IMPORT_FAILED',
+] as const;
+export type EmployeeImportErrorCode = (typeof EMPLOYEE_IMPORT_ERROR_CODES)[number];
+export type EmployeeImportFormat = (typeof EMPLOYEE_IMPORT_FORMATS)[number];
+
+/**
+ * Bulk employee imports (PPL-04): one uploaded spreadsheet, validated and then committed by
+ * background jobs. A tenant table with forced RLS (`tenant_isolation`). A company runs at most one
+ * import at a time (`validating` or `importing`, partial unique index). Imports and their rows are
+ * deleted after 30 days by the daily cleanup.
+ */
+export const employeeImports = pgTable(
+  'employee_imports',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    /** The `import` file (PLT-02) of the same company. */
+    fileId: uuid()
+      .notNull()
+      .references(() => files.id),
+    format: text().$type<EmployeeImportFormat>().notNull(),
+    status: text().$type<EmployeeImportStatus>().notNull().default('validating'),
+    /** The file's header row as written, for the error report. */
+    headers: jsonb().$type<string[]>(),
+    totalRows: integer().notNull().default(0),
+    validRows: integer().notNull().default(0),
+    invalidRows: integer().notNull().default(0),
+    /** Valid rows whose email already has an account ("akun terhubung"). */
+    linkedRows: integer().notNull().default(0),
+    createdRows: integer().notNull().default(0),
+    skippedRows: integer().notNull().default(0),
+    /** Progress of the running job: rows validated, or rows imported. */
+    processedRows: integer().notNull().default(0),
+    sendInvitations: boolean().notNull().default(false),
+    invitedRows: integer().notNull().default(0),
+    /** Why the whole file failed (`IMPORT_MISSING_COLUMNS`, ...), with details such as the columns. */
+    errorCode: text().$type<EmployeeImportErrorCode>(),
+    errorDetail: jsonb().$type<Record<string, unknown>>(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    confirmedAt: timestamptz(),
+    confirmedBy: uuid().references(() => users.id),
+    completedAt: timestamptz(),
+  },
+  (t) => [
+    unique('employee_imports_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('employee_imports_file_id_key').on(t.fileId),
+    uniqueIndex('employee_imports_company_running_key')
+      .on(t.companyId)
+      .where(sql`${t.status} in ('validating', 'importing')`),
+    index('employee_imports_company_created_idx').on(t.companyId, t.createdAt.desc(), t.id.desc()),
+    check(
+      'employee_imports_status',
+      sql`${t.status} in ('validating', 'validated', 'importing', 'completed', 'failed', 'cancelled')`,
+    ),
+    check('employee_imports_format', sql`${t.format} in ('xlsx', 'csv')`),
+    check(
+      'employee_imports_counts',
+      sql`${t.totalRows} >= 0 and ${t.validRows} >= 0 and ${t.invalidRows} >= 0 and ${t.linkedRows} >= 0 and ${t.createdRows} >= 0 and ${t.skippedRows} >= 0 and ${t.processedRows} >= 0 and ${t.invitedRows} >= 0`,
+    ),
+  ],
+);
+
+export type EmployeeImportRow = typeof employeeImports.$inferSelect;
+
+export const EMPLOYEE_IMPORT_ROW_STATUSES = ['valid', 'invalid', 'created', 'skipped'] as const;
+export type EmployeeImportRowStatus = (typeof EMPLOYEE_IMPORT_ROW_STATUSES)[number];
+
+/** The import columns (PPL-04), in template order. The keys are also the template's header row. */
+export const IMPORT_COLUMNS = [
+  'email',
+  'nama_lengkap',
+  'telepon',
+  'nomor_pegawai',
+  'jenis_kepegawaian',
+  'pengaturan_kerja',
+  'kode_departemen',
+  'kode_jabatan',
+  'nomor_pegawai_atasan',
+  'kode_lokasi',
+  'tanggal_bergabung',
+  'tanggal_akhir_kontrak',
+] as const;
+export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
+
+/** Every `{ field, code }` code a row can get (PPL-04). The web translates them. */
+export const IMPORT_ROW_ERROR_CODES = [
+  'required',
+  'invalid_email',
+  'invalid_length',
+  'invalid_phone',
+  'invalid_value',
+  'invalid_date',
+  'duplicate_in_file',
+  'already_active',
+  'employee_no_taken',
+  'department_not_found',
+  'department_archived',
+  'position_not_found',
+  'position_archived',
+  'location_not_found',
+  'location_archived',
+  'manager_not_found',
+  'manager_invalid',
+  'manager_cycle',
+  'contract_end_date_invalid',
+  'manager_not_set',
+  'not_imported',
+] as const;
+export type ImportRowErrorCode = (typeof IMPORT_ROW_ERROR_CODES)[number];
+
+/** One `{ field, code }` problem of an import row (PPL-04). The web translates the code. */
+export interface ImportRowError {
+  readonly field: ImportColumn;
+  readonly code: ImportRowErrorCode;
+}
+
+/** What an import row holds: the cells as written and the normalized values. */
+export interface ImportRowData {
+  /** The cells in the order of `employee_imports.headers`, as text. */
+  readonly cells: string[];
+  /** The values of the known columns after normalization (codes, not IDs). */
+  readonly values: Record<string, string | null>;
+}
+
+/**
+ * The rows of an employee import (PPL-04). A tenant table with forced RLS (`tenant_isolation`);
+ * composite foreign keys to the import and to the created employee.
+ */
+export const employeeImportRows = pgTable(
+  'employee_import_rows',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    importId: uuid().notNull(),
+    /** The spreadsheet row number (the header is row 1). */
+    rowNo: integer().notNull(),
+    data: jsonb().$type<ImportRowData>().notNull(),
+    errors: jsonb().$type<ImportRowError[]>().notNull().default(sql`'[]'::jsonb`),
+    status: text().$type<EmployeeImportRowStatus>().notNull(),
+    /** The email already had an account, which is linked (PPL-01). */
+    linkedAccount: boolean().notNull().default(false),
+    employeeId: uuid(),
+  },
+  (t) => [
+    unique('employee_import_rows_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('employee_import_rows_import_row_key').on(t.companyId, t.importId, t.rowNo),
+    index('employee_import_rows_import_status_idx').on(t.companyId, t.importId, t.status, t.rowNo),
+    foreignKey({
+      name: 'employee_import_rows_import_fk',
+      columns: [t.companyId, t.importId],
+      foreignColumns: [employeeImports.companyId, employeeImports.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'employee_import_rows_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    check('employee_import_rows_row_no', sql`${t.rowNo} >= 2`),
+    check(
+      'employee_import_rows_status',
+      sql`${t.status} in ('valid', 'invalid', 'created', 'skipped')`,
+    ),
+    check(
+      'employee_import_rows_employee',
+      sql`(${t.status} = 'created') = (${t.employeeId} is not null)`,
+    ),
+  ],
+);
+
+export type EmployeeImportRowRecord = typeof employeeImportRows.$inferSelect;
