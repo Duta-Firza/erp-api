@@ -292,6 +292,13 @@ export const leaveLedger = pgTable(
       columns: [t.companyId, t.leaveTypeId],
       foreignColumns: [leaveTypes.companyId, leaveTypes.id],
     }),
+    // LEV-08: bulk grants are never deleted. Imports are deleted after 30 days while their rows
+    // stay, so `balance_import_id` has no foreign key.
+    foreignKey({
+      name: 'leave_ledger_bulk_grant_fk',
+      columns: [t.companyId, t.bulkGrantId],
+      foreignColumns: [leaveBulkGrants.companyId, leaveBulkGrants.id],
+    }),
     check(
       'leave_ledger_entry_type',
       sql`${t.entryType} in ('grant', 'accrual', 'usage', 'adjustment', 'carry_over', 'expiry', 'reversal')`,
@@ -573,3 +580,246 @@ export const leaveCancellations = pgTable(
 );
 
 export type LeaveCancellationRow = typeof leaveCancellations.$inferSelect;
+
+export const BULK_GRANT_MODES = ['policy', 'fixed'] as const;
+export type BulkGrantMode = (typeof BULK_GRANT_MODES)[number];
+
+/**
+ * Bulk grants (LEV-08): one per confirmed "Beri hak cuti massal", for at most 1,000 employees.
+ * Policy mode writes the tick's own grant rows (so the tick never grants that leave year again);
+ * fixed mode writes `adjustment` rows with `extra_grant`. Tenant table with forced RLS; never
+ * updated or deleted.
+ */
+export const leaveBulkGrants = pgTable(
+  'leave_bulk_grants',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    leaveTypeId: uuid().notNull(),
+    /** The date that picks each employee's leave year (the year's first day with the calendar basis). */
+    periodStart: date({ mode: 'string' }).notNull(),
+    mode: text().$type<BulkGrantMode>().notNull(),
+    /** Fixed mode only. */
+    days: days(),
+    note: text().notNull(),
+    /** Employees who received days. */
+    employeeCount: integer().notNull(),
+    /** Employees left out with a skip reason. */
+    skippedCount: integer().notNull(),
+    idempotencyKey: text().notNull(),
+    requestHash: bytea().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('leave_bulk_grants_company_id_id_key').on(t.companyId, t.id),
+    unique('leave_bulk_grants_idempotency_key').on(t.companyId, t.idempotencyKey),
+    index('leave_bulk_grants_company_created_idx').on(t.companyId, t.createdAt.desc()),
+    foreignKey({
+      name: 'leave_bulk_grants_type_fk',
+      columns: [t.companyId, t.leaveTypeId],
+      foreignColumns: [leaveTypes.companyId, leaveTypes.id],
+    }),
+    check('leave_bulk_grants_mode', sql`${t.mode} in ('policy', 'fixed')`),
+    check(
+      'leave_bulk_grants_days',
+      sql`(${t.mode} = 'policy' and ${t.days} is null) or (${t.mode} = 'fixed' and ${t.days} > 0)`,
+    ),
+    check('leave_bulk_grants_note_length', sql`char_length(${t.note}) between 1 and 500`),
+    check('leave_bulk_grants_counts', sql`${t.employeeCount} >= 0 and ${t.skippedCount} >= 0`),
+  ],
+);
+
+export type LeaveBulkGrantRow = typeof leaveBulkGrants.$inferSelect;
+
+export const LEAVE_BALANCE_IMPORT_STATUSES = [
+  'validating',
+  'validated',
+  'importing',
+  'completed',
+  'failed',
+  'cancelled',
+] as const;
+export type LeaveBalanceImportStatus = (typeof LEAVE_BALANCE_IMPORT_STATUSES)[number];
+
+export const LEAVE_BALANCE_IMPORT_FORMATS = ['xlsx', 'csv'] as const;
+export type LeaveBalanceImportFormat = (typeof LEAVE_BALANCE_IMPORT_FORMATS)[number];
+
+/** Why a whole opening-balance import failed (LEV-08, as PPL-04). */
+export const LEAVE_BALANCE_IMPORT_ERROR_CODES = [
+  'IMPORT_FILE_INVALID',
+  'IMPORT_MISSING_COLUMNS',
+  'IMPORT_EMPTY',
+  'IMPORT_TOO_MANY_ROWS',
+  'IMPORT_FAILED',
+  'IMPORT_STALLED',
+] as const;
+export type LeaveBalanceImportErrorCode = (typeof LEAVE_BALANCE_IMPORT_ERROR_CODES)[number];
+
+/**
+ * Opening-balance imports (LEV-08): one uploaded spreadsheet of remaining leave, validated and then
+ * committed by jobs on the `leave` queue, as the PPL-04 employee import. Tenant table with forced
+ * RLS; at most one import per company is validating or importing (partial unique index). Imports
+ * and their rows are deleted after 30 days; the ledger rows they wrote stay.
+ */
+export const leaveBalanceImports = pgTable(
+  'leave_balance_imports',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    /** The `import` file (PLT-02) of the same company. */
+    fileId: uuid()
+      .notNull()
+      .references(() => files.id),
+    format: text().$type<LeaveBalanceImportFormat>().notNull(),
+    status: text().$type<LeaveBalanceImportStatus>().notNull().default('validating'),
+    /** The file's header row as written, for the error report. */
+    headers: jsonb().$type<string[]>(),
+    totalRows: integer().notNull().default(0),
+    validRows: integer().notNull().default(0),
+    invalidRows: integer().notNull().default(0),
+    importedRows: integer().notNull().default(0),
+    skippedRows: integer().notNull().default(0),
+    /** Progress of the running job: rows validated, or rows imported. */
+    processedRows: integer().notNull().default(0),
+    errorCode: text().$type<LeaveBalanceImportErrorCode>(),
+    errorDetail: jsonb().$type<Record<string, unknown>>(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    createdBy: uuid().references(() => users.id),
+    updatedAt: timestamptz().notNull().defaultNow(),
+    confirmedAt: timestamptz(),
+    confirmedBy: uuid().references(() => users.id),
+    completedAt: timestamptz(),
+  },
+  (t) => [
+    unique('leave_balance_imports_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('leave_balance_imports_file_id_key').on(t.fileId),
+    uniqueIndex('leave_balance_imports_company_running_key')
+      .on(t.companyId)
+      .where(sql`${t.status} in ('validating', 'importing')`),
+    index('leave_balance_imports_company_created_idx').on(
+      t.companyId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check(
+      'leave_balance_imports_status',
+      sql`${t.status} in ('validating', 'validated', 'importing', 'completed', 'failed', 'cancelled')`,
+    ),
+    check('leave_balance_imports_format', sql`${t.format} in ('xlsx', 'csv')`),
+    check(
+      'leave_balance_imports_counts',
+      sql`${t.totalRows} >= 0 and ${t.validRows} >= 0 and ${t.invalidRows} >= 0 and ${t.importedRows} >= 0 and ${t.skippedRows} >= 0 and ${t.processedRows} >= 0`,
+    ),
+  ],
+);
+
+export type LeaveBalanceImportRow = typeof leaveBalanceImports.$inferSelect;
+
+export const LEAVE_BALANCE_IMPORT_ROW_STATUSES = [
+  'valid',
+  'invalid',
+  'imported',
+  'skipped',
+] as const;
+export type LeaveBalanceImportRowStatus = (typeof LEAVE_BALANCE_IMPORT_ROW_STATUSES)[number];
+
+/** The opening-balance import columns (LEV-08), in template order; also the header row. */
+export const BALANCE_IMPORT_COLUMNS = [
+  'nomor_pegawai',
+  'kode_cuti',
+  'saldo',
+  'saldo_terbawa',
+  'terbawa_berlaku_sampai',
+  'catatan',
+] as const;
+export type BalanceImportColumn = (typeof BALANCE_IMPORT_COLUMNS)[number];
+
+/** Every `{ field, code }` code an opening-balance row can get (LEV-08). The web translates them. */
+export const BALANCE_IMPORT_ROW_ERROR_CODES = [
+  'required',
+  'invalid_length',
+  'invalid_number',
+  'invalid_step',
+  'out_of_range',
+  'invalid_date',
+  'before_start_date',
+  'duplicate_in_file',
+  'employee_not_found',
+  'leave_type_not_found',
+  'leave_type_not_tracked',
+  'opening_balance_exists',
+  'not_imported',
+] as const;
+export type BalanceImportRowErrorCode = (typeof BALANCE_IMPORT_ROW_ERROR_CODES)[number];
+
+export interface BalanceImportRowError {
+  readonly field: BalanceImportColumn;
+  readonly code: BalanceImportRowErrorCode;
+}
+
+/** What an opening-balance row holds: the cells as written and the normalized values. */
+export interface BalanceImportRowData {
+  /** The cells in the order of `leave_balance_imports.headers`, as text. */
+  readonly cells: string[];
+  /** The normalized values by column (numbers as decimal text with a dot, dates `YYYY-MM-DD`). */
+  readonly values: Record<string, string | null>;
+}
+
+/**
+ * The rows of an opening-balance import (LEV-08). Tenant table with forced RLS; rows cascade with
+ * their import. `employee_id` and `leave_type_id` are set once the row's codes resolve.
+ */
+export const leaveBalanceImportRows = pgTable(
+  'leave_balance_import_rows',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    importId: uuid().notNull(),
+    /** The spreadsheet row number (the header is row 1). */
+    rowNo: integer().notNull(),
+    data: jsonb().$type<BalanceImportRowData>().notNull(),
+    errors: jsonb().$type<BalanceImportRowError[]>().notNull().default(sql`'[]'::jsonb`),
+    status: text().$type<LeaveBalanceImportRowStatus>().notNull(),
+    employeeId: uuid(),
+    leaveTypeId: uuid(),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique('leave_balance_import_rows_company_id_id_key').on(t.companyId, t.id),
+    uniqueIndex('leave_balance_import_rows_import_row_key').on(t.companyId, t.importId, t.rowNo),
+    index('leave_balance_import_rows_import_status_idx').on(
+      t.companyId,
+      t.importId,
+      t.status,
+      t.rowNo,
+    ),
+    foreignKey({
+      name: 'leave_balance_import_rows_import_fk',
+      columns: [t.companyId, t.importId],
+      foreignColumns: [leaveBalanceImports.companyId, leaveBalanceImports.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'leave_balance_import_rows_employee_fk',
+      columns: [t.companyId, t.employeeId],
+      foreignColumns: [employees.companyId, employees.id],
+    }),
+    foreignKey({
+      name: 'leave_balance_import_rows_type_fk',
+      columns: [t.companyId, t.leaveTypeId],
+      foreignColumns: [leaveTypes.companyId, leaveTypes.id],
+    }),
+    check('leave_balance_import_rows_row_no', sql`${t.rowNo} >= 2`),
+    check(
+      'leave_balance_import_rows_status',
+      sql`${t.status} in ('valid', 'invalid', 'imported', 'skipped')`,
+    ),
+  ],
+);
+
+export type LeaveBalanceImportRowRecord = typeof leaveBalanceImportRows.$inferSelect;

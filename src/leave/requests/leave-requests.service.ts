@@ -205,10 +205,14 @@ export class LeaveRequestsService {
       throw new Error('insert into leave_requests returned nothing');
     }
     await this.insertDays(companyId, request, evaluation);
+    if (hr) {
+      // LEV-08: `LeaveHrService` writes the usage, then audits `leave_request · record` with it.
+      return { request, replayed: false };
+    }
     await this.audit.record({
       entityType: 'leave_request',
       entityId: request.id,
-      action: hr ? 'record' : 'create',
+      action: 'create',
       changes: createdValues({
         leaveTypeId: type.id,
         startDate: input.startDate,
@@ -217,11 +221,7 @@ export class LeaveRequestsService {
         daysCount: evaluation.daysCount,
         origin: request.origin,
       }),
-      ...(hr ? { metadata: { hrNote: options.hrNote } } : {}),
     });
-    if (hr) {
-      return { request, replayed: false };
-    }
     const summary = await this.engine.submit({
       requestType: 'leave_request',
       requestId: request.id,

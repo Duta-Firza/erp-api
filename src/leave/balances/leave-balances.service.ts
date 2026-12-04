@@ -35,6 +35,12 @@ export interface BalanceOptions {
   readonly today?: string;
   /** Any date of the leave year to show; defaults to the year containing today. */
   readonly periodDate?: string;
+  /** LEV-08: the date per employee (an ended employment's end date), before `periodDate`. */
+  readonly periodDateOf?: (employee: EmployeeRow) => string | undefined;
+  /** LEV-08: only these types (tracked, archived included). */
+  readonly leaveTypeIds?: readonly string[];
+  /** LEV-08: also types the employment type is not eligible for and that have no rows. */
+  readonly includeIneligible?: boolean;
 }
 
 export interface UntrackedUsageView {
@@ -99,8 +105,12 @@ export class LeaveBalancesService {
       return result;
     }
     const settings = await this.settings.of(companyId);
-    const types = (await this.types.list(companyId, { includeArchived: false })).filter(
-      (type) => type.policy.tracksBalance,
+    const only = options.leaveTypeIds;
+    const types = (
+      await this.types.list(companyId, { includeArchived: only !== undefined })
+    ).filter(
+      (type) =>
+        type.policy.tracksBalance && (only === undefined ? !type.archived : only.includes(type.id)),
     );
     const ids = employees.map((employee) => employee.id);
     const rows = groupBy(
@@ -116,7 +126,7 @@ export class LeaveBalancesService {
     for (const employee of employees) {
       const today = options.today ?? localDateOf(zoneOf(employee), now);
       const period = leaveYearOf(
-        options.periodDate ?? today,
+        options.periodDateOf?.(employee) ?? options.periodDate ?? today,
         settings.leaveYearBasis,
         employee.joinDate,
       );
@@ -125,7 +135,11 @@ export class LeaveBalancesService {
       for (const type of types) {
         const typeRows = rows.get(`${employee.id}|${type.id}`) ?? [];
         const eligible = type.policy.eligibleEmploymentTypes.includes(employee.employmentType);
-        if (!eligible && !typeRows.some((row) => row.periodStart === period.start)) {
+        if (
+          !eligible &&
+          options.includeIneligible !== true &&
+          !typeRows.some((row) => row.periodStart === period.start)
+        ) {
           continue;
         }
         const ofType = days.get(`${employee.id}|${type.id}`) ?? [];

@@ -3,6 +3,12 @@ import { and, count, countDistinct, eq, inArray, ne, or, sql } from 'drizzle-orm
 import { DbContext } from '../db/db-context';
 import { leaveLedger, leaveRequestDays, leaveRequests } from '../db/schema';
 
+/** A row that records an opening balance (LEV-08): by hand, or from an import. */
+const openingBalanceRow = or(
+  eq(leaveLedger.reasonCode, 'opening_balance'),
+  sql`${leaveLedger.balanceImportId} is not null`,
+);
+
 /**
  * Facts about a company's leave that several rules need (LEV-01 to LEV-03): usage counts, the
  * settings locks, and the pending days that leave years reserve. Read in the current tenant
@@ -59,6 +65,35 @@ export class LeaveFacts {
         ),
       ),
     );
+  }
+
+  /** LEV-08: any opening balance (an `opening_balance` adjustment or an imported row). */
+  async hasOpeningBalance(companyId: string): Promise<boolean> {
+    return this.db.withTenant(companyId, () =>
+      this.exists(and(eq(leaveLedger.companyId, companyId), openingBalanceRow)),
+    );
+  }
+
+  /**
+   * LEV-08: the employees and types that already have an opening balance, as
+   * `employeeId|leaveTypeId` (all of the company's when no employee is given).
+   */
+  async openingBalances(companyId: string, employeeIds?: readonly string[]): Promise<Set<string>> {
+    if (employeeIds !== undefined && employeeIds.length === 0) {
+      return new Set();
+    }
+    const rows = await this.db
+      .requireTransaction()
+      .selectDistinct({ employeeId: leaveLedger.employeeId, leaveTypeId: leaveLedger.leaveTypeId })
+      .from(leaveLedger)
+      .where(
+        and(
+          eq(leaveLedger.companyId, companyId),
+          openingBalanceRow,
+          employeeIds === undefined ? undefined : inArray(leaveLedger.employeeId, [...employeeIds]),
+        ),
+      );
+    return new Set(rows.map((row) => `${row.employeeId}|${row.leaveTypeId}`));
   }
 
   /** Pending counted days of an employee and type, by leave year (LEV-03, LEV-04). */

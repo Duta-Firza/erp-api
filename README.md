@@ -261,7 +261,11 @@ and `approvals.user.disabled` (queued after an account is disabled: its pending 
 every company). The `leave` queue (LEV-03) runs hourly `leave.accrual.tick` (companies at local
 00:00: close ended leave years with carry-over and expiry, expire carried days, grant what is due;
 idempotent by key), `leave.expiry.warn` (local 08:00) and `leave.reconcile` (local 03:00, or one
-company on demand). The `attendance-geocode` queue
+company on demand); LEV-08 adds the opening-balance imports `leave.imports.validate` and
+`leave.imports.commit` (queued as the last step of the request's transaction, retried until it has
+committed, failed with `IMPORT_FAILED` after the last attempt; the commit runs as the confirming
+user) and the daily `leave.imports.cleanup` (03:30 Jakarta time: imports older than 30 days and
+their files; the ledger rows stay). The `attendance-geocode` queue
 fills the `address` of clock events outside every work location (`attendance.geocode`, a BullMQ
 limiter of `GEOCODER_RATE_PER_SECOND` across workers, 5 attempts with backoff from 2 minutes). On the
 `attendance-days` queue (ATT-07) it

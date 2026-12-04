@@ -61,6 +61,7 @@ export class LeaveSettingsService {
       cancellationWindowDays: row.cancellationWindowDays,
       basisLocked: await this.facts.hasLedger(companyId),
       startDateLocked: await this.facts.hasGrants(companyId),
+      openingBalanceRecorded: await this.facts.hasOpeningBalance(companyId),
       updatedAt: row.updatedAt.toISOString(),
     };
   }

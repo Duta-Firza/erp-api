@@ -73,6 +73,7 @@ describe('permission catalog', () => {
       'leave.balance.adjust',
       'leave.record.read',
       'leave.request.manage',
+      'leave.report.export',
     ]);
     expect(rolePermissions('hr_admin')).toEqual([
       'org.company.read',
@@ -108,6 +109,7 @@ describe('permission catalog', () => {
       'leave.balance.adjust',
       'leave.record.read',
       'leave.request.manage',
+      'leave.report.export',
     ]);
     expect(rolePermissions('employee')).toEqual([
       'org.company_settings.read',

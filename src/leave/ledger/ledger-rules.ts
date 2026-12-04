@@ -1,4 +1,4 @@
-import type { LeaveYearBasis } from '../../db/schema';
+import type { LeaveLedgerRow, LeaveYearBasis } from '../../db/schema';
 import {
   addMonths,
   addYears,
@@ -132,6 +132,32 @@ export function scheduledGrants(context: GrantContext, from: string, to: string)
     }
   }
   return entries.filter((entry) => entry.days > 0);
+}
+
+/**
+ * Whether an existing grant blocks a planned one (LEV-03 "No double grants after a join-date
+ * change"): a `grant` or `accrual` row with another key whose leave year overlaps the entry's, when
+ * that year is shifted (the join date changed), or when both are upfront grants of the same year.
+ * The tick and LEV-08's policy-mode bulk grants apply it.
+ */
+export function grantBlocked(
+  rows: readonly Pick<
+    LeaveLedgerRow,
+    'entryType' | 'idempotencyKey' | 'periodStart' | 'periodEnd'
+  >[],
+  entry: Pick<PlannedEntry, 'entryType' | 'key' | 'period'>,
+): boolean {
+  return rows.some(
+    (row) =>
+      (row.entryType === 'grant' || row.entryType === 'accrual') &&
+      row.idempotencyKey !== entry.key &&
+      row.periodStart <= entry.period.end &&
+      entry.period.start <= row.periodEnd &&
+      (row.periodStart !== entry.period.start ||
+        (entry.entryType === 'grant' &&
+          row.entryType === 'grant' &&
+          !entry.key.startsWith('milestone:'))),
+  );
 }
 
 /**

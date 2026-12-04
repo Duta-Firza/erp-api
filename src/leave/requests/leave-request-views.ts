@@ -1,12 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { ApprovalEngineService } from '../../approvals/engine/approval-engine.service';
 import type { ApprovalInstanceSummary } from '../../approvals/engine/contract';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { notFoundProblem } from '../../common/problem/problems';
 import { DbContext } from '../../db/db-context';
+import { escapeLike } from '../../db/errors';
 import {
+  employees,
   type LeaveCancellationRow,
   type LeaveRequestRow,
   type LeaveRequestStatus,
@@ -14,6 +29,7 @@ import {
   leaveRequestDays,
   leaveRequests,
   leaveTypes,
+  users,
 } from '../../db/schema';
 import { UsersService } from '../../iam/users/users.service';
 import { EmployeeReader } from '../../people/employees/employee-reader';
@@ -32,6 +48,13 @@ export interface LeaveRequestListQuery {
   readonly leaveTypeId?: string | undefined;
   /** Requests ending on or after this date. */
   readonly from?: string | undefined;
+  /** LEV-08: requests starting on or before this date (with `from`: overlapping the period). */
+  readonly to?: string | undefined;
+  /** LEV-08: requests of employees of this department. */
+  readonly departmentId?: string | undefined;
+  readonly origin?: 'self' | 'hr' | undefined;
+  /** LEV-08: the employee's name or number. */
+  readonly q?: string | undefined;
   readonly limit: number;
   readonly cursor?: string | undefined;
 }
@@ -91,31 +114,16 @@ export class LeaveRequestViews {
     );
   }
 
-  /** A page of list rows, newest first (LEV-06 "Pengajuan cuti"). */
+  /** A page of list rows, newest first (LEV-06 "Pengajuan cuti", LEV-08 "Pengajuan"). */
   async list(companyId: string, query: LeaveRequestListQuery) {
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 2);
-    const year = query.year === undefined ? undefined : String(query.year).padStart(4, '0');
     const rows = await this.db
       .requireTransaction()
       .select()
       .from(leaveRequests)
       .where(
         and(
-          eq(leaveRequests.companyId, companyId),
-          query.employeeId === undefined
-            ? undefined
-            : eq(leaveRequests.employeeId, query.employeeId),
-          query.status === undefined ? undefined : eq(leaveRequests.status, query.status),
-          query.leaveTypeId === undefined
-            ? undefined
-            : eq(leaveRequests.leaveTypeId, query.leaveTypeId),
-          year === undefined
-            ? undefined
-            : and(
-                lte(leaveRequests.startDate, `${year}-12-31`),
-                gte(leaveRequests.endDate, `${year}-01-01`),
-              ),
-          query.from === undefined ? undefined : gte(leaveRequests.endDate, query.from),
+          ...this.listConditions(companyId, query),
           after === undefined
             ? undefined
             : sql`(${createdMs}, ${leaveRequests.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`,
@@ -125,6 +133,68 @@ export class LeaveRequestViews {
       .limit(query.limit + 1);
     const page = toPage(rows, query.limit, (row) => [row.createdAt.toISOString(), row.id]);
     return { data: await this.rows(companyId, page.data), nextCursor: page.nextCursor };
+  }
+
+  /** How many requests match the filters (the LEV-08 export limit). */
+  async count(companyId: string, query: Omit<LeaveRequestListQuery, 'limit' | 'cursor'>) {
+    const [row] = await this.db
+      .requireTransaction()
+      .select({ total: count() })
+      .from(leaveRequests)
+      .where(and(...this.listConditions(companyId, query)));
+    return row?.total ?? 0;
+  }
+
+  /** The filters of {@link list} (LEV-08's export reuses them). */
+  listConditions(
+    companyId: string,
+    query: Omit<LeaveRequestListQuery, 'limit' | 'cursor'>,
+  ): (SQL | undefined)[] {
+    const year = query.year === undefined ? undefined : String(query.year).padStart(4, '0');
+    const needle = query.q?.trim();
+    const byEmployee =
+      query.departmentId === undefined && (needle === undefined || needle === '')
+        ? undefined
+        : inArray(
+            leaveRequests.employeeId,
+            this.db
+              .requireTransaction()
+              .select({ id: employees.id })
+              .from(employees)
+              .innerJoin(users, eq(users.id, employees.userId))
+              .where(
+                and(
+                  eq(employees.companyId, companyId),
+                  query.departmentId === undefined
+                    ? undefined
+                    : eq(employees.departmentId, query.departmentId),
+                  needle === undefined || needle === ''
+                    ? undefined
+                    : or(
+                        ilike(users.fullName, `%${escapeLike(needle)}%`),
+                        ilike(employees.employeeNo, `%${escapeLike(needle)}%`),
+                      ),
+                ),
+              ),
+          );
+    return [
+      eq(leaveRequests.companyId, companyId),
+      query.employeeId === undefined ? undefined : eq(leaveRequests.employeeId, query.employeeId),
+      query.status === undefined ? undefined : eq(leaveRequests.status, query.status),
+      query.leaveTypeId === undefined
+        ? undefined
+        : eq(leaveRequests.leaveTypeId, query.leaveTypeId),
+      year === undefined
+        ? undefined
+        : and(
+            lte(leaveRequests.startDate, `${year}-12-31`),
+            gte(leaveRequests.endDate, `${year}-01-01`),
+          ),
+      query.from === undefined ? undefined : gte(leaveRequests.endDate, query.from),
+      query.to === undefined ? undefined : lte(leaveRequests.startDate, query.to),
+      query.origin === undefined ? undefined : eq(leaveRequests.origin, query.origin),
+      byEmployee,
+    ];
   }
 
   /** List rows: the request with its type, employee, approval summary and attachment name. */

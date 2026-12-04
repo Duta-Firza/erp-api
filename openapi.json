@@ -9634,6 +9634,623 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave-balance-imports": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "listLeaveBalanceImports",
+        "parameters": [
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImportList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List opening-balance imports",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
+      "post": {
+        "description": "Validates an uploaded `import` file in the background (`leave.imports.validate`). A validated import not confirmed yet is cancelled; a running one without progress for 30 minutes is failed with IMPORT_STALLED.",
+        "operationId": "startLeaveBalanceImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartLeaveBalanceImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_IN_PROGRESS: another import is validating or importing."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FILE_NOT_FOUND (fileId), or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Start an opening-balance import",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/template": {
+      "get": {
+        "description": "XLSX: the \"Saldo\" sheet (header and an example row) and the \"Petunjuk\" sheet (rules, the leave start date and the tracked type codes). CSV: the header and the example row (UTF-8 with a BOM). Columns: nomor_pegawai, kode_cuti, saldo, saldo_terbawa, terbawa_berlaku_sampai, catatan.",
+        "operationId": "getLeaveBalanceImportTemplate",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "xlsx",
+              "enum": [
+                "xlsx",
+                "csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The template file."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download the opening-balance template",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/{id}": {
+      "get": {
+        "description": "Status, counts and progress. A running import without progress for 30 minutes is failed with IMPORT_STALLED.",
+        "operationId": "getLeaveBalanceImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get an opening-balance import",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/{id}/cancel": {
+      "post": {
+        "description": "Before it is confirmed: while validating or validated.",
+        "operationId": "cancelLeaveBalanceImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_NOT_CANCELLABLE (with status)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Cancel an opening-balance import",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/{id}/confirm": {
+      "post": {
+        "description": "Writes the valid rows in the background (`leave.imports.commit`): an `opening_balance` adjustment and a carry-over per row, in the leave year of the leave start date.",
+        "operationId": "confirmLeaveBalanceImport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImport"
+                }
+              }
+            },
+            "description": "The import."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IMPORT_NOT_VALIDATED (with status), or IMPORT_NO_VALID_ROWS."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Confirm an opening-balance import",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/{id}/error-report": {
+      "get": {
+        "description": "UTF-8 CSV with a BOM: the original columns plus `kesalahan` for the invalid and skipped rows, in the language of the caller (`users.locale`). Cells that look like formulas are prefixed with an apostrophe.",
+        "operationId": "getLeaveBalanceImportErrorReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Download the opening-balance error report",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-balance-imports/{id}/rows": {
+      "get": {
+        "description": "In file order.",
+        "operationId": "listLeaveBalanceImportRows",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "valid",
+                "invalid",
+                "imported",
+                "skipped"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceImportRowList"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such import in this company."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "List the rows of an opening-balance import",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/leave-cancellations/{id}/withdraw": {
       "post": {
         "description": "\"Tarik permintaan pembatalan\".",
@@ -9710,6 +10327,161 @@
       }
     },
     "/api/v1/leave-requests": {
+      "get": {
+        "description": "\"Pengajuan\" (LEV-08): every request overlapping the period (at most 12 months), newest first, HR-recorded leave included (`origin: hr`). Rows open `GET /leave-requests/{id}`.",
+        "operationId": "listLeaveRequests",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive; at most 12 months after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveRequestStatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "leaveTypeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveRequestOrigin"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employeeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name or employee number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestPage"
+                }
+              }
+            },
+            "description": "A page of requests."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.record.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "DATE_RANGE_INVALID (field from), DATE_RANGE_TOO_LONG (field to: over 12 months), INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The leave requests of the company",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      },
       "post": {
         "description": "Under the employee lock: every rule again, the pending request with its counted days, then the approval engine. If every approval step is skipped, the request comes back approved. The same key and payload again answers 200 with the original.",
         "operationId": "submitLeaveRequest",
@@ -10197,6 +10969,101 @@
           }
         },
         "summary": "Ask to cancel my approved leave",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave-requests/{id}/hr-cancel": {
+      "post": {
+        "description": "\"Batalkan cuti\" (LEV-08): a pending request is cancelled through the approval engine (the HR user, reason admin); an approved one directly, after its pending cancellation is cancelled: a full reversal, inactive days and `cancelKind: hr`. The employee gets `leave.request.cancelled_by_hr`.",
+        "operationId": "hrCancelLeaveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrCancelLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "Cancelled."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.request.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_REQUEST_NOT_CANCELLABLE (rejected or cancelled), APPROVAL_ALREADY_DECIDED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Cancel a leave request as HR",
         "tags": [
           "leave"
         ],
@@ -11011,6 +11878,311 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave/balances": {
+      "get": {
+        "description": "\"Saldo\": one row per employment for one tracked type and leave year, by name, with the LEV-06 numbers. Lists the employments of the status (active by default) whose employment type is eligible for the type or that have rows of it. An ended employment shows the leave year of its end date (`final`: \"Saldo akhir\").",
+        "operationId": "listLeaveBalances",
+        "parameters": [
+          {
+            "description": "A tracked type; defaults to ANNUAL (else the first active tracked type).",
+            "in": "query",
+            "name": "leaveTypeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Any date of the leave year (each employee's year containing it); defaults to each employee's current year. Ended employments always show the year of their end date.",
+            "in": "query",
+            "name": "periodStart",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workLocationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employmentType",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EmploymentType"
+            }
+          },
+          {
+            "description": "active (default) or ended (\"Berakhir\": the final balances, for the payout).",
+            "in": "query",
+            "name": "employmentStatus",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EmploymentStatus"
+            }
+          },
+          {
+            "description": "Name or employee number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceOverviewPage"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_NOT_TRACKED (leaveTypeId), INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The leave balance overview",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/bulk-grants": {
+      "post": {
+        "description": "In one transaction: policy mode writes the accrual tick’s own grants (the tick never writes them again) and notifies nobody; fixed mode writes `extra_grant` adjustments and `leave.balance.adjusted` in the app only. The same key and payload answers 200.",
+        "operationId": "createLeaveBulkGrant",
+        "parameters": [
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveBulkGrant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBulkGrantResult"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBulkGrantResult"
+                }
+              }
+            },
+            "description": "Granted."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "BULK_GRANT_EMPTY (no employee would receive days), LEAVE_TYPE_NOT_FOUND or LEAVE_TYPE_NOT_TRACKED (leaveTypeId), LEAVE_POLICY_NO_GRANT (mode), EMPLOYEE_NOT_FOUND (employeeIds), BULK_GRANT_TOO_MANY (count, maxEmployees), VALIDATION_FAILED, IDEMPOTENCY_KEY_REQUIRED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Grant leave in bulk",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/bulk-grants/preview": {
+      "post": {
+        "description": "Each selected employee (the picker, a department’s active employees, or every active one; at most 1,000) with their days or a skip reason, by name.",
+        "operationId": "previewLeaveBulkGrant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveBulkGrantPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBulkGrantPreview"
+                }
+              }
+            },
+            "description": "The preview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_NOT_FOUND or LEAVE_TYPE_NOT_TRACKED (leaveTypeId), LEAVE_POLICY_NO_GRANT (mode), EMPLOYEE_NOT_FOUND (employeeIds), BULK_GRANT_TOO_MANY (count, maxEmployees), VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Preview a bulk grant",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/leave/calendar": {
       "get": {
         "description": "Who is off on each day of the range (at most 42 days): the active days of pending and approved requests of my reports, or of the company with leave.record.read, with the observed holidays.",
@@ -11131,6 +12303,321 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave/employees/{id}/adjustments": {
+      "post": {
+        "description": "\"Sesuaikan saldo\": one `adjustment` row in the leave year, `leave.balance.adjusted` for the employee (active employments). A balance below the negative limit is allowed; the web asks first. The same key and payload again answers 200 with the original.",
+        "operationId": "adjustLeaveBalance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveAdjustment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveAdjustmentResult"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveAdjustmentResult"
+                }
+              }
+            },
+            "description": "Written."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.adjust)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_PERIOD_CLOSED (periodStart: a leave year before the current one, or before the end date’s for an ended employment), OPENING_BALANCE_EXISTS, IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_NOT_FOUND or LEAVE_TYPE_NOT_TRACKED (leaveTypeId), LEAVE_PERIOD_INVALID (periodStart: after the next leave year), LEAVE_ADJUSTMENT_REASON_INVALID (reasonCode: an ended employment takes payout or correction), IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Adjust a leave balance",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/employees/{id}/balances": {
+      "get": {
+        "description": "As `/me/leave/balances`. For an ended employment the default leave year is the one of its end date.",
+        "operationId": "listEmployeeLeaveBalances",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Any date of the leave year; defaults to the current one.",
+            "in": "query",
+            "name": "periodStart",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLeaveBalanceList"
+                }
+              }
+            },
+            "description": "The balances."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.read)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "An employee’s leave balances",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/employees/{id}/leave-requests": {
+      "post": {
+        "description": "\"Catat cuti pegawai\": the LEV-04 rules without notice, backdating and the attachment requirement (a type without self-service is allowed); an approved request with `origin: hr`, no approval instance, its usage and the attendance recompute; `leave.request.recorded` for the employee. The same key and payload answers 200.",
+        "operationId": "recordEmployeeLeave",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 to 128 visible ASCII characters.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "A replay."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestDetail"
+                }
+              }
+            },
+            "description": "Recorded."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.request.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "EMPLOYMENT_ENDED, LEAVE_OVERLAP (conflicts: [{ requestId, date }]), IDEMPOTENCY_KEY_REUSED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_UNAVAILABLE, LEAVE_NOT_ELIGIBLE (eligibleFrom), LEAVE_RANGE_INVALID, LEAVE_RANGE_TOO_LONG, LEAVE_OUTSIDE_EMPLOYMENT (joinDate, endDate), LEAVE_BEFORE_START_DATE (leaveStartDate), LEAVE_HALF_DAY_NOT_ALLOWED, LEAVE_NO_WORKING_DAYS, LEAVE_MAX_DAYS_EXCEEDED (maxDays), LEAVE_PERIOD_LIMIT_EXCEEDED (limitDays, usedDays, unit), LEAVE_ATTACHMENT_NOT_ALLOWED, ATTACHMENT_INVALID, HANDOVER_INVALID, LEAVE_BALANCE_INSUFFICIENT (periodStart, available, requested), IDEMPOTENCY_KEY_REQUIRED, VALIDATION_FAILED"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Record leave for an employee",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/leave/employees/{id}/ledger": {
       "get": {
         "description": "As `/me/leave/ledger`.",
@@ -11218,6 +12705,145 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/leave/ledger": {
+      "get": {
+        "description": "\"Mutasi\": the ledger rows dated in the period (at most 12 months), newest first, with labels in the caller’s language.",
+        "operationId": "listLeaveLedger",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive; at most 12 months after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entryType",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LedgerEntryType"
+            }
+          },
+          {
+            "in": "query",
+            "name": "leaveTypeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name or employee number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveLedgerListPage"
+                }
+              }
+            },
+            "description": "One page."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.balance.read)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "DATE_RANGE_INVALID (field from), DATE_RANGE_TOO_LONG (field to: over 12 months), INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "The leave ledger of the company",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/leave/reconciliation": {
       "get": {
         "description": "With up to 500 issues.",
@@ -11298,6 +12924,216 @@
           }
         },
         "summary": "Run the leave reconciliation now",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/reports/{view}/export": {
+      "get": {
+        "description": "The view with its filters as XLSX or CSV (UTF-8 with a BOM; formula-like text prefixed with an apostrophe), in the caller's language (`users.locale`), named for example `cuti-saldo-DF-2026.xlsx`, `cuti-pengajuan-DF-2026-12.csv` or `cuti-mutasi-DF-2026-12.xlsx`. requests and ledger need `from` and `to`. At most 100,000 rows. Audited as leave_report · export with the view, filters, format and row count.",
+        "operationId": "exportLeaveReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "view",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveReportView"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveExportFormat"
+            }
+          },
+          {
+            "description": "A tracked type; defaults to ANNUAL (else the first active tracked type).",
+            "in": "query",
+            "name": "leaveTypeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Any date of the leave year (each employee's year containing it); defaults to each employee's current year. Ended employments always show the year of their end date.",
+            "in": "query",
+            "name": "periodStart",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workLocationId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employmentType",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EmploymentType"
+            }
+          },
+          {
+            "description": "active (default) or ended (\"Berakhir\": the final balances, for the payout).",
+            "in": "query",
+            "name": "employmentStatus",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EmploymentStatus"
+            }
+          },
+          {
+            "description": "Name or employee number.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "requests only.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveRequestStatus"
+            }
+          },
+          {
+            "description": "requests only.",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LeaveRequestOrigin"
+            }
+          },
+          {
+            "description": "requests only.",
+            "in": "query",
+            "name": "employeeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ledger only.",
+            "in": "query",
+            "name": "entryType",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LedgerEntryType"
+            }
+          },
+          {
+            "description": "requests and ledger: required.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "requests and ledger: required, at most 12 months after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.report.export)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "EXPORT_TOO_LARGE (rowCount, maxRows), DATE_RANGE_REQUIRED (from or to), LEAVE_TYPE_NOT_TRACKED (leaveTypeId), DATE_RANGE_INVALID (field from), DATE_RANGE_TOO_LONG (field to: over 12 months), INVALID_CURSOR or VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Export a HR leave view",
         "tags": [
           "leave"
         ],
@@ -18832,6 +20668,67 @@
         ],
         "type": "object"
       },
+      "BalanceImportColumn": {
+        "enum": [
+          "nomor_pegawai",
+          "kode_cuti",
+          "saldo",
+          "saldo_terbawa",
+          "terbawa_berlaku_sampai",
+          "catatan"
+        ],
+        "type": "string"
+      },
+      "BalanceImportRowError": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/BalanceImportRowErrorCode"
+          },
+          "field": {
+            "$ref": "#/components/schemas/BalanceImportColumn"
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ],
+        "type": "object"
+      },
+      "BalanceImportRowErrorCode": {
+        "description": "Translated by the web; the API sends no text.",
+        "enum": [
+          "required",
+          "invalid_length",
+          "invalid_number",
+          "invalid_step",
+          "out_of_range",
+          "invalid_date",
+          "before_start_date",
+          "duplicate_in_file",
+          "employee_not_found",
+          "leave_type_not_found",
+          "leave_type_not_tracked",
+          "opening_balance_exists",
+          "not_imported"
+        ],
+        "type": "string"
+      },
+      "BalanceImportRowValues": {
+        "additionalProperties": {
+          "nullable": true,
+          "type": "string"
+        },
+        "description": "Normalized values by column: numbers as decimal text with a dot, YYYY-MM-DD dates, upper-case type codes; null when empty or invalid.",
+        "required": [
+          "nomor_pegawai",
+          "kode_cuti",
+          "saldo",
+          "saldo_terbawa",
+          "terbawa_berlaku_sampai",
+          "catatan"
+        ],
+        "type": "object"
+      },
       "Branding": {
         "description": "What the login page shows before anyone signs in.",
         "properties": {
@@ -19784,6 +21681,101 @@
         "required": [
           "name",
           "rank"
+        ],
+        "type": "object"
+      },
+      "CreateLeaveAdjustment": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Signed, in steps of 0.5, not 0, at most 365 either way.",
+            "maximum": 365,
+            "minimum": -365,
+            "type": "number"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          },
+          "periodStart": {
+            "description": "Any date of the leave year: the employee's current or next one; for an ended employment, the year of its end date.",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "reasonCode": {
+            "$ref": "#/components/schemas/LeaveAdjustmentReasonCode"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "periodStart",
+          "days",
+          "reasonCode",
+          "note"
+        ],
+        "type": "object"
+      },
+      "CreateLeaveBulkGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Fixed mode only: more than 0, steps of 0.5, at most 365.",
+            "maximum": 365,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "departmentId": {
+            "description": "The active employees of a department.",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "employeeIds": {
+            "description": "A picker; leave out with departmentId for all active employees.",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LeaveBulkGrantMode"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          },
+          "periodStart": {
+            "description": "Any date of the leave year (each employee's year containing it).",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "periodStart",
+          "mode",
+          "note"
         ],
         "type": "object"
       },
@@ -22106,6 +24098,20 @@
         ],
         "type": "string"
       },
+      "HrCancelLeaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "HrClockOutRequest": {
         "additionalProperties": false,
         "properties": {
@@ -22483,6 +24489,96 @@
         ],
         "type": "object"
       },
+      "LeaveAdjustmentReasonCode": {
+        "description": "An ended employment takes payout or correction only.",
+        "enum": [
+          "correction",
+          "extra_grant",
+          "payout",
+          "other",
+          "opening_balance"
+        ],
+        "type": "string"
+      },
+      "LeaveAdjustmentResult": {
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/LeaveBalance",
+            "description": "The leave year after the adjustment."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/LeaveLedgerEntry"
+          }
+        },
+        "required": [
+          "entry",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "LeaveAdminEmployee": {
+        "description": "An employment, as the HR leave views list it.",
+        "properties": {
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentRef"
+              }
+            ],
+            "nullable": true
+          },
+          "employeeNo": {
+            "type": "string"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "endDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "joinDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmploymentStatus"
+          },
+          "workLocation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkLocationRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "employeeNo",
+          "fullName",
+          "department",
+          "workLocation",
+          "employmentType",
+          "status",
+          "joinDate",
+          "endDate"
+        ],
+        "type": "object"
+      },
       "LeaveApprovalSummary": {
         "nullable": true,
         "properties": {
@@ -22685,6 +24781,465 @@
           "nextPeriodScheduled"
         ],
         "type": "object"
+      },
+      "LeaveBalanceImport": {
+        "description": "An opening-balance import (LEV-08).",
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "confirmedBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "createdBy": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "errorCode": {
+            "$ref": "#/components/schemas/LeaveBalanceImportErrorCode"
+          },
+          "errorDetail": {
+            "additionalProperties": {},
+            "nullable": true,
+            "type": "object"
+          },
+          "fileId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "format": {
+            "$ref": "#/components/schemas/LeaveBalanceImportFormat"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "importedRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "invalidRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "processedRows": {
+            "description": "Progress of the running job: rows validated, then rows imported.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "skippedRows": {
+            "description": "Valid rows that failed when imported.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeaveBalanceImportStatus"
+          },
+          "totalRows": {
+            "description": "Data rows in the file (empty rows left out).",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "validRows": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "fileId",
+          "format",
+          "status",
+          "totalRows",
+          "validRows",
+          "invalidRows",
+          "processedRows",
+          "importedRows",
+          "skippedRows",
+          "errorCode",
+          "errorDetail",
+          "createdAt",
+          "createdBy",
+          "confirmedAt",
+          "confirmedBy",
+          "completedAt"
+        ],
+        "type": "object"
+      },
+      "LeaveBalanceImportErrorCode": {
+        "description": "Why the whole file failed: not a readable XLSX or UTF-8 CSV, required columns missing (errorDetail.missingColumns), no data row, more than 5,000 rows, an unexpected failure, or a job without progress for 30 minutes (IMPORT_STALLED).",
+        "enum": [
+          "IMPORT_FILE_INVALID",
+          "IMPORT_MISSING_COLUMNS",
+          "IMPORT_EMPTY",
+          "IMPORT_TOO_MANY_ROWS",
+          "IMPORT_FAILED",
+          "IMPORT_STALLED",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "LeaveBalanceImportFormat": {
+        "enum": [
+          "xlsx",
+          "csv"
+        ],
+        "type": "string"
+      },
+      "LeaveBalanceImportList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalanceImport"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeaveBalanceImportRow": {
+        "properties": {
+          "employeeId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceImportRowError"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "rowNo": {
+            "description": "The spreadsheet row (the header is row 1).",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeaveBalanceImportRowStatus"
+          },
+          "values": {
+            "$ref": "#/components/schemas/BalanceImportRowValues"
+          }
+        },
+        "required": [
+          "id",
+          "rowNo",
+          "status",
+          "values",
+          "errors",
+          "employeeId",
+          "leaveTypeId"
+        ],
+        "type": "object"
+      },
+      "LeaveBalanceImportRowList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalanceImportRow"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeaveBalanceImportRowStatus": {
+        "description": "valid, invalid, imported or skipped (failed on import).",
+        "enum": [
+          "valid",
+          "invalid",
+          "imported",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "LeaveBalanceImportStatus": {
+        "description": "validating (job running), validated (preview ready), importing (job running), completed, failed (see errorCode), cancelled. Poll about every 2 seconds while running.",
+        "enum": [
+          "validating",
+          "validated",
+          "importing",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "LeaveBalanceOverviewPage": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalanceOverviewRow"
+            },
+            "type": "array"
+          },
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeRef"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveType",
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeaveBalanceOverviewRow": {
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/LeaveBalance"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/LeaveAdminEmployee"
+          },
+          "final": {
+            "description": "An ended employment: the balance at its end date (\"Saldo akhir\").",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "employee",
+          "final",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "LeaveBulkGrantMode": {
+        "description": "policy (\"Sesuai kebijakan\": the grants the accrual tick would write in the year, with its keys) or fixed (\"Jumlah tetap\": an extra_grant adjustment of `days`).",
+        "enum": [
+          "policy",
+          "fixed"
+        ],
+        "type": "string"
+      },
+      "LeaveBulkGrantPreview": {
+        "description": "By name.",
+        "properties": {
+          "granted": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "days": {
+                  "description": "Null when skipped.",
+                  "nullable": true,
+                  "type": "number"
+                },
+                "employeeId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "employeeNo": {
+                  "type": "string"
+                },
+                "fullName": {
+                  "type": "string"
+                },
+                "period": {
+                  "properties": {
+                    "end": {
+                      "example": "2026-12-25",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "type": "string"
+                    },
+                    "start": {
+                      "example": "2026-12-25",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "type": "object"
+                },
+                "skipReason": {
+                  "$ref": "#/components/schemas/LeaveBulkGrantSkipReason"
+                }
+              },
+              "required": [
+                "employeeId",
+                "employeeNo",
+                "fullName",
+                "period",
+                "days",
+                "skipReason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "granted",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "LeaveBulkGrantPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Fixed mode only: more than 0, steps of 0.5, at most 365.",
+            "maximum": 365,
+            "minimum": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "departmentId": {
+            "description": "The active employees of a department.",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "employeeIds": {
+            "description": "A picker; leave out with departmentId for all active employees.",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LeaveBulkGrantMode"
+          },
+          "periodStart": {
+            "description": "Any date of the leave year (each employee's year containing it).",
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "periodStart",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "LeaveBulkGrantResult": {
+        "properties": {
+          "granted": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "skipped": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "granted",
+          "skipped"
+        ],
+        "type": "object"
+      },
+      "LeaveBulkGrantSkipReason": {
+        "description": "not_eligible, already_granted (policy mode), employment_ended or before_start_date.",
+        "enum": [
+          "not_eligible",
+          "already_granted",
+          "employment_ended",
+          "before_start_date",
+          null
+        ],
+        "nullable": true,
+        "type": "string"
       },
       "LeaveCalendar": {
         "description": "The days with leave in the range (days without leave are left out), and the observed holidays.",
@@ -22923,6 +25478,14 @@
         ],
         "type": "string"
       },
+      "LeaveExportFormat": {
+        "default": "xlsx",
+        "enum": [
+          "xlsx",
+          "csv"
+        ],
+        "type": "string"
+      },
       "LeaveLedger": {
         "description": "One leave year of one type, oldest first.",
         "properties": {
@@ -23038,6 +25601,267 @@
         "required": [
           "period",
           "entries"
+        ],
+        "type": "object"
+      },
+      "LeaveLedgerEntry": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          },
+          "effectiveDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "employeeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "entryType": {
+            "$ref": "#/components/schemas/LedgerEntryType"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "period": {
+            "properties": {
+              "end": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "start": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
+          },
+          "reasonCode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerReasonCode"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "employeeId",
+          "leaveTypeId",
+          "period",
+          "entryType",
+          "days",
+          "effectiveDate",
+          "reasonCode",
+          "note",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LeaveLedgerListPage": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LeaveLedgerListRow"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Null on the last page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeaveLedgerListRow": {
+        "properties": {
+          "balanceImportId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "bulkGrantId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "createdBy": {
+            "description": "Null for jobs.",
+            "nullable": true,
+            "properties": {
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "fullName"
+            ],
+            "type": "object"
+          },
+          "days": {
+            "type": "number"
+          },
+          "effectiveDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "employee": {
+            "properties": {
+              "department": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DepartmentRef"
+                  }
+                ],
+                "nullable": true
+              },
+              "employeeNo": {
+                "type": "string"
+              },
+              "fullName": {
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "employeeNo",
+              "fullName",
+              "department"
+            ],
+            "type": "object"
+          },
+          "entryType": {
+            "$ref": "#/components/schemas/LedgerEntryType"
+          },
+          "expiresOn": {
+            "example": "2026-12-25",
+            "format": "date",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "label": {
+            "description": "In the caller’s language, as the ledger lists.",
+            "type": "string"
+          },
+          "leaveRequestId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeRef"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "period": {
+            "properties": {
+              "end": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              "start": {
+                "example": "2026-12-25",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
+          },
+          "reasonCode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerReasonCode"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "employee",
+          "leaveType",
+          "period",
+          "entryType",
+          "days",
+          "effectiveDate",
+          "expiresOn",
+          "reasonCode",
+          "note",
+          "label",
+          "leaveRequestId",
+          "bulkGrantId",
+          "balanceImportId",
+          "createdAt",
+          "createdBy"
         ],
         "type": "object"
       },
@@ -23677,6 +26501,15 @@
         ],
         "type": "object"
       },
+      "LeaveReportView": {
+        "description": "balances (\"Saldo\"), requests (\"Pengajuan\") or ledger (\"Mutasi\").",
+        "enum": [
+          "balances",
+          "requests",
+          "ledger"
+        ],
+        "type": "string"
+      },
       "LeaveRequest": {
         "properties": {
           "approval": {
@@ -24165,6 +26998,14 @@
         ],
         "type": "object"
       },
+      "LeaveRequestOrigin": {
+        "description": "self (through approval) or hr (recorded).",
+        "enum": [
+          "self",
+          "hr"
+        ],
+        "type": "string"
+      },
       "LeaveRequestPage": {
         "properties": {
           "data": {
@@ -24222,6 +27063,10 @@
             ],
             "type": "string"
           },
+          "openingBalanceRecorded": {
+            "description": "LEV-08: an opening balance exists (by hand or imported). \"Kelola\" shows \"Saldo awal belum diisi\" while this is false and the start date is less than 60 days old.",
+            "type": "boolean"
+          },
           "startDateLocked": {
             "type": "boolean"
           },
@@ -24238,6 +27083,7 @@
           "cancellationWindowDays",
           "basisLocked",
           "startDateLocked",
+          "openingBalanceRecorded",
           "updatedAt"
         ],
         "type": "object"
@@ -24406,6 +27252,33 @@
           "type": "object"
         },
         "type": "array"
+      },
+      "LedgerEntryType": {
+        "enum": [
+          "grant",
+          "accrual",
+          "usage",
+          "adjustment",
+          "carry_over",
+          "expiry",
+          "reversal"
+        ],
+        "type": "string"
+      },
+      "LedgerReasonCode": {
+        "enum": [
+          "opening_balance",
+          "correction",
+          "extra_grant",
+          "payout",
+          "other",
+          "approval",
+          "cancellation",
+          "recount",
+          "employment_ended",
+          "hr"
+        ],
+        "type": "string"
       },
       "Locale": {
         "enum": [
@@ -25328,6 +28201,7 @@
           "leave.balance.adjust",
           "leave.balance.read",
           "leave.record.read",
+          "leave.report.export",
           "leave.request.create",
           "leave.request.manage",
           "leave.type.manage",
@@ -25919,6 +28793,68 @@
         ],
         "type": "object"
       },
+      "RecordLeaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentFileId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "endDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "halfDayPart": {
+            "enum": [
+              "first_half",
+              "second_half",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "handoverEmployeeId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "hrNote": {
+            "description": "\"Catatan HR\".",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
+          "leaveTypeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
+          "startDate": {
+            "example": "2026-12-25",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "startDate",
+          "endDate",
+          "reason",
+          "hrNote"
+        ],
+        "type": "object"
+      },
       "RejectApproval": {
         "additionalProperties": false,
         "properties": {
@@ -26387,6 +29323,21 @@
         "type": "object"
       },
       "StartEmployeeImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fileId": {
+            "description": "A completed `import` upload of this company (XLSX or CSV, at most 5 MB), not used by another import (FILE_NOT_FOUND).",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      },
+      "StartLeaveBalanceImportRequest": {
         "additionalProperties": false,
         "properties": {
           "fileId": {

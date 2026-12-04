@@ -1,5 +1,10 @@
-import writeExcelFile from 'write-excel-file/node';
-import { toCsv } from '../../common/export/csv-writer';
+import {
+  type Cell,
+  dateCell,
+  type ExportSheet,
+  numberCell,
+  textCell,
+} from '../../common/export/sheet-export';
 import type { ScheduleSnapshot } from '../../db/schema';
 import { localDateOf, localMinutesOf, timeOfMinutes } from '../time/local-time';
 import type { DailyRow, EventRow, RecapRow, ReportPlace } from './attendance-reports.service';
@@ -12,26 +17,14 @@ import {
   type RecapColumn,
   type ReportLabels,
 } from './report-labels';
-import type { ExportFormat } from './report-rules';
 
-/** One cell of an export: text, a number or a calendar date; `null` is empty. */
-export type Cell =
-  | { readonly kind: 'text'; readonly value: string }
-  | { readonly kind: 'number'; readonly value: number }
-  | { readonly kind: 'date'; readonly value: string }
-  | null;
-
-export interface ExportSheet {
-  readonly name: string;
-  readonly header: readonly string[];
-  readonly rows: readonly (readonly Cell[])[];
-}
-
-const text = (value: string | null | undefined): Cell =>
-  value === null || value === undefined || value === '' ? null : { kind: 'text', value };
-const number = (value: number | null | undefined): Cell =>
-  value === null || value === undefined ? null : { kind: 'number', value };
-const date = (value: string): Cell => ({ kind: 'date', value });
+/** The generic sheet and file helpers moved to `common/export` (LEV-08 reuses them). */
+export {
+  type Cell,
+  EXPORT_CONTENT_TYPES,
+  type ExportSheet,
+  exportFile,
+} from '../../common/export/sheet-export';
 
 /** `HH:mm` of an instant in the day's timezone, with the date when it falls on another date. */
 export function localTimeLabel(instant: Date, timeZone: string, day: string): string {
@@ -70,6 +63,10 @@ export function placeLabel(place: ReportPlace | null, labels: ReportLabels): str
   }
   return '';
 }
+
+const text = textCell;
+const number = numberCell;
+const date = dateCell;
 
 const hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 
@@ -175,53 +172,4 @@ export function eventsSheet(rows: readonly EventRow[], labels: ReportLabels): Ex
     header: EVENT_COLUMNS.map((column) => labels.columns.events[column]),
     rows: rows.map((row) => EVENT_COLUMNS.map((column) => cells[column](row))),
   };
-}
-
-export const EXPORT_CONTENT_TYPES: Readonly<Record<ExportFormat, string>> = {
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  csv: 'text/csv; charset=utf-8',
-};
-
-/**
- * The file of a sheet. CSV (UTF-8 with a BOM) prefixes formula-like text with `'` (PPL-04). XLSX
- * stores text as typed string cells, which a spreadsheet never evaluates, so it keeps the text as
- * it is; dates are date cells and numbers number cells.
- */
-export async function exportFile(sheet: ExportSheet, format: ExportFormat): Promise<Buffer> {
-  if (format === 'csv') {
-    return Buffer.from(
-      toCsv([
-        [...sheet.header],
-        ...sheet.rows.map((row) => row.map((cell) => (cell === null ? '' : String(cell.value)))),
-      ]),
-      'utf8',
-    );
-  }
-  const data = [
-    sheet.header.map((value) => ({ value, fontWeight: 'bold' as const })),
-    ...sheet.rows.map((row) =>
-      row.map((cell) => {
-        if (cell === null) {
-          return null;
-        }
-        if (cell.kind === 'number') {
-          return { value: cell.value, type: Number };
-        }
-        if (cell.kind === 'date') {
-          const [year = 1970, month = 1, day = 1] = cell.value.split('-').map(Number);
-          return {
-            value: new Date(Date.UTC(year, month - 1, day)),
-            type: Date,
-            format: 'yyyy-mm-dd',
-          };
-        }
-        return { value: cell.value, type: String };
-      }),
-    ),
-  ];
-  return writeExcelFile(data, {
-    sheet: sheet.name,
-    columns: sheet.header.map((label) => ({ width: Math.min(40, Math.max(12, label.length + 4)) })),
-    stickyRowsCount: 1,
-  }).toBuffer();
 }
