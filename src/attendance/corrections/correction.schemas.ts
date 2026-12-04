@@ -100,6 +100,10 @@ export const applyCorrectionSchema = z
   })
   .meta({ id: 'ApplyAttendanceCorrection' });
 
+export const hrCorrectionPreviewInputSchema = z
+  .strictObject({ changes: changesSchema })
+  .meta({ id: 'HrAttendanceCorrectionPreviewInput' });
+
 export const correctionDayEventSchema = z
   .object({
     id: z.uuid().nullable().meta({ description: 'Null for an addition not applied yet.' }),
@@ -236,6 +240,7 @@ export const employeeDayParamSchema = z.strictObject({ id: z.uuid(), date: calen
 export class CorrectionPreviewInputDto extends createZodDto(correctionPreviewInputSchema) {}
 export class SubmitCorrectionDto extends createZodDto(submitCorrectionSchema) {}
 export class ApplyCorrectionDto extends createZodDto(applyCorrectionSchema) {}
+export class HrCorrectionPreviewInputDto extends createZodDto(hrCorrectionPreviewInputSchema) {}
 export class CorrectionPreviewDto extends createZodDto(correctionPreviewSchema) {}
 export class CorrectionDetailDto extends createZodDto(correctionDetailSchema) {}
 export class CorrectionListDto extends createZodDto(correctionListSchema) {}

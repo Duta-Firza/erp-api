@@ -21,9 +21,13 @@ import { MyLeaveBalancesDto, MyLeaveBalancesQueryDto } from '../balances/balance
 import { LeaveBalancesService } from '../balances/leave-balances.service';
 import { LeaveLedgerViews } from '../ledger/leave-ledger-views';
 import { LeaveReportExporter } from '../reports/leave-report-exporter';
-import { LeaveRequestDetailDto } from '../requests/leave-request.schemas';
+import {
+  LeavePreviewDto,
+  LeavePreviewInputDto,
+  LeaveRequestDetailDto,
+} from '../requests/leave-request.schemas';
 import { LeaveRequestViews } from '../requests/leave-request-views';
-import { requireIdempotencyKey } from '../requests/leave-requests.controller';
+import { requireIdempotencyKey, toLeavePreview } from '../requests/leave-requests.controller';
 import { LeaveAdjustmentsService } from './leave-adjustments.service';
 import {
   AdjustmentResultDto,
@@ -101,8 +105,9 @@ function toLedgerListRow(item: LedgerListRow) {
 
 /**
  * HR leave administration (LEV-08, "Kelola"): the "Saldo" and "Mutasi" views, an employee's
- * balances, adjustments, HR-recorded leave, bulk grants and the exports. "Pengajuan" and
- * "Batalkan cuti" live on `/leave-requests`, the import on `/leave-balance-imports`.
+ * balances, adjustments, HR-recorded leave and its preview, bulk grants and the exports.
+ * "Pengajuan" and "Batalkan cuti" live on `/leave-requests`, the import on
+ * `/leave-balance-imports`.
  */
 @ApiTags('leave')
 @TenantScoped()
@@ -280,6 +285,36 @@ export class LeaveAdminController {
       reply.status(200);
     }
     return this.requestViews.detail(companyId, request);
+  }
+
+  @Post('employees/:id/leave-requests/preview')
+  @HttpCode(200)
+  @RequirePermission('leave.request.manage')
+  @ApiOperation({
+    summary: 'Preview leave recorded for an employee',
+    description:
+      'The LEV-04 preview of "Catat cuti pegawai" for the employee, with the rules of ' +
+      '`POST /leave/employees/{id}/leave-requests`: no notice, backdating or attachment ' +
+      'requirement (`attachment.required` is false), and a type without self-service is ' +
+      'allowed. Reads only.',
+  })
+  @ZodResponse({ status: 200, type: LeavePreviewDto, description: 'The preview.' })
+  @ApiProblems({
+    403: needs('leave.request.manage'),
+    404: 'NOT_FOUND: no such employee.',
+    409: 'EMPLOYMENT_ENDED.',
+    422: 'LEAVE_TYPE_UNAVAILABLE, VALIDATION_FAILED.',
+  })
+  async previewEmployeeLeaveRequest(
+    @Param() params: AdminEmployeeParamDto,
+    @Body() body: LeavePreviewInputDto,
+  ) {
+    return toLeavePreview(
+      await this.hr.preview(activeCompanyId(), params.id, {
+        ...body,
+        halfDayPart: body.halfDayPart ?? null,
+      }),
+    );
   }
 
   @Post('bulk-grants/preview')

@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, isoWeekdayOf, localDateOf } from '../../../src/attendance/time/local-time';
+import { runWithContext } from '../../../src/common/context/request-context';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
 import { DbContext } from '../../../src/db/db-context';
-import { leaveSettings, leaveTypes } from '../../../src/db/schema';
+import { leaveRequests, leaveSettings, leaveTypes } from '../../../src/db/schema';
 import { LeaveBalancesService } from '../../../src/leave/balances/leave-balances.service';
 import {
   LeaveLedgerService,
   type NewLedgerEntry,
 } from '../../../src/leave/ledger/leave-ledger.service';
+import { LeaveRequestViews } from '../../../src/leave/requests/leave-request-views';
 import { LeaveRequestsService } from '../../../src/leave/requests/leave-requests.service';
 import { EmployeeReader } from '../../../src/people/employees/employee-reader';
 import {
@@ -20,7 +22,7 @@ import {
   signIn,
 } from '../../support/api';
 import { type CompanyFixture, setUpCompanyViaApi } from '../../support/company-fixture';
-import { asSystem, createTestDb, grantGroupRole, type TestDb } from '../../support/db';
+import { asSystem, createTestDb, grantGroupRole, type TestDb, userContext } from '../../support/db';
 import { createIsolatedDatabase, type IsolatedDatabase } from '../../support/isolated-database';
 import { type Hired, hireEmployee } from '../../support/people';
 
@@ -493,6 +495,7 @@ describe('the team leave calendar (LEV-07)', () => {
         portion: string;
         status: string;
         requestId: string;
+        canOpen: boolean;
       }[];
     }[];
   };
@@ -526,6 +529,7 @@ describe('the team leave calendar (LEV-07)', () => {
       portion: 'full',
       status: 'approved',
       requestId: w.ids.a,
+      canOpen: true,
     });
   });
 
@@ -576,6 +580,55 @@ describe('the team leave calendar (LEV-07)', () => {
     expect(people(await calendar(w.company.hr, `&departmentId=${w.opsId}`))).toEqual([
       [addDays(A, 1), ['Dewi Anggraini:full:approved']],
     ]);
+  });
+
+  it('opens an entry exactly when its request detail opens for the viewer', async () => {
+    const opens = (value: Calendar) =>
+      value.days.flatMap((day) =>
+        day.entries.map((entry) => `${day.date} ${entry.employee.fullName}:${entry.canOpen}`),
+      );
+    // Andi approved Budi's leave and waits on Siti's; Cici's goes to Budi, her manager.
+    expect(opens(await calendar(w.andi, '&scope=all'))).toEqual([
+      `${A} Budi Santoso:true`,
+      `${A} Cici Lestari:false`,
+      `${A} Siti Rahma:true`,
+      `${addDays(A, 1)} Budi Santoso:true`,
+    ]);
+    expect(opens(await calendar(w.budi))).toEqual([`${A} Cici Lestari:true`]);
+    // leave.record.read opens everything, HR-recorded leave without an approval included.
+    expect(opens(await calendar(w.company.hr))).toEqual([
+      `${A} Budi Santoso:true`,
+      `${A} Cici Lestari:true`,
+      `${A} Siti Rahma:true`,
+      `${addDays(A, 1)} Budi Santoso:true`,
+      `${addDays(A, 1)} Dewi Anggraini:true`,
+    ]);
+    // The detail agrees.
+    const detail = (who: Hired, id: string) =>
+      w.company.call(who, 'GET', `/api/v1/leave-requests/${id}`);
+    expect((await detail(w.andi, w.ids.cici)).statusCode).toBe(404);
+    expect((await detail(w.andi, w.ids.siti)).statusCode).toBe(200);
+    expect((await detail(w.budi, w.ids.cici)).statusCode).toBe(200);
+    // The requester, who appears in no calendar of their own, by the same rule.
+    const all = [w.ids.a, w.ids.siti, w.ids.cici];
+    const relations = await runWithContext(
+      {
+        ...userContext(w.cici.userId),
+        tenant: {
+          companyId: w.company.companyId,
+          permissions: { group: new Set(), company: new Set() },
+        },
+      },
+      () =>
+        app.get(DbContext).withTenant(w.company.companyId, async (tx) => {
+          const requests = await tx
+            .select()
+            .from(leaveRequests)
+            .where(inArray(leaveRequests.id, all));
+          return app.get(LeaveRequestViews).relations(w.company.companyId, requests);
+        }),
+    );
+    expect([...relations]).toEqual([[w.ids.cici, 'requester']]);
   });
 
   it('refuses a range over 42 days or ending before it starts', async () => {

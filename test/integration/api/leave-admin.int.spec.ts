@@ -15,6 +15,7 @@ import {
   leaveBulkGrants,
   leaveLedger,
   leaveRequestDays,
+  leaveRequests,
   leaveSettings,
   leaveTypes,
   users,
@@ -362,6 +363,7 @@ describe('the HR views (LEV-08)', () => {
       ['GET', `/api/v1/leave/employees/${id}/balances`, 'leave.balance.read'],
       ['POST', `/api/v1/leave/employees/${id}/adjustments`, 'leave.balance.adjust'],
       ['POST', `/api/v1/leave/employees/${id}/leave-requests`, 'leave.request.manage'],
+      ['POST', `/api/v1/leave/employees/${id}/leave-requests/preview`, 'leave.request.manage'],
       ['POST', '/api/v1/leave/bulk-grants/preview', 'leave.balance.adjust'],
       ['POST', '/api/v1/leave/bulk-grants', 'leave.balance.adjust'],
       ['GET', `/api/v1/leave-requests?${range}`, 'leave.record.read'],
@@ -459,6 +461,113 @@ describe('HR-recorded leave and HR cancellation (LEV-08)', () => {
       `/api/v1/leave-requests?from=${addDays(today, -7)}&to=${addDays(today, 7)}&origin=self`,
     );
     expect(none.json<{ data: unknown[] }>().data).toEqual([]);
+  });
+
+  it('previews recorded leave with the HR rules and the days and balance the HR submit uses', async () => {
+    interface Preview {
+      days: { date: string; counted: boolean }[];
+      daysCount: number;
+      periods: { periodStart: string; available: number; requested: number; after: number }[];
+      attachment: { required: boolean; allowed: boolean };
+      errors: { code: string }[];
+    }
+    const s = await setup();
+    await adjust(s, { days: 5 });
+    const path = `/api/v1/leave/employees/${s.budi.employeeId}/leave-requests`;
+    const preview = (who: Hired | { token: string }, url: string, body: Record<string, unknown>) =>
+      s.company.call(who, 'POST', url, body);
+    const range = { leaveTypeId: s.annual, startDate: soon(), endDate: soon() };
+
+    const first = await preview(s.company.hr, `${path}/preview`, range);
+    expect(first.statusCode, first.body).toBe(200);
+    const before = first.json<Preview>();
+    expect(before).toMatchObject({
+      daysCount: 1,
+      attachment: { required: false, allowed: false },
+      errors: [],
+    });
+    expect(before.periods).toHaveLength(1);
+    // The employee's own preview keeps the notice rule that HR skips.
+    const own = await preview(s.budi, '/api/v1/leave-requests/preview', range);
+    expect(own.json<Preview>().errors.map((error) => error.code)).toEqual([
+      'LEAVE_NOTICE_TOO_SHORT',
+    ]);
+    // Reads only.
+    const requestsOfBudi = () =>
+      rows(s.company.companyId, (tx) =>
+        tx.select().from(leaveRequests).where(eq(leaveRequests.employeeId, s.budi.employeeId)),
+      );
+    expect(await requestsOfBudi()).toEqual([]);
+
+    const recorded = await s.company.call(
+      s.company.hr,
+      'POST',
+      path,
+      { ...range, reason: 'Keperluan keluarga mendadak', hrNote: 'Dicatat oleh HR' },
+      { 'idempotency-key': randomUUID() },
+    );
+    expect(recorded.statusCode, recorded.body).toBe(201);
+    const request = recorded.json<{
+      daysCount: number;
+      days: { date: string }[];
+      periods: { periodStart: string; days: number }[];
+    }>();
+    expect(request.daysCount).toBe(before.daysCount);
+    expect(request.days.map((day) => day.date)).toEqual(
+      before.days.filter((day) => day.counted).map((day) => day.date),
+    );
+    expect(request.periods).toEqual(
+      before.periods.map((period) => ({
+        periodStart: period.periodStart,
+        days: -period.requested,
+      })),
+    );
+    // What the preview left is what is available once the leave is recorded.
+    const after = (await preview(s.company.hr, `${path}/preview`, range)).json<Preview>();
+    expect(after.periods[0]?.available).toBe(before.periods[0]?.after);
+    expect(after.errors.map((error) => error.code)).toEqual(['LEAVE_OVERLAP']);
+
+    // Two days of sick leave: the employee needs an attachment, HR does not.
+    const sick = { leaveTypeId: s.sick, startDate: monday(10), endDate: addDays(monday(10), 1) };
+    const ownSick = (await preview(s.budi, '/api/v1/leave-requests/preview', sick)).json<Preview>();
+    expect(ownSick).toMatchObject({
+      daysCount: 2,
+      attachment: { required: true, allowed: true },
+      errors: [{ code: 'LEAVE_ATTACHMENT_REQUIRED' }],
+    });
+    expect((await preview(s.company.hr, `${path}/preview`, sick)).json()).toMatchObject({
+      daysCount: 2,
+      attachment: { required: false, allowed: true },
+      errors: [],
+    });
+
+    // An employee of another company or none, and an ended employment.
+    const other = await setUpCompanyViaApi(app, testDb, superToken);
+    const stranger = await hireEmployee(app, testDb, other, { fullName: 'Orang Lain' });
+    for (const id of [stranger.employeeId, randomUUID()]) {
+      const missing = await preview(
+        s.company.hr,
+        `/api/v1/leave/employees/${id}/leave-requests/preview`,
+        range,
+      );
+      expect(missing.statusCode).toBe(404);
+      expect(problem(missing).code).toBe('NOT_FOUND');
+    }
+    const eko = await hireEmployee(app, testDb, s.company, { fullName: 'Eko Prasetyo' });
+    const ended = await s.company.call(
+      s.company.hr,
+      'POST',
+      `/api/v1/employees/${eko.employeeId}/end`,
+      { endDate: today, endReason: 'resigned' },
+    );
+    expect(ended.statusCode, ended.body).toBe(200);
+    const refused = await preview(
+      s.company.hr,
+      `/api/v1/leave/employees/${eko.employeeId}/leave-requests/preview`,
+      range,
+    );
+    expect(refused.statusCode).toBe(409);
+    expect(problem(refused).code).toBe('EMPLOYMENT_ENDED');
   });
 
   it('cancels pending and approved leave, including one with a pending cancellation', async () => {

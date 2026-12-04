@@ -69,6 +69,16 @@ const SESSION_ONLY = [
   'updateMyNotificationPreferences',
   'withdrawApproval',
 ];
+/**
+ * Previews guarded by the permission of the action they preview: HR-recorded leave (LEV-08) and
+ * HR attendance corrections (ATT-12).
+ */
+const PREVIEW_PERMISSIONS: Readonly<Record<string, string>> = {
+  previewEmployeeLeaveRequest: 'leave.request.manage',
+  recordEmployeeLeave: 'leave.request.manage',
+  previewEmployeeAttendanceCorrection: 'attendance.event.manage',
+  applyAttendanceCorrection: 'attendance.event.manage',
+};
 /** Routes that need no session (IAM-01). */
 const PUBLIC = [
   'activateAccount',
@@ -134,6 +144,15 @@ describe('route access declarations', () => {
       PUBLIC.filter((name) => routes.some((route) => route.name === name)),
     );
     expect(publicRoutes.every((route) => route.permission === undefined)).toBe(true);
+  });
+
+  it('guards each HR preview with the permission of the action it previews', () => {
+    const permissions = Object.fromEntries(
+      routes
+        .filter((route) => route.name in PREVIEW_PERMISSIONS)
+        .map((route) => [route.name, route.permission]),
+    );
+    expect(permissions).toEqual(PREVIEW_PERMISSIONS);
   });
 
   it('requires a permission on every other route, except the session-only ones', () => {

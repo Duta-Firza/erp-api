@@ -42,6 +42,13 @@ export interface ApprovalEngine {
    * Request modules use it to let approvers open their detail pages (LEV-04, ATT-12).
    */
   isParticipant(instanceId: string, userId: string): Promise<boolean>;
+
+  /**
+   * The given instances in which the user takes part, with the meaning of `isParticipant`, in one
+   * query. Request modules use it for lists that show whether each row's detail page opens for the
+   * viewer (LEV-07 `canOpen`).
+   */
+  participantIn(instanceIds: readonly string[], userId: string): Promise<ReadonlySet<string>>;
 }
 
 export interface ApprovalInstanceSummary {

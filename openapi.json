@@ -2436,6 +2436,102 @@
         "x-tenant-scoped": true
       }
     },
+    "/api/v1/attendance/employees/{id}/days/{date}/corrections/preview": {
+      "post": {
+        "description": "The day before and after, and every rule the correction breaks, by the rules of the HR correction (`POST /attendance/employees/{id}/days/{date}/corrections`): any date of the employment up to today, no window, no monthly limit, allowed while a correction of the employee is pending. Reads only.",
+        "operationId": "previewEmployeeAttendanceCorrection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "example": "2026-12-25",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrAttendanceCorrectionPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionPreview"
+                }
+              }
+            },
+            "description": "The preview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs attendance.event.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Preview a correction of an employee's attendance",
+        "tags": [
+          "attendance"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
     "/api/v1/attendance/events": {
       "post": {
         "description": "Stored with the server time (offline events: the corrected device time), the attendance day and timezone, the nearest active work location and the policy flags. The same Idempotency-Key and payload again answers 200 with the original event and stores nothing.",
@@ -12612,6 +12708,101 @@
           }
         },
         "summary": "Record leave for an employee",
+        "tags": [
+          "leave"
+        ],
+        "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/leave/employees/{id}/leave-requests/preview": {
+      "post": {
+        "description": "The LEV-04 preview of \"Catat cuti pegawai\" for the employee, with the rules of `POST /leave/employees/{id}/leave-requests`: no notice, backdating or attachment requirement (`attachment.required` is false), and a type without self-service is allowed. Reads only.",
+        "operationId": "previewEmployeeLeaveRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeavePreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePreview"
+                }
+              }
+            },
+            "description": "The preview."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TENANT_REQUIRED, TENANT_FORBIDDEN or COMPANY_ARCHIVED (X-Company-Id), or FORBIDDEN (needs leave.request.manage)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such employee."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "EMPLOYMENT_ENDED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "LEAVE_TYPE_UNAVAILABLE, VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Preview leave recorded for an employee",
         "tags": [
           "leave"
         ],
@@ -24098,6 +24289,23 @@
         ],
         "type": "string"
       },
+      "HrAttendanceCorrectionPreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "1 to 6 items (none answers CORRECTION_NO_CHANGES).",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCorrectionChange"
+            },
+            "maxItems": 6,
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
       "HrCancelLeaveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -25256,6 +25464,10 @@
                 "entries": {
                   "items": {
                     "properties": {
+                      "canOpen": {
+                        "description": "Whether I may open the request’s detail (`GET /leave-requests/{id}`), by the same rule: I am its requester, I take part in its approval or in one of its cancellations’, or I hold leave.record.read. Otherwise the web shows a sheet with the name, type, dates and status only.",
+                        "type": "boolean"
+                      },
                       "employee": {
                         "properties": {
                           "avatarUrl": {
@@ -25330,7 +25542,8 @@
                       "leaveType",
                       "portion",
                       "status",
-                      "requestId"
+                      "requestId",
+                      "canOpen"
                     ],
                     "type": "object"
                   },

@@ -39,6 +39,7 @@ import { round2 } from '../ledger/ledger-rules';
 import { eligibilityDate } from '../policies/policy-rules';
 import { LeaveTypesService } from '../types/leave-types.service';
 import { ruleLine } from '../types/rule-line';
+import { type RequestRelation, requestRelation } from './request-relation';
 
 export interface LeaveRequestListQuery {
   readonly employeeId?: string | undefined;
@@ -63,7 +64,7 @@ export interface LeaveRequestListQuery {
 const createdMs = sql`date_trunc('milliseconds', ${leaveRequests.createdAt})`;
 
 /**
- * Leave request views (LEV-04 to LEV-06): who may read a request (the requester, the approvers of
+ * Leave request views (LEV-04 to LEV-07): who may read a request (the requester, the approvers of
  * its instances, or `leave.record.read`), its detail and list rows, and the types an employee can
  * request. Runs in the request's tenant transaction.
  */
@@ -80,28 +81,68 @@ export class LeaveRequestViews {
   ) {}
 
   /** The viewer's relation, or `404` when they may not read it. */
-  async requireVisible(
-    companyId: string,
-    request: LeaveRequestRow,
-  ): Promise<'requester' | 'approver' | 'admin'> {
-    const userId = currentUserId() ?? '';
-    const [employee] = await this.employees.rowsByIds(companyId, [request.employeeId]);
-    if (employee?.userId === userId) {
-      return 'requester';
+  async requireVisible(companyId: string, request: LeaveRequestRow): Promise<RequestRelation> {
+    const relation = (await this.relations(companyId, [request])).get(request.id);
+    if (relation === undefined) {
+      throw notFoundProblem('No such leave request.');
     }
-    const instances = [
-      request.approvalInstanceId,
-      ...(await this.cancellations(companyId, [request.id])).map((row) => row.approvalInstanceId),
-    ].filter((id): id is string => id !== null);
-    for (const instanceId of instances) {
-      if (await this.engine.isParticipant(instanceId, userId)) {
-        return 'approver';
+    return relation;
+  }
+
+  /**
+   * The viewer's relation to each request they may read ({@link requestRelation}); the others are
+   * left out. The detail's access check and the LEV-07 `canOpen` both use it, with one query for
+   * the requesters, one for the cancellations and one for the approval participants
+   * (`ApprovalEngine.participantIn`), whatever the number of requests.
+   */
+  async relations(
+    companyId: string,
+    requests: readonly Pick<LeaveRequestRow, 'id' | 'employeeId' | 'approvalInstanceId'>[],
+  ): Promise<ReadonlyMap<string, RequestRelation>> {
+    if (requests.length === 0) {
+      return new Map();
+    }
+    const userId = currentUserId();
+    const requesters =
+      userId === null
+        ? []
+        : await this.employees.rowsByIds(companyId, [
+            ...new Set(requests.map((request) => request.employeeId)),
+          ]);
+    const own = new Set(
+      requesters.filter((employee) => employee.userId === userId).map((employee) => employee.id),
+    );
+    const instancesOf = new Map<string, string[]>(
+      requests.map((request) => [
+        request.id,
+        request.approvalInstanceId === null ? [] : [request.approvalInstanceId],
+      ]),
+    );
+    for (const cancellation of await this.cancellations(
+      companyId,
+      requests.map((request) => request.id),
+    )) {
+      if (cancellation.approvalInstanceId !== null) {
+        instancesOf.get(cancellation.leaveRequestId)?.push(cancellation.approvalInstanceId);
       }
     }
-    if (this.canReadAll()) {
-      return 'admin';
+    const participating =
+      userId === null
+        ? new Set<string>()
+        : await this.engine.participantIn([...instancesOf.values()].flat(), userId);
+    const readAll = this.canReadAll();
+    const result = new Map<string, RequestRelation>();
+    for (const request of requests) {
+      const relation = requestRelation({
+        requester: own.has(request.employeeId),
+        participant: (instancesOf.get(request.id) ?? []).some((id) => participating.has(id)),
+        readAll,
+      });
+      if (relation !== null) {
+        result.set(request.id, relation);
+      }
     }
-    throw notFoundProblem('No such leave request.');
+    return result;
   }
 
   canReadAll(): boolean {

@@ -51,6 +51,13 @@ export const leaveCalendarSchema = z
             portion: z.enum(LEAVE_DAY_PORTIONS),
             status: z.enum(['pending', 'approved']),
             requestId: z.uuid(),
+            canOpen: z.boolean().meta({
+              description:
+                'Whether I may open the request’s detail (`GET /leave-requests/{id}`), by the ' +
+                'same rule: I am its requester, I take part in its approval or in one of its ' +
+                'cancellations’, or I hold leave.record.read. Otherwise the web shows a sheet ' +
+                'with the name, type, dates and status only.',
+            }),
           }),
         ),
       }),

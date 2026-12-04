@@ -105,8 +105,16 @@ export class LeaveRequestsService {
     };
   }
 
-  async preview(companyId: string, input: LeaveRequestInput): Promise<Evaluation> {
-    const employee = await this.views.ownEmployee(companyId);
+  /**
+   * The LEV-04 preview of the signed-in employee, or of `employee` with `hr` (LEV-08: the rules of
+   * HR-recorded leave, as `submit` with an `hrNote` applies them). Reads only.
+   */
+  async preview(
+    companyId: string,
+    input: LeaveRequestInput,
+    options: { employee?: EmployeeRow; hr?: boolean } = {},
+  ): Promise<Evaluation> {
+    const employee = options.employee ?? (await this.views.ownEmployee(companyId));
     const type = await this.evaluatedType(companyId, input.leaveTypeId);
     return this.evaluator.evaluate(
       companyId,
@@ -114,6 +122,7 @@ export class LeaveRequestsService {
       type,
       await this.settings.of(companyId),
       input,
+      { hr: options.hr === true },
     );
   }
 

@@ -117,7 +117,7 @@ function notAnEmployee(): ProblemException {
 }
 
 /**
- * Attendance corrections (ATT-12): the preview, the submission through the approval engine, the
+ * Attendance corrections (ATT-12): the previews, the submission through the approval engine, the
  * withdrawal, HR corrections applied at once, and the application itself (shared with the approval
  * handler). Corrections never edit a clock event: a wrong one is voided (`attendance_event_voids`)
  * and a right one added (`source = correction`). Runs in the request's tenant transaction;
@@ -169,6 +169,29 @@ export class AttendanceCorrectionsService {
         now,
       },
     );
+  }
+
+  /**
+   * The preview of an HR correction of an employee's day: HR's rules, exactly as
+   * {@link applyAsHr} checks them (any date of the employment up to today, no window, no monthly
+   * limit, allowed while a self correction is pending, and the resulting day). `404` outside the
+   * company. Reads only.
+   */
+  async previewAsHr(
+    companyId: string,
+    employeeId: string,
+    date: string,
+    changes: readonly StoredCorrectionChange[],
+    now: Date = new Date(),
+  ): Promise<CorrectionEvaluation> {
+    const [employee] = await this.employees.rowsByIds(companyId, [employeeId]);
+    if (employee === undefined) {
+      throw notFoundProblem('No such employee in this company.');
+    }
+    return this.evaluator.evaluate(companyId, employee, date, normalizeChanges(changes), {
+      mode: 'hr',
+      now,
+    });
   }
 
   /**
