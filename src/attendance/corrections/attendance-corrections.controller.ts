@@ -18,6 +18,7 @@ import {
   CorrectionPreviewInputDto,
   CorrectionsQueryDto,
   EmployeeDayParamDto,
+  HrCorrectionPreviewInputDto,
   MyCorrectionsQueryDto,
   SubmitCorrectionDto,
 } from './correction.schemas';
@@ -211,7 +212,7 @@ export class MyAttendanceCorrectionsController {
   }
 }
 
-/** HR corrections applied at once (ATT-12). */
+/** HR corrections applied at once, and their preview (ATT-12). */
 @ApiTags('attendance')
 @TenantScoped()
 @Controller({ path: 'attendance/employees', version: '1' })
@@ -220,6 +221,33 @@ export class HrAttendanceCorrectionsController {
     private readonly corrections: AttendanceCorrectionsService,
     private readonly views: AttendanceCorrectionViews,
   ) {}
+
+  @Post(':id/days/:date/corrections/preview')
+  @HttpCode(200)
+  @RequirePermission('attendance.event.manage')
+  @ApiOperation({
+    summary: "Preview a correction of an employee's attendance",
+    description:
+      'The day before and after, and every rule the correction breaks, by the rules of the HR ' +
+      'correction (`POST /attendance/employees/{id}/days/{date}/corrections`): any date of the ' +
+      'employment up to today, no window, no monthly limit, allowed while a correction of the ' +
+      'employee is pending. Reads only.',
+  })
+  @ZodResponse({ status: 200, type: CorrectionPreviewDto, description: 'The preview.' })
+  @ApiProblems({
+    403: `${TENANT}, or FORBIDDEN (needs attendance.event.manage).`,
+    404: 'NOT_FOUND: no such employee.',
+    422: 'VALIDATION_FAILED.',
+  })
+  async previewEmployeeAttendanceCorrection(
+    @Param() params: EmployeeDayParamDto,
+    @Body() body: HrCorrectionPreviewInputDto,
+  ) {
+    return toPreview(
+      params.date,
+      await this.corrections.previewAsHr(activeCompanyId(), params.id, params.date, body.changes),
+    );
+  }
 
   @Post(':id/days/:date/corrections')
   @HttpCode(201)

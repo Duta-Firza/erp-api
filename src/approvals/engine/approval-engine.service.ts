@@ -431,20 +431,29 @@ export class ApprovalEngineService implements ApprovalEngine {
   }
 
   async isParticipant(instanceId: string, userId: string): Promise<boolean> {
+    return (await this.participantIn([instanceId], userId)).has(instanceId);
+  }
+
+  async participantIn(
+    instanceIds: readonly string[],
+    userId: string,
+  ): Promise<ReadonlySet<string>> {
+    if (instanceIds.length === 0) {
+      return new Set();
+    }
     const companyId = this.tenant();
-    const [row] = await this.db
+    const rows = await this.db
       .requireTransaction()
-      .select({ id: approvalAssignees.id })
+      .selectDistinct({ instanceId: approvalAssignees.instanceId })
       .from(approvalAssignees)
       .where(
         and(
           eq(approvalAssignees.companyId, companyId),
-          eq(approvalAssignees.instanceId, instanceId),
+          inArray(approvalAssignees.instanceId, [...new Set(instanceIds)]),
           eq(approvalAssignees.userId, userId),
         ),
-      )
-      .limit(1);
-    return row !== undefined;
+      );
+    return new Set(rows.map((row) => row.instanceId));
   }
 
   /** One instance's summary. */

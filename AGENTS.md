@@ -203,7 +203,13 @@ pattern in `src/leave/imports/` (`leave.imports.validate`, `.commit` and the dai
 `/leave-requests`, `/api/v1/leave/bulk-grants(/preview)`, `/api/v1/leave/reports/{view}/export`,
 `GET /api/v1/leave-requests`, `POST /api/v1/leave-requests/{id}/hr-cancel` and
 `/api/v1/leave-balance-imports`; import files take `people.employee.manage` or
-`leave.balance.adjust`. Setup, environment and conventions are in [README.md](README.md).
+`leave.balance.adjust`. HR previews and calendar access (LEV-07, LEV-08, ATT-12):
+`POST /api/v1/leave/employees/{id}/leave-requests/preview` (`LeaveHrService.preview`, the HR rules
+of `record`; HR-recorded leave never requires an attachment),
+`POST /api/v1/attendance/employees/{id}/days/{date}/corrections/preview` (`previewAsHr`, mode
+`hr`), `canOpen` on the calendar entries from `LeaveRequestViews.relations` (the detail's own
+access rule, `requestRelation`, batched), and the engine contract's `participantIn`. Setup,
+environment and conventions are in [README.md](README.md).
 
 ### Commands
 

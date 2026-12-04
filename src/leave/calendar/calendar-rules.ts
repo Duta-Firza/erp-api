@@ -28,6 +28,8 @@ export interface CalendarEntry {
   readonly portion: LeaveDayPortion;
   readonly status: 'pending' | 'approved';
   readonly requestId: string;
+  /** Whether the viewer may open the request's detail (`GET /leave-requests/{id}`). */
+  readonly canOpen: boolean;
 }
 
 const PORTION_ORDER: Readonly<Record<LeaveDayPortion, number>> = {

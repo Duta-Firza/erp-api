@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApprovalEngineService } from '../../../src/approvals/engine/approval-engine.service';
 import { problemSchema } from '../../../src/common/problem/problem.schema';
+import { DbContext } from '../../../src/db/db-context';
 import {
   approvalActions,
   approvalAssignees,
@@ -30,6 +31,7 @@ import {
 import { type CompanyFixture, setUpCompanyViaApi } from '../../support/company-fixture';
 import {
   asSystem,
+  asUser,
   createTestDb,
   grantCompanyRole,
   grantGroupRole,
@@ -394,6 +396,50 @@ describe('deciding (APR-01)', () => {
     await expect(submitTest(app, company.companyId, budi, requestId)).rejects.toMatchObject({
       problem: expect.objectContaining({ code: 'APPROVAL_PENDING_EXISTS' }),
     });
+  });
+});
+
+describe('participants (APR-01)', () => {
+  it('finds the instances a user takes part in with one call, as isParticipant does', async () => {
+    const { company, andi, siti, budi } = await team();
+    await setFlow(company, [
+      { resolver: { type: 'direct_manager' } },
+      { resolver: { type: 'role', role: 'hr_admin' } },
+    ]);
+    const first = await submitTest(app, company.companyId, budi);
+    const second = await submitTest(app, company.companyId, budi);
+    const approved = await company.call(siti, 'POST', `/api/v1/approvals/${first.id}/approve`, {
+      step: 1,
+    });
+    expect(approved.statusCode, approved.body).toBe(200);
+    const other = await team();
+    const elsewhere = await submitTest(app, other.company.companyId, other.budi);
+    const ids = [first.id, second.id, elsewhere.id, randomUUID()];
+    const check = (userId: string, instanceIds: readonly string[] = ids) =>
+      asUser(userId, () =>
+        app.get(DbContext).withTenant(company.companyId, async () => {
+          const engine = app.get(ApprovalEngineService);
+          const each: string[] = [];
+          for (const id of instanceIds) {
+            if (await engine.isParticipant(id, userId)) {
+              each.push(id);
+            }
+          }
+          return {
+            batch: [...(await engine.participantIn(instanceIds, userId))].sort(),
+            each: each.sort(),
+          };
+        }),
+      );
+    const both = [first.id, second.id].sort();
+    // Siti approved step 1 of the first and waits on the second; HR waits on step 2 of the first.
+    expect(await check(siti.userId)).toEqual({ batch: both, each: both });
+    expect(await check(company.hr.id)).toEqual({ batch: [first.id], each: [first.id] });
+    // The requester and an outsider take no part, and another company's instance is not seen.
+    expect(await check(budi.userId)).toEqual({ batch: [], each: [] });
+    expect(await check(andi.userId)).toEqual({ batch: [], each: [] });
+    expect(await check(other.siti.userId)).toEqual({ batch: [], each: [] });
+    expect(await check(siti.userId, [])).toEqual({ batch: [], each: [] });
   });
 });
 

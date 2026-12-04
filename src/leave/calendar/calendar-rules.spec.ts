@@ -10,6 +10,7 @@ const entry = (values: Partial<CalendarEntry> & { name?: string }): CalendarEntr
     portion: 'full',
     status: 'approved',
     requestId: `r-${name}`,
+    canOpen: false,
     ...rest,
   };
 };
@@ -26,7 +27,13 @@ describe('the calendar range (LEV-07)', () => {
 describe('the calendar days (LEV-07)', () => {
   it('groups entries by date, leaves days without leave out, and orders people by name', () => {
     const days = calendarDays([
-      entry({ date: '2026-12-09', name: 'Siti', portion: 'second_half', status: 'pending' }),
+      entry({
+        date: '2026-12-09',
+        name: 'Siti',
+        portion: 'second_half',
+        status: 'pending',
+        canOpen: true,
+      }),
       entry({ date: '2026-12-07', name: 'Siti', portion: 'second_half' }),
       entry({ date: '2026-12-07', name: 'Andi' }),
       entry({ date: '2026-12-07', name: 'Siti', portion: 'first_half', requestId: 'r-0' }),
@@ -46,6 +53,7 @@ describe('the calendar days (LEV-07)', () => {
         portion: 'second_half',
         status: 'pending',
         requestId: 'r-Siti',
+        canOpen: true,
       },
     ]);
     expect(calendarDays([])).toEqual([]);

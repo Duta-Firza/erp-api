@@ -10,6 +10,7 @@ import { forbidden } from '../../iam/access/permission.guard';
 import { isGranted } from '../../iam/access/permission-resolution';
 import { type DirectoryCardView, DirectoryReader } from '../../people/directory/directory-reader';
 import { EmployeeReader } from '../../people/employees/employee-reader';
+import { LeaveRequestViews } from '../requests/leave-request-views';
 import {
   type CalendarEntry,
   calendarDays,
@@ -42,7 +43,9 @@ interface Member {
 /**
  * The team leave calendar (LEV-07): the active days of pending and approved requests in a range,
  * for the viewer's reports (the PPL-03 manager tree, resolved per request, as ATT-09) or the whole
- * company with `leave.record.read`. Runs in the request's tenant transaction.
+ * company with `leave.record.read`, each with `canOpen` by the detail's own access rule
+ * (`LeaveRequestViews.relations`, one batch per response). Runs in the request's tenant
+ * transaction.
  */
 @Injectable()
 export class LeaveCalendarService {
@@ -51,6 +54,7 @@ export class LeaveCalendarService {
     private readonly directory: DirectoryReader,
     private readonly employees: EmployeeReader,
     private readonly holidays: HolidayCalendar,
+    private readonly requestViews: LeaveRequestViews,
   ) {}
 
   /** Whether the viewer holds `leave.record.read` in the active company. */
@@ -106,12 +110,28 @@ export class LeaveCalendarService {
         }
       }
     }
-    const entries: CalendarEntry[] = days.flatMap((day) => {
+    const shown = days.filter((day) => {
       const member = members.get(day.employeeId);
-      if (
-        member === undefined ||
-        (query.departmentId !== undefined && member.employee.departmentId !== query.departmentId)
-      ) {
+      return (
+        member !== undefined &&
+        (query.departmentId === undefined || member.employee.departmentId === query.departmentId)
+      );
+    });
+    const openable = await this.requestViews.relations(companyId, [
+      ...new Map(
+        shown.map((day) => [
+          day.requestId,
+          {
+            id: day.requestId,
+            employeeId: day.employeeId,
+            approvalInstanceId: day.approvalInstanceId,
+          },
+        ]),
+      ).values(),
+    ]);
+    const entries: CalendarEntry[] = shown.flatMap((day) => {
+      const member = members.get(day.employeeId);
+      if (member === undefined) {
         return [];
       }
       return [
@@ -127,6 +147,7 @@ export class LeaveCalendarService {
           portion: day.portion,
           status: day.status,
           requestId: day.requestId,
+          canOpen: openable.has(day.requestId),
         },
       ];
     });
@@ -149,6 +170,7 @@ export class LeaveCalendarService {
         date: leaveRequestDays.date,
         portion: leaveRequestDays.portion,
         requestId: leaveRequests.id,
+        approvalInstanceId: leaveRequests.approvalInstanceId,
         status: leaveRequests.status,
         leaveTypeId: leaveTypes.id,
         leaveTypeName: leaveTypes.name,

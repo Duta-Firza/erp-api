@@ -11,13 +11,15 @@ import { NotificationService } from '../../platform/notifications/notification.s
 import { NotificationTypes } from '../../platform/notifications/notification-types';
 import { LeaveLedgerViews } from '../ledger/leave-ledger-views';
 import { LeaveApprovalHandlers } from '../requests/leave-approval-handlers';
+import type { Evaluation, LeaveRequestInput } from '../requests/leave-request-evaluator';
 import { LeaveRequestsService, type SubmitInput } from '../requests/leave-requests.service';
 import { LEAVE_ADMIN_NOTIFICATION_TYPES } from './leave-admin-notifications';
 
 /**
  * HR's own leave actions (LEV-08), in the request's tenant transaction: leave recorded for an
  * employee (approved at once, no approval instance, usage and the attendance recompute through
- * `LeaveApprovalHandlers.applyApproval`), and the cancellation of any pending or approved leave.
+ * `LeaveApprovalHandlers.applyApproval`) and its preview, and the cancellation of any pending or
+ * approved leave.
  * Registers the LEV-08 notification types.
  */
 @Injectable()
@@ -50,10 +52,7 @@ export class LeaveHrService implements OnModuleInit {
     input: SubmitInput,
     hrNote: string,
   ): Promise<{ request: LeaveRequestRow; replayed: boolean }> {
-    const employee = await this.ledgerViews.employee(companyId, employeeId);
-    if (employee.status !== 'active') {
-      throw conflictProblem('EMPLOYMENT_ENDED', 'This employment has ended.');
-    }
+    const employee = await this.activeEmployee(companyId, employeeId);
     const { request, replayed } = await this.requests.submit(companyId, idempotencyKey, input, {
       employee,
       hrNote,
@@ -84,6 +83,21 @@ export class LeaveHrService implements OnModuleInit {
     });
     await this.tell(companyId, employee, request, 'leave.request.recorded');
     return { request, replayed: false };
+  }
+
+  /**
+   * The preview of "Catat cuti pegawai": the LEV-04 preview of the employee with the rules
+   * {@link record} applies (no notice, backdating or attachment requirement; a type without
+   * self-service is allowed). `404` outside the company, `409 EMPLOYMENT_ENDED` as in `record`.
+   * Reads only.
+   */
+  async preview(
+    companyId: string,
+    employeeId: string,
+    input: LeaveRequestInput,
+  ): Promise<Evaluation> {
+    const employee = await this.activeEmployee(companyId, employeeId);
+    return this.requests.preview(companyId, input, { employee, hr: true });
   }
 
   /**
@@ -144,6 +158,15 @@ export class LeaveHrService implements OnModuleInit {
       await this.tell(companyId, employee, before, 'leave.request.cancelled_by_hr');
     }
     return this.requests.requireRow(companyId, id);
+  }
+
+  /** An employee of the company (`404` otherwise) whose employment has not ended. */
+  private async activeEmployee(companyId: string, employeeId: string): Promise<EmployeeRow> {
+    const employee = await this.ledgerViews.employee(companyId, employeeId);
+    if (employee.status !== 'active') {
+      throw conflictProblem('EMPLOYMENT_ENDED', 'This employment has ended.');
+    }
+    return employee;
   }
 
   private async tell(

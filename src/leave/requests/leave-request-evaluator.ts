@@ -215,13 +215,15 @@ export class LeaveRequestEvaluator {
         }
       }
     }
+    // HR-recorded leave (LEV-08) never requires an attachment.
     const required =
-      policy.attachmentMode === 'required' ||
-      (policy.attachmentMode === 'optional' &&
-        policy.attachmentRequiredFromDays !== null &&
-        daysCount >= policy.attachmentRequiredFromDays);
+      options.hr !== true &&
+      (policy.attachmentMode === 'required' ||
+        (policy.attachmentMode === 'optional' &&
+          policy.attachmentRequiredFromDays !== null &&
+          daysCount >= policy.attachmentRequiredFromDays));
     const hasAttachment = input.attachmentFileId !== undefined && input.attachmentFileId !== null;
-    if (options.hr !== true && required && !hasAttachment) {
+    if (required && !hasAttachment) {
       fail('LEAVE_ATTACHMENT_REQUIRED');
     }
     if (policy.attachmentMode === 'none' && hasAttachment) {

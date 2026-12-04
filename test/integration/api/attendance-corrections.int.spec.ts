@@ -657,6 +657,16 @@ describe('the rules of a correction (ATT-12)', () => {
         ),
       ).code,
     ).toBe('FORBIDDEN');
+    expect(
+      problem(
+        await a.call(
+          people.dewi,
+          'POST',
+          `/api/v1/attendance/employees/${people.eko.employeeId}/days/${date}/corrections/preview`,
+          { changes },
+        ),
+      ).code,
+    ).toBe('FORBIDDEN');
     const list = await a.call(a.hr, 'GET', `${URL}?status=approved`);
     expect(list.statusCode, list.body).toBe(200);
     expect(
@@ -742,6 +752,122 @@ describe('HR corrections and active events (ATT-12)', () => {
         .where(and(eq(auditLogs.entityType, 'attendance_correction'), eq(auditLogs.entityId, id))),
     );
     expect(audit).toEqual([{ action: 'apply', actorUserId: a.hr.id }]);
+  });
+
+  it('previews an HR correction by HR’s rules: no window or monthly limit, a pending one allowed', async () => {
+    type Preview = { errors: { code: string }[] };
+    const hana = await hireEmployee(app, testDb, a, {
+      fullName: 'Hana Permata',
+      managerEmployeeId: andi.employeeId,
+    });
+    await a.call(hana, 'POST', '/api/v1/attendance/consent', { version: 1 });
+    const hrPreview = (employeeId: string, date: string, changes: unknown[]) =>
+      a.call(
+        a.hr,
+        'POST',
+        `/api/v1/attendance/employees/${employeeId}/days/${date}/corrections/preview`,
+        { changes },
+      );
+    const ownPreview = (date: string, changes: unknown[]) =>
+      a.call(hana, 'POST', `${URL}/preview`, { date, changes });
+    const day = [
+      { action: 'add', kind: 'in', time: '08:00' },
+      { action: 'add', kind: 'out', time: '17:00' },
+    ];
+
+    // Outside the employee's window, inside the employment.
+    const old = pastWeekday(8);
+    expect((await ownPreview(old, day)).json<Preview>().errors).toEqual([
+      { code: 'CORRECTION_DATE_OUT_OF_WINDOW', earliestDate: addDays(today, -7) },
+    ]);
+    const hrOld = await hrPreview(hana.employeeId, old, day);
+    expect(hrOld.statusCode, hrOld.body).toBe(200);
+    expect(hrOld.json()).toMatchObject({
+      date: old,
+      timezone: ZONE,
+      before: { events: [] },
+      after: {
+        status: 'present',
+        events: [
+          { kind: 'in', change: 'add', source: 'correction' },
+          { kind: 'out', change: 'add', source: 'correction' },
+        ],
+      },
+      errors: [],
+    });
+    // A date after today stays out of reach, from the join date on.
+    expect(
+      (await hrPreview(hana.employeeId, addDays(today, 1), day)).json<Preview>().errors[0],
+    ).toEqual({ code: 'CORRECTION_DATE_OUT_OF_WINDOW', earliestDate: '2025-01-06' });
+    // The sequence rules apply, one entry per problem.
+    const sequence = await hrPreview(hana.employeeId, old, [
+      { action: 'add', kind: 'in', time: '06:00' },
+      { action: 'add', kind: 'out', time: '23:30' },
+      { action: 'add', kind: 'out', time: '23:45' },
+    ]);
+    expect(sequence.json<Preview>().errors).toEqual([
+      { code: 'CORRECTION_SEQUENCE_INVALID', problem: 'alternation' },
+      { code: 'CORRECTION_SEQUENCE_INVALID', problem: 'shift_too_long' },
+    ]);
+
+    // A pending correction of the day and the monthly limit hold back the employee only.
+    const [earlier, later] = today.endsWith('-01')
+      ? [addDays(today, -2), addDays(today, -1)]
+      : [addDays(today, -1), today];
+    const early = [
+      { action: 'add', kind: 'in', time: '00:30' },
+      { action: 'add', kind: 'out', time: '00:40' },
+    ];
+    await a.call(a.admin, 'PATCH', '/api/v1/attendance-policy', { correctionMonthlyLimit: 1 });
+    let pendingId = '';
+    try {
+      const pending = await submit(hana, {
+        date: earlier,
+        changes: [
+          { action: 'add', kind: 'in', time: '00:10' },
+          { action: 'add', kind: 'out', time: '00:20' },
+        ],
+      });
+      expect(pending.statusCode, pending.body).toBe(201);
+      pendingId = pending.json<{ id: string }>().id;
+      expect(
+        (await ownPreview(earlier, early)).json<Preview>().errors.map((error) => error.code),
+      ).toEqual(['CORRECTION_PENDING_EXISTS', 'CORRECTION_LIMIT_REACHED']);
+      expect((await hrPreview(hana.employeeId, earlier, early)).json<Preview>().errors).toEqual([]);
+      const laterChanges = [
+        { action: 'add', kind: 'in', time: '00:05' },
+        { action: 'add', kind: 'out', time: '00:08' },
+      ];
+      expect(
+        (await ownPreview(later, laterChanges)).json<Preview>().errors.map((error) => error.code),
+      ).toEqual(['CORRECTION_LIMIT_REACHED']);
+      expect(
+        (await hrPreview(hana.employeeId, later, laterChanges)).json<Preview>().errors,
+      ).toEqual([]);
+    } finally {
+      await a.call(a.admin, 'PATCH', '/api/v1/attendance-policy', { correctionMonthlyLimit: null });
+      if (pendingId !== '') {
+        await a.call(hana, 'POST', `${URL}/${pendingId}/withdraw`);
+      }
+    }
+
+    // Reads only: the employee's own correction is the only one.
+    const stored = await rows((tx) =>
+      tx
+        .select({ origin: attendanceCorrections.origin })
+        .from(attendanceCorrections)
+        .where(eq(attendanceCorrections.employeeId, hana.employeeId)),
+    );
+    expect(stored).toEqual([{ origin: 'self' }]);
+
+    // An employee of another company, or none at all.
+    const other = await setUpCompanyViaApi(app, testDb, superToken);
+    const stranger = await hireEmployee(app, testDb, other, { fullName: 'Orang Lain' });
+    for (const id of [stranger.employeeId, randomUUID()]) {
+      const missing = await hrPreview(id, old, day);
+      expect(missing.statusCode).toBe(404);
+      expect(problem(missing).code).toBe('NOT_FOUND');
+    }
   });
 
   it('ignores voided events in the open clock-in, the alternation check and the daily limit', async () => {

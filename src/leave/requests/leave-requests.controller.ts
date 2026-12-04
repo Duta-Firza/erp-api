@@ -35,7 +35,7 @@ import {
   MyLeaveTypesDto,
   RequestIdParamDto,
 } from './leave-request.schemas';
-import { LeaveRequestEvaluator } from './leave-request-evaluator';
+import { type Evaluation, LeaveRequestEvaluator } from './leave-request-evaluator';
 import { LeaveRequestViews } from './leave-request-views';
 import { LeaveRequestsService } from './leave-requests.service';
 
@@ -59,6 +59,23 @@ export function requireIdempotencyKey(key: string | undefined): string {
     });
   }
   return key;
+}
+
+/** The `LeavePreview` response of an evaluation (LEV-04, and LEV-08's HR preview). */
+export function toLeavePreview(result: Evaluation) {
+  return {
+    ...result,
+    days: result.days.map((day) => ({
+      date: day.date,
+      counted: day.counted,
+      amount: day.amount,
+      reason: day.reason,
+      holidayName: day.holidayName,
+      periodStart: day.periodStart,
+      attendanceRecorded: day.attendanceRecorded,
+    })),
+    errors: result.errors.map((error) => ({ code: error.code, ...error.members })),
+  };
 }
 
 /** My requestable leave types (LEV-04). */
@@ -133,23 +150,12 @@ export class LeaveRequestsController {
     422: 'LEAVE_TYPE_UNAVAILABLE, VALIDATION_FAILED.',
   })
   async previewLeaveRequest(@Body() body: LeavePreviewInputDto) {
-    const result = await this.requests.preview(activeCompanyId(), {
-      ...body,
-      halfDayPart: body.halfDayPart ?? null,
-    });
-    return {
-      ...result,
-      days: result.days.map((day) => ({
-        date: day.date,
-        counted: day.counted,
-        amount: day.amount,
-        reason: day.reason,
-        holidayName: day.holidayName,
-        periodStart: day.periodStart,
-        attendanceRecorded: day.attendanceRecorded,
-      })),
-      errors: result.errors.map((error) => ({ code: error.code, ...error.members })),
-    };
+    return toLeavePreview(
+      await this.requests.preview(activeCompanyId(), {
+        ...body,
+        halfDayPart: body.halfDayPart ?? null,
+      }),
+    );
   }
 
   @Post()
