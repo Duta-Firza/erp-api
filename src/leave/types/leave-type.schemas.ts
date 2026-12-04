@@ -4,6 +4,7 @@ import {
   booleanQuerySchema,
   calendarDateSchema,
   instantSchema,
+  leaveColorSchema,
 } from '../../common/schemas/common.schemas';
 import {
   ACCRUAL_METHODS,
@@ -11,7 +12,6 @@ import {
   ELIGIBLE_GENDERS,
   EMPLOYMENT_TYPES,
   LEAVE_CATEGORIES,
-  LEAVE_COLORS,
   LEAVE_COUNTINGS,
   LEAVE_YEAR_BASES,
   PERIOD_LIMIT_UNITS,
@@ -26,7 +26,6 @@ const halfDays = (min: number, max: number) =>
     .refine((value) => Number.isInteger(value * 2), { error: 'Use steps of 0.5 days.' });
 
 export const leaveCategorySchema = z.enum(LEAVE_CATEGORIES).meta({ id: 'LeaveCategory' });
-export const leaveColorSchema = z.enum(LEAVE_COLORS).meta({ id: 'LeaveColor' });
 
 const policyShape = {
   counting: z.enum(LEAVE_COUNTINGS),

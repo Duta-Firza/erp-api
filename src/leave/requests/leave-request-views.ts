@@ -1,15 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { ApprovalEngineService } from '../../approvals/engine/approval-engine.service';
 import type { ApprovalInstanceSummary } from '../../approvals/engine/contract';
 import { currentRequestContext, currentUserId } from '../../common/context/request-context';
+import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { notFoundProblem } from '../../common/problem/problems';
 import { DbContext } from '../../db/db-context';
 import {
   type LeaveCancellationRow,
   type LeaveRequestRow,
+  type LeaveRequestStatus,
   leaveCancellations,
   leaveRequestDays,
+  leaveRequests,
   leaveTypes,
 } from '../../db/schema';
 import { UsersService } from '../../iam/users/users.service';
@@ -20,6 +23,21 @@ import { round2 } from '../ledger/ledger-rules';
 import { eligibilityDate } from '../policies/policy-rules';
 import { LeaveTypesService } from '../types/leave-types.service';
 import { ruleLine } from '../types/rule-line';
+
+export interface LeaveRequestListQuery {
+  readonly employeeId?: string | undefined;
+  readonly status?: LeaveRequestStatus | undefined;
+  /** Requests with a date in this calendar year. */
+  readonly year?: number | undefined;
+  readonly leaveTypeId?: string | undefined;
+  /** Requests ending on or after this date. */
+  readonly from?: string | undefined;
+  readonly limit: number;
+  readonly cursor?: string | undefined;
+}
+
+/** Request creation times in milliseconds, so the cursor (an ISO instant) compares exactly. */
+const createdMs = sql`date_trunc('milliseconds', ${leaveRequests.createdAt})`;
 
 /**
  * Leave request views (LEV-04 to LEV-06): who may read a request (the requester, the approvers of
@@ -71,6 +89,42 @@ export class LeaveRequestViews {
     return (
       currentRequestContext()?.tenant?.permissions.company.has('leave.request.manage') === true
     );
+  }
+
+  /** A page of list rows, newest first (LEV-06 "Pengajuan cuti"). */
+  async list(companyId: string, query: LeaveRequestListQuery) {
+    const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor, 2);
+    const year = query.year === undefined ? undefined : String(query.year).padStart(4, '0');
+    const rows = await this.db
+      .requireTransaction()
+      .select()
+      .from(leaveRequests)
+      .where(
+        and(
+          eq(leaveRequests.companyId, companyId),
+          query.employeeId === undefined
+            ? undefined
+            : eq(leaveRequests.employeeId, query.employeeId),
+          query.status === undefined ? undefined : eq(leaveRequests.status, query.status),
+          query.leaveTypeId === undefined
+            ? undefined
+            : eq(leaveRequests.leaveTypeId, query.leaveTypeId),
+          year === undefined
+            ? undefined
+            : and(
+                lte(leaveRequests.startDate, `${year}-12-31`),
+                gte(leaveRequests.endDate, `${year}-01-01`),
+              ),
+          query.from === undefined ? undefined : gte(leaveRequests.endDate, query.from),
+          after === undefined
+            ? undefined
+            : sql`(${createdMs}, ${leaveRequests.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`,
+        ),
+      )
+      .orderBy(desc(createdMs), desc(leaveRequests.id))
+      .limit(query.limit + 1);
+    const page = toPage(rows, query.limit, (row) => [row.createdAt.toISOString(), row.id]);
+    return { data: await this.rows(companyId, page.data), nextCursor: page.nextCursor };
   }
 
   /** List rows: the request with its type, employee, approval summary and attachment name. */

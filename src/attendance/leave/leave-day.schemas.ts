@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { leaveColorSchema } from '../../common/schemas/common.schemas';
 import { ATTENDANCE_LEAVE_PORTIONS } from '../../db/schema';
 import type { DayLeave } from './leave-days';
 
@@ -11,7 +12,7 @@ export const attendanceDayLeaveSchema = z
   .object({
     requestId: z.uuid().meta({ description: 'The leave request ("Lihat pengajuan cuti").' }),
     leaveTypeName: z.string(),
-    leaveTypeColor: z.string().meta({ description: 'The leave type colour (LEV-01).' }),
+    leaveTypeColor: leaveColorSchema,
     portion: attendanceLeavePortionSchema,
   })
   .meta({

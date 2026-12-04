@@ -177,8 +177,16 @@ on the policy; the pure rules in `src/attendance/corrections/correction-rules.ts
 `attendance.correction.create`, the notification type `attendance.correction.applied`, the
 endpoints `/api/v1/attendance/corrections`, `/api/v1/me/attendance/corrections` and
 `/api/v1/attendance/employees/{id}/days/{date}/corrections`, `correction` and
-`canRequestCorrection` on the day details, and `correctedDays` on the recap. Setup, environment
-and conventions are in [README.md](README.md).
+`canRequestCorrection` on the day details, and `correctedDays` on the recap. My leave and the
+team calendar (LEV-06, LEV-07): `LeaveBalancesService` (`src/leave/balances/`; the numbers of a
+leave year summed from the ledger on read, with the pure rules in `balance-rules.ts`: used and
+scheduled split by the approved days, the FIFO expiring days, the next grant; `ofEmployees` for
+LEV-08), `/api/v1/me/leave/balances`, `/api/v1/me/leave/requests` (`LeaveRequestViews.list`, cursor
+pages), `/api/v1/me/leave/usage` (untracked types), and `LeaveCalendarService` with
+`/api/v1/leave/calendar` (at most 42 days; the PPL-03 manager tree, or the company with
+`leave.record.read`); the single `LeaveColor` schema lives in `common.schemas.ts`, so attendance's
+`AttendanceDayLeave.leaveTypeColor` uses it too. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 
