@@ -57,7 +57,7 @@ describe('push helpers', () => {
     const message = {
       v: 1 as const,
       id: null,
-      title: 'Persetujuan baru',
+      title: 'Perlu persetujuanmu',
       body: 'x'.repeat(5000),
       url: '/df/approvals/1',
       tag: 't',
@@ -66,7 +66,7 @@ describe('push helpers', () => {
     expect(Buffer.byteLength(json, 'utf8')).toBeLessThanOrEqual(MAX_PUSH_PAYLOAD_BYTES);
     expect(JSON.parse(json)).toMatchObject({
       v: 1,
-      title: 'Persetujuan baru',
+      title: 'Perlu persetujuanmu',
       url: '/df/approvals/1',
     });
     expect(pushPayload({ ...message, body: 'pendek' })).toBe(

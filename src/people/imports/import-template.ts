@@ -19,7 +19,7 @@ export interface TemplateCodes {
 /** What each column holds, for the "Petunjuk" sheet (the template is an Indonesian document). */
 const COLUMN_HELP: Readonly<Record<ImportColumn, string>> = {
   email: 'Email kerja, juga untuk masuk. Akun yang sudah ada akan ditautkan.',
-  nama_lengkap: '2–120 karakter. Diabaikan bila akun sudah ada.',
+  nama_lengkap: '2–120 karakter. Diabaikan kalau akunnya sudah ada.',
   telepon: 'Contoh 081234567890 atau +6281234567890.',
   nomor_pegawai: 'Unik di perusahaan, paling banyak 30 karakter.',
   jenis_kepegawaian: 'Lihat daftar jenis kepegawaian di bawah.',
@@ -71,7 +71,7 @@ export async function xlsxTemplate(codes: TemplateCodes): Promise<Buffer> {
   const help: (string | { value: string; fontWeight: 'bold' } | null)[][] = [
     [bold('Petunjuk impor pegawai')],
     [
-      `Isi satu pegawai per baris di lembar "Pegawai", paling banyak ${MAX_IMPORT_ROWS} baris dan 5 MB. Hapus baris contoh sebelum mengunggah.`,
+      `Isi satu pegawai per baris di lembar "Pegawai", paling banyak ${MAX_IMPORT_ROWS} baris dan 5 MB. Jangan lupa hapus baris contoh sebelum mengunggah.`,
     ],
     [],
     [bold('Kolom'), bold('Wajib'), bold('Keterangan')],

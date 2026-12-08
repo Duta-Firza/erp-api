@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { ProblemDto } from '../common/problem/problem.schema';
+import { PRODUCT_FULL_NAME } from '../platform/branding/product';
 import { normalizeOpenApiDocument } from './normalize';
 
 /** Swagger UI. */
@@ -20,9 +21,10 @@ export const OPENAPI_JSON_PATH = 'api/docs/openapi.json';
  */
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
-    .setTitle('Duta Firza ERP API')
+    .setTitle(`${PRODUCT_FULL_NAME} API`)
     .setDescription(
-      'REST API of the Duta Firza Group ERP. Errors use RFC 9457 `application/problem+json`.',
+      `REST API of ${PRODUCT_FULL_NAME}, the Duta Firza Group ERP. Errors use RFC 9457 ` +
+        '`application/problem+json`.',
     )
     .setVersion('1.0.0')
     .addTag('health', 'Liveness and readiness probes.')
@@ -41,6 +43,6 @@ export function setupApiDocs(app: INestApplication, document: OpenAPIObject): vo
     useGlobalPrefix: false,
     jsonDocumentUrl: OPENAPI_JSON_PATH,
     raw: ['json'],
-    customSiteTitle: 'Duta Firza ERP API',
+    customSiteTitle: `${PRODUCT_FULL_NAME} API`,
   });
 }

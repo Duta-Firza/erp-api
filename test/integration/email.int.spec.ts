@@ -50,7 +50,7 @@ describe('email delivery through the worker (PLT-03)', () => {
     worker = await startTestWorker(DELIVERING_DB, {
       SMTP_HOST: mailpit.host,
       SMTP_PORT: mailpit.smtpPort,
-      MAIL_FROM: 'Duta Firza ERP <no-reply@example.test>',
+      MAIL_FROM: 'BILO by Duta Firza <no-reply@example.test>',
     });
   });
 
@@ -67,9 +67,9 @@ describe('email delivery through the worker (PLT-03)', () => {
 
     const message = await mailpit.waitForMessage(to);
     expect(message.Subject).toBe('Test email from Duta Firza Group');
-    expect(message.From).toEqual({ Name: 'Duta Firza ERP', Address: 'no-reply@example.test' });
+    expect(message.From).toEqual({ Name: 'BILO by Duta Firza', Address: 'no-reply@example.test' });
     expect(message.To.map((item) => item.Address)).toEqual([to]);
-    expect(message.Text).toContain(`Open the ERP:\n${TEST_ENV.APP_ORIGIN}/`);
+    expect(message.Text).toContain(`Open BILO:\n${TEST_ENV.APP_ORIGIN}/`);
     expect(message.HTML).toContain(`href="${TEST_ENV.APP_ORIGIN}/"`);
 
     // Completed jobs are removed: no data stays in Redis.

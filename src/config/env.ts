@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PRODUCT_FULL_NAME } from '../platform/branding/product';
 
 const nodeEnv = z.enum(['development', 'test', 'production']).default('development');
 const logLevel = z
@@ -145,7 +146,7 @@ export const envSchema = z.object({
 
 /** Outside production, emails go to the local Mailpit with this sender unless configured. */
 export const DEVELOPMENT_SMTP_HOST = 'localhost';
-export const DEVELOPMENT_MAIL_FROM = 'Duta Firza ERP <no-reply@example.test>';
+export const DEVELOPMENT_MAIL_FROM = `${PRODUCT_FULL_NAME} <no-reply@example.test>`;
 /** Outside production, object storage is the local Garage unless configured. */
 export const DEVELOPMENT_S3_ENDPOINT = 'http://localhost:3900';
 

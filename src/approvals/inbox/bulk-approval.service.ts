@@ -21,8 +21,8 @@ const ENGINE_DETAILS: Readonly<Record<string, Readonly<Record<'id' | 'en', strin
     en: 'This request was already decided.',
   },
   APPROVAL_NOT_APPROVER: {
-    id: 'Anda tidak dapat memutuskan langkah ini.',
-    en: 'You cannot decide this step.',
+    id: 'Kamu tidak bisa memutuskan langkah ini.',
+    en: "You can't decide this step.",
   },
   NOT_FOUND: { id: 'Pengajuan tidak ditemukan.', en: 'Request not found.' },
 };

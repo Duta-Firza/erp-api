@@ -31,8 +31,8 @@ const T = {
     month: 'Koreksi bulan ini',
     unavailable: 'Pengajuan tidak tersedia',
     conflict:
-      'Absensi hari ini sudah berubah sejak koreksi diajukan. Tolak koreksi ini dan minta ' +
-      'pegawai mengajukan ulang.',
+      'Absensi pada hari itu sudah berubah sejak koreksi diajukan. Tolak koreksi ini, lalu minta ' +
+      'pegawai tersebut mengajukan ulang.',
   },
   en: {
     title: 'Attendance correction',
@@ -46,8 +46,8 @@ const T = {
     month: 'Corrections this month',
     unavailable: 'Request not available',
     conflict:
-      'The attendance of this day has changed since the correction was submitted. Reject this ' +
-      'correction and ask the employee to submit it again.',
+      'The attendance of that day has changed since the correction was submitted. Reject this ' +
+      'correction, then ask the employee to submit it again.',
   },
 } as const;
 

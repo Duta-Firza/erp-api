@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { type Locale, TIMEZONES, type Timezone } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
+import { greeting } from './layout';
 import { defineEmailTemplate } from './template';
 
 const ZONE_LABELS: Readonly<Record<Timezone, string>> = {
@@ -11,7 +13,6 @@ const ZONE_LABELS: Readonly<Record<Timezone, string>> = {
 
 interface Copy {
   readonly subject: string;
-  readonly greeting: (fullName: string) => string;
   readonly clockedIn: (date: string, time: string, place: string | null) => string;
   readonly body: string;
   readonly action: string;
@@ -21,23 +22,21 @@ interface Copy {
 
 const COPY = {
   id: {
-    subject: 'Anda belum absen pulang',
-    greeting: (fullName) => `Halo ${fullName},`,
+    subject: 'Kamu belum absen pulang',
     clockedIn: (date, time, place) =>
-      `Anda absen masuk pada ${date} pukul ${time}${place === null ? '' : ` di ${place}`}, dan belum absen pulang.`,
-    body: 'Jika Anda sudah selesai bekerja, buka ERP dan lakukan absen pulang agar hari Anda tercatat dengan benar.',
+      `Kamu absen masuk pada ${date} pukul ${time}${place === null ? '' : ` di ${place}`}, tapi belum absen pulang.`,
+    body: `Kalau kamu sudah selesai bekerja, buka ${PRODUCT_NAME} dan absen pulang supaya hari kerjamu tercatat dengan benar.`,
     action: 'Absen pulang',
-    done: 'Jika Anda masih bekerja, abaikan email ini. Pengingat ini hanya dikirim sekali untuk hari tersebut.',
+    done: 'Kalau kamu masih bekerja, abaikan saja email ini. Pengingat ini hanya dikirim sekali untuk hari itu.',
     dateLocale: 'id-ID',
   },
   en: {
-    subject: 'You have not clocked out yet',
-    greeting: (fullName) => `Hello ${fullName},`,
+    subject: "You haven't clocked out yet",
     clockedIn: (date, time, place) =>
-      `You clocked in on ${date} at ${time}${place === null ? '' : ` at ${place}`}, and have not clocked out yet.`,
-    body: 'If you have finished work, open the ERP and clock out so that your day is recorded correctly.',
+      `You clocked in on ${date} at ${time}${place === null ? '' : ` at ${place}`}, but haven't clocked out yet.`,
+    body: `If you've finished work, open ${PRODUCT_NAME} and clock out so your day is recorded correctly.`,
     action: 'Clock out',
-    done: 'If you are still working, ignore this email. This reminder is sent only once for that day.',
+    done: "If you're still working, you can ignore this email. This reminder is sent only once for that day.",
     dateLocale: 'en-GB',
   },
 } as const satisfies Record<Locale, Copy>;
@@ -77,7 +76,7 @@ export const attendanceClockOutReminderTemplate = defineEmailTemplate({
       subject: copy.subject,
       heading: copy.subject,
       paragraphs: [
-        copy.greeting(data.fullName),
+        greeting(context.locale, data.fullName),
         copy.clockedIn(longDate(data.date, copy.dateLocale), time, data.place),
         copy.body,
       ],

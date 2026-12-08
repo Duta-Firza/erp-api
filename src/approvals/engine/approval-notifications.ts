@@ -78,11 +78,11 @@ export const approvalRequestedType = defineNotificationType<z.infer<typeof reque
   push: true,
   schema: requestedPayload,
   render: (locale, payload, variant) => ({
-    title: locale === 'en' ? 'New approval request' : 'Persetujuan baru',
+    title: locale === 'en' ? 'Needs your approval' : 'Perlu persetujuanmu',
     body:
       locale === 'en'
-        ? `${payload.requesterName} requested ${what(locale, payload, variant)}.`
-        : `${payload.requesterName} mengajukan ${what(locale, payload, variant)}.`,
+        ? `${payload.requesterName} requested ${what(locale, payload, variant)} and is waiting for your approval.`
+        : `${payload.requesterName} mengajukan ${what(locale, payload, variant)} dan menunggu persetujuanmu.`,
     path: path(payload),
   }),
   tag,
@@ -101,24 +101,24 @@ export const approvalDecidedType = defineNotificationType<z.infer<typeof decided
       return payload.outcome === 'approved'
         ? {
             title: 'Request approved',
-            body: `Your request (${subject}) was approved.`,
+            body: `Your request (${subject}) has been approved.`,
             path: path(payload),
           }
         : {
             title: 'Request rejected',
-            body: `Your request (${subject}) was rejected.`,
+            body: `Your request (${subject}) has been rejected.`,
             path: path(payload),
           };
     }
     return payload.outcome === 'approved'
       ? {
           title: 'Pengajuan disetujui',
-          body: `Pengajuan ${subject} Anda disetujui.`,
+          body: `Pengajuanmu (${subject}) sudah disetujui.`,
           path: path(payload),
         }
       : {
           title: 'Pengajuan ditolak',
-          body: `Pengajuan ${subject} Anda ditolak.`,
+          body: `Pengajuanmu (${subject}) ditolak.`,
           path: path(payload),
         };
   },
@@ -136,8 +136,8 @@ export const approvalCancelledType = defineNotificationType<z.infer<typeof cance
     title: locale === 'en' ? 'Request cancelled' : 'Pengajuan dibatalkan',
     body:
       locale === 'en'
-        ? `The request of ${payload.requesterName} (${what(locale, payload, variant)}) no longer needs your approval.`
-        : `Pengajuan ${what(locale, payload, variant)} dari ${payload.requesterName} tidak lagi memerlukan persetujuan Anda.`,
+        ? `${payload.requesterName}'s request (${what(locale, payload, variant)}) no longer needs your approval.`
+        : `Pengajuan ${what(locale, payload, variant)} dari ${payload.requesterName} sudah tidak memerlukan persetujuanmu.`,
     path: path(payload),
   }),
   tag,
@@ -155,8 +155,8 @@ export const approvalUnassignedType = defineNotificationType<z.infer<typeof unas
     title: locale === 'en' ? 'Request without an approver' : 'Pengajuan tanpa penyetuju',
     body:
       locale === 'en'
-        ? `Nobody in ${payload.companyCode} can approve the request of ${payload.requesterName} (${what(locale, payload, variant)}). Assign an approver.`
-        : `Tidak ada yang dapat menyetujui pengajuan ${what(locale, payload, variant)} dari ${payload.requesterName} di ${payload.companyCode}. Tugaskan penyetuju.`,
+        ? `Nobody in ${payload.companyCode} can approve ${payload.requesterName}'s request (${what(locale, payload, variant)}) yet. Assign an approver so it can move forward.`
+        : `Belum ada yang bisa menyetujui pengajuan ${what(locale, payload, variant)} dari ${payload.requesterName} di ${payload.companyCode}. Tugaskan penyetuju agar pengajuan ini bisa diproses.`,
     path: path(payload),
   }),
   tag,
@@ -171,11 +171,11 @@ export const approvalReminderType = defineNotificationType<z.infer<typeof remind
   ttlSeconds: REMINDER_PUSH_TTL_SECONDS,
   schema: reminderPayload,
   render: (locale, payload) => ({
-    title: locale === 'en' ? 'Approvals waiting' : 'Persetujuan menunggu',
+    title: locale === 'en' ? 'Still waiting for your approval' : 'Masih menunggu persetujuanmu',
     body:
       locale === 'en'
-        ? `${payload.count} ${payload.count === 1 ? 'request has' : 'requests have'} waited for your approval for more than 24 hours.`
-        : `${payload.count} pengajuan sudah menunggu persetujuan Anda lebih dari 24 jam.`,
+        ? `${payload.count} ${payload.count === 1 ? 'request has' : 'requests have'} been waiting for your approval for more than 24 hours.`
+        : `Ada ${payload.count} pengajuan yang sudah menunggu persetujuanmu lebih dari 24 jam.`,
     path: 'approvals',
   }),
   tag: (payload) => `approval.reminder:${payload.date}`,

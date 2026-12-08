@@ -286,7 +286,8 @@ describe('the leave lifecycle (LEV-05)', () => {
     expect(refused.statusCode).toBe(409);
     expect(problem(refused)).toMatchObject({
       code: 'LEAVE_BALANCE_INSUFFICIENT',
-      detail: 'Saldo tidak cukup lagi. Tolak pengajuan ini, atau minta HR menyesuaikan saldo.',
+      detail:
+        'Saldo cuti sudah tidak cukup untuk cuti ini. Tolak pengajuan ini, atau minta HR menyesuaikan saldonya.',
     });
     const after = await s.company.call(s.budi, 'GET', `/api/v1/leave-requests/${id.id}`);
     expect(after.json()).toMatchObject({ status: 'pending', approval: { status: 'pending' } });

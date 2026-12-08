@@ -154,10 +154,10 @@ describe('the clock-out reminder (ATT-11)', () => {
     );
 
     const message = await mailpit.waitForMessage(people.budi.email);
-    expect(message.Subject).toBe('Anda belum absen pulang');
+    expect(message.Subject).toBe('Kamu belum absen pulang');
     expect(message.Text).toContain('Halo Budi Lupa,');
     expect(message.Text).toContain(
-      'Anda absen masuk pada Senin, 16 November 2026 pukul 08:05 WIB di Kantor Pusat',
+      'Kamu absen masuk pada Senin, 16 November 2026 pukul 08:05 WIB di Kantor Pusat',
     );
     expect(await mailpit.messagesTo(people.siti.email)).toEqual([]);
     expect(await mailpit.messagesTo(people.dewi.email)).toEqual([]);

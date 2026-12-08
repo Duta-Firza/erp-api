@@ -127,7 +127,7 @@ export const attendanceTodaySchema = z
       .meta({ description: 'An observed holiday on that day ("Libur: <name>").' }),
     leave: attendanceDayLeaveSchema.nullable().meta({
       description:
-        'ATT-13: the approved leave of that day ("Hari ini Anda cuti", "Cuti setengah hari"). ' +
+        'ATT-13: the approved leave of that day ("Hari ini kamu cuti", "Cuti setengah hari"). ' +
         'The clock stays available. On a fixed schedule a half day moves the start (morning ' +
         'leave) or the end (afternoon leave) to the midpoint, start + (end − start) / 2 rounded ' +
         'down.',

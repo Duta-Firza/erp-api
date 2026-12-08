@@ -31,7 +31,7 @@ const defaults = {
   SMTP_HOST: 'localhost',
   SMTP_PORT: 1025,
   SMTP_SECURE: false,
-  MAIL_FROM: 'Duta Firza ERP <no-reply@example.test>',
+  MAIL_FROM: 'BILO by Duta Firza <no-reply@example.test>',
   S3_ENDPOINT: 'http://localhost:3900',
   S3_REGION: 'garage',
   S3_BUCKET: 'erp',
@@ -192,7 +192,7 @@ describe('email settings', () => {
     ...productionMail,
     NODE_ENV: 'production',
     SMTP_HOST: 'smtp.example.com',
-    MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
+    MAIL_FROM: 'BILO by Duta Firza <no-reply@example.com>',
   };
 
   it('requires SMTP_HOST and MAIL_FROM in production only', () => {
@@ -207,7 +207,7 @@ describe('email settings', () => {
     ]);
     expect(parseEnv(appEnvSchema, production)).toMatchObject({
       SMTP_HOST: 'smtp.example.com',
-      MAIL_FROM: 'Duta Firza ERP <no-reply@example.com>',
+      MAIL_FROM: 'BILO by Duta Firza <no-reply@example.com>',
     });
   });
 
@@ -237,18 +237,21 @@ describe('email settings', () => {
     ).toEqual(['SMTP_USER: SMTP_USER and SMTP_PASSWORD must be set together']);
   });
 
-  it.each(['no-reply@example.com', 'Duta Firza ERP <no-reply@example.com>'])(
+  it.each(['no-reply@example.com', 'BILO by Duta Firza <no-reply@example.com>'])(
     'accepts MAIL_FROM=%s',
     (value) => {
       expect(parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }).MAIL_FROM).toBe(value);
     },
   );
 
-  it.each(['no-reply', 'Duta Firza ERP', 'ERP <no-reply>'])('refuses MAIL_FROM=%s', (value) => {
-    expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }))).toEqual([
-      'MAIL_FROM: must be an address or "Name <address>"',
-    ]);
-  });
+  it.each(['no-reply', 'BILO by Duta Firza', 'BILO <no-reply>'])(
+    'refuses MAIL_FROM=%s',
+    (value) => {
+      expect(problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, MAIL_FROM: value }))).toEqual([
+        'MAIL_FROM: must be an address or "Name <address>"',
+      ]);
+    },
+  );
 });
 
 describe('storage settings', () => {

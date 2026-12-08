@@ -366,7 +366,7 @@ describe('delivery (PLT-04)', () => {
     );
     const message = await mailpit.waitForMessage(user.email);
     expect(message.Subject).toBe('Ping');
-    expect(message.Text).toContain('Open in the app:');
+    expect(message.Text).toContain('Open in BILO:');
     expect(message.Text).toContain('/tpush01/pings');
     expect(message.Text).not.toContain('sick leave');
     await waitFor(async () => (push.received.length === 1 ? true : undefined), {

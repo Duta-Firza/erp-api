@@ -1,23 +1,44 @@
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_FULL_NAME } from '../../branding/product';
 import { escapeHtml } from './html';
 import type { EmailContent, EmailRenderContext, RenderedEmail } from './template';
 
+/**
+ * The layout's copy, in the friendly professional voice (BRD-02, "kamu" in Indonesian). The footer
+ * names the product in full.
+ */
 const COPY = {
   id: {
-    linkHint: 'Jika tombol di atas tidak berfungsi, salin tautan ini ke peramban Anda:',
+    greeting: (fullName: string) => `Halo ${fullName},`,
+    linkHint: 'Kalau tombolnya tidak berfungsi, salin dan buka tautan ini di browser:',
     footer: (groupName: string) =>
-      `Email ini dikirim otomatis oleh ${groupName}. Mohon tidak membalas email ini.`,
+      `Email ini dikirim otomatis oleh ${groupName} melalui ${PRODUCT_FULL_NAME}, jadi tidak perlu dibalas.`,
   },
   en: {
-    linkHint: 'If the button above does not work, copy this link into your browser:',
+    greeting: (fullName: string) => `Hi ${fullName},`,
+    linkHint: "If the button doesn't work, copy this link into your browser:",
     footer: (groupName: string) =>
-      `This email was sent automatically by ${groupName}. Please do not reply to it.`,
+      `This email was sent automatically by ${groupName} through ${PRODUCT_FULL_NAME}, so there's no need to reply.`,
   },
-} as const satisfies Record<Locale, { linkHint: string; footer: (groupName: string) => string }>;
+} as const satisfies Record<
+  Locale,
+  {
+    greeting: (fullName: string) => string;
+    linkHint: string;
+    footer: (groupName: string) => string;
+  }
+>;
 
 const FONT = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
 const TEXT_COLOR = 'color:#18181b;';
 const MUTED_COLOR = 'color:#52525b;';
+/** BILO Navy (BRD-01): the button and link colour. White on it is about 13:1. */
+const ACCENT = '#102D68';
+
+/** The opening line of a personal email: "Halo Ayu," or "Hi Ayu,". */
+export function greeting(locale: Locale, fullName: string): string {
+  return COPY[locale].greeting(fullName);
+}
 
 /**
  * The shared layout of every email (PLT-03): the group name (and logo, inline, when there is one) on
@@ -40,8 +61,8 @@ export function renderLayout(content: EmailContent, context: EmailRenderContext)
   const action =
     content.action === undefined
       ? ''
-      : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 16px;"><tr><td style="border-radius:6px;background:#1d4ed8;"><a href="${escapeHtml(content.action.url)}" style="display:inline-block;padding:12px 20px;${FONT}font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${escapeHtml(content.action.label)}</a></td></tr></table>` +
-        `<p style="margin:0 0 16px;${FONT}font-size:13px;line-height:1.5;${MUTED_COLOR}">${escapeHtml(copy.linkHint)}<br><a href="${escapeHtml(content.action.url)}" style="color:#1d4ed8;word-break:break-all;">${escapeHtml(content.action.url)}</a></p>`;
+      : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 16px;"><tr><td style="border-radius:6px;background:${ACCENT};"><a href="${escapeHtml(content.action.url)}" style="display:inline-block;padding:12px 20px;${FONT}font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${escapeHtml(content.action.label)}</a></td></tr></table>` +
+        `<p style="margin:0 0 16px;${FONT}font-size:13px;line-height:1.5;${MUTED_COLOR}">${escapeHtml(copy.linkHint)}<br><a href="${escapeHtml(content.action.url)}" style="color:${ACCENT};word-break:break-all;">${escapeHtml(content.action.url)}</a></p>`;
   const notes = (content.notes ?? [])
     .map(
       (note) =>

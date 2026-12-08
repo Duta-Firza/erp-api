@@ -1,18 +1,19 @@
 import { z } from 'zod';
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
 import { defineEmailTemplate } from './template';
 
 const COPY = {
   id: {
-    action: 'Buka di aplikasi',
+    action: `Buka di ${PRODUCT_NAME}`,
     settings:
-      'Anda menerima email ini karena notifikasi email aktif. Ubah di Akun saya → Notifikasi.',
+      'Kamu menerima email ini karena notifikasi email aktif. Kamu bisa mengubahnya di Akun saya → Notifikasi.',
   },
   en: {
-    action: 'Open in the app',
+    action: `Open in ${PRODUCT_NAME}`,
     settings:
-      'You get this email because email notifications are on. Change them in My account → Notifications.',
+      "You're getting this email because email notifications are on. You can change this in My account → Notifications.",
   },
 } as const satisfies Record<Locale, { action: string; settings: string }>;
 

@@ -208,8 +208,12 @@ pattern in `src/leave/imports/` (`leave.imports.validate`, `.commit` and the dai
 of `record`; HR-recorded leave never requires an attachment),
 `POST /api/v1/attendance/employees/{id}/days/{date}/corrections/preview` (`previewAsHr`, mode
 `hr`), `canOpen` on the calendar entries from `LeaveRequestViews.relations` (the detail's own
-access rule, `requestRelation`, batched), and the engine contract's `participantIn`. Setup,
-environment and conventions are in [README.md](README.md).
+access rule, `requestRelation`, batched), and the engine contract's `participantIn`. Brand voice
+(BRD-01, BRD-02): the product name "BILO by Duta Firza" lives only in
+`src/platform/branding/product.ts` (`PRODUCT_NAME`, `PRODUCT_FULL_NAME`); notifications, emails and
+localized details use the friendly professional voice ("kamu", never "Anda"), guarded by
+`src/platform/branding/voice.spec.ts`. Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 

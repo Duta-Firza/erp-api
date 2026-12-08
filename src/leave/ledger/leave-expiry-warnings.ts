@@ -5,6 +5,7 @@ import { DbContext } from '../../db/db-context';
 import { leaveTypes } from '../../db/schema';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { EmployeeReader } from '../../people/employees/employee-reader';
+import { PRODUCT_NAME } from '../../platform/branding/product';
 import { NotificationService } from '../../platform/notifications/notification.service';
 import { formatDate } from '../../platform/notifications/notification-links';
 import {
@@ -44,24 +45,24 @@ export const leaveBalanceExpiringType = defineNotificationType<z.infer<typeof ex
       return locale === 'en'
         ? {
             title: 'Leave about to expire',
-            body: `${days} days of ${payload.leaveTypeName} will expire on ${date}.`,
+            body: `${days} days of your ${payload.leaveTypeName} will expire on ${date}.`,
             path: 'leave',
           }
         : {
             title: 'Sisa cuti akan hangus',
-            body: `${days} hari sisa ${payload.leaveTypeName} Anda akan hangus pada ${date}.`,
+            body: `${days} hari sisa cutimu (${payload.leaveTypeName}) akan hangus pada ${date}.`,
             path: 'leave',
           };
     }
     return locale === 'en'
       ? {
           title: 'Leave about to expire',
-          body: `Part of your remaining leave will expire on ${date}. Open the app to see the details.`,
+          body: `Part of your remaining leave will expire on ${date}. Open ${PRODUCT_NAME} to see the details.`,
           path: 'leave',
         }
       : {
           title: 'Sisa cuti akan hangus',
-          body: `Sebagian sisa cuti Anda akan hangus pada ${date}. Buka aplikasi untuk melihat rinciannya.`,
+          body: `Sebagian sisa cutimu akan hangus pada ${date}. Buka ${PRODUCT_NAME} untuk melihat rinciannya.`,
           path: 'leave',
         };
   },

@@ -156,7 +156,7 @@ describe('invite and activate (IAM-03)', () => {
     expect(sent.json()).toEqual({ sent: 1, notified: 0, skipped: [] });
 
     const message = await mailpit.waitForMessage(hired.person.email);
-    expect(message.Subject).toMatch(/^Anda diundang ke Test /);
+    expect(message.Subject).toMatch(/^Kamu diundang ke Test /);
     expect(message.Text).toContain(`${APP_ORIGIN}/activate#token=`);
     const token = await activationToken(hired.person.email);
 
@@ -232,7 +232,7 @@ describe('invite and activate (IAM-03)', () => {
     const response = await invite(a, [member.id]);
     expect(response.json()).toEqual({ sent: 0, notified: 1, skipped: [] });
     const message = await mailpit.waitForMessage(member.email);
-    expect(message.Subject).toMatch(/^Anda ditambahkan ke Test /);
+    expect(message.Subject).toMatch(/^Kamu ditambahkan ke Test /);
     expect(message.Text).toContain(`${APP_ORIGIN}/login`);
     const [row] = await invitationRows(a, member.id);
     expect(row).toMatchObject({ status: 'notified', activationTokenId: null, expiresAt: null });

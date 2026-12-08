@@ -14,8 +14,8 @@ describe('attendance.clock_out_reminder (ATT-11 on PLT-04)', () => {
     expect(full.body).toContain('Jl. Sudirman 1');
     const pub = clockOutReminderType.render('id', payload, 'public');
     expect(pub).toEqual({
-      title: 'Anda belum absen pulang',
-      body: 'Anda absen masuk pada 16 Nov 2026 pukul 08:02 WIB. Lakukan absen pulang setelah selesai bekerja.',
+      title: 'Kamu belum absen pulang',
+      body: 'Kamu absen masuk pada 16 Nov 2026 pukul 08:02 WIB. Jangan lupa absen pulang setelah selesai bekerja, ya.',
       path: '',
     });
     expect(clockOutReminderType.render('en', payload, 'public').body).not.toContain('Sudirman');
@@ -33,11 +33,11 @@ describe('attendance.correction.applied (ATT-12)', () => {
   it('names the date only, in both languages, and links the correction', () => {
     expect(correctionAppliedType.render('id', applied, 'public')).toEqual({
       title: 'Absensi dikoreksi',
-      body: 'HR mengoreksi absensi Anda pada 1 Des 2026.',
+      body: 'HR sudah mengoreksi absensimu pada 1 Des 2026.',
       path: 'attendance/corrections/0190f0f0-0000-7000-8000-000000000001',
     });
     expect(correctionAppliedType.render('en', applied, 'full').body).toBe(
-      'HR corrected your attendance on 1 Dec 2026.',
+      'HR has corrected your attendance on 1 Dec 2026.',
     );
   });
 

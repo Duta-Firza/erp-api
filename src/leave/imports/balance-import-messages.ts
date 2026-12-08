@@ -37,7 +37,7 @@ export const BALANCE_IMPORT_MESSAGES = {
       leave_type_not_found: 'Tidak ada jenis cuti aktif dengan kode ini.',
       leave_type_not_tracked: 'Jenis cuti ini tidak memakai saldo.',
       opening_balance_exists: 'Saldo awal pegawai ini untuk jenis cuti ini sudah tercatat.',
-      not_imported: 'Baris ini tidak dapat diimpor.',
+      not_imported: 'Baris ini tidak bisa diimpor.',
     },
   },
   en: {
