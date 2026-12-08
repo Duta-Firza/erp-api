@@ -49,8 +49,11 @@ let env: Partial<AppEnv>;
 let app: NestFastifyApplication;
 let worker: INestApplicationContext;
 
-/** Where Budi clocks in: a coordinate with five decimals, as phones send them. */
-const CLOCK_IN = { latitude: -6.239137, longitude: 106.974921, accuracyM: 9 };
+/**
+ * Where Dewi clocks in, near the head office: six decimals, as phones send them. Dewi works a
+ * flexible schedule, so the clock-in is open at any time of day.
+ */
+const CLOCK_IN = { latitude: -6.208731, longitude: 106.845523, accuracyM: 9 };
 
 beforeAll(async () => {
   database = await createIsolatedDatabase();
@@ -133,6 +136,7 @@ describe('log hygiene (OPS-04)', () => {
     expect((await postLogin(app, budiEmail, 'wrong-password')).statusCode).toBe(401);
     const budi = await signIn(app, budiEmail, SEED_PASSWORD);
     const siti = await signIn(app, sitiEmail, SEED_PASSWORD);
+    const dewi = await signIn(app, 'dewi.lestari@example.test', SEED_PASSWORD);
 
     const companies = await asSession(app, budi, { method: 'GET', url: '/api/v1/me/companies' });
     expect(companies.statusCode, companies.body).toBe(200);
@@ -143,7 +147,7 @@ describe('log hygiene (OPS-04)', () => {
     const headers = { 'x-company-id': companyId };
 
     // A clock-in with coordinates and a device.
-    const clockIn = await asSession(app, budi, {
+    const clockIn = await asSession(app, dewi, {
       method: 'POST',
       url: '/api/v1/attendance/events',
       payload: { kind: 'in', location: CLOCK_IN, deviceTime: new Date().toISOString() },
