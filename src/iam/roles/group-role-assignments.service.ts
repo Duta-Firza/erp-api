@@ -180,6 +180,17 @@ export class GroupRoleAssignmentsService {
     });
   }
 
+  /** The users holding the Group Super Admin role with an active account (OPS-05's warning). */
+  async activeSuperAdminIds(): Promise<string[]> {
+    const rows = await this.db.executor
+      .select({ userId: users.id })
+      .from(groupRoleAssignments)
+      .innerJoin(roles, eq(roles.id, groupRoleAssignments.roleId))
+      .innerJoin(users, eq(users.id, groupRoleAssignments.userId))
+      .where(and(eq(roles.code, GROUP_SUPER_ADMIN), eq(users.status, 'active')));
+    return [...new Set(rows.map((row) => row.userId))];
+  }
+
   /**
    * Serializes changes that could leave no active Group Super Admin (removing an assignment,
    * disabling an account, IAM-04) and returns the holders with their account status, read after

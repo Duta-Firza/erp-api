@@ -60,6 +60,20 @@ export const meResponseSchema = z
           'The default company (PPL-02): `/` opens it on a device without a last-used company. ' +
           'Always one of `companies`; a default the user can no longer open is cleared.',
       }),
+    mfa: z
+      .object({
+        enabled: z.boolean().meta({ description: 'Two-step verification is on.' }),
+        required: z.boolean().meta({
+          description:
+            'A role requires it: any group role, or company_admin or hr_admin in any company.',
+        }),
+        setupRequired: z.boolean().meta({
+          description:
+            'Required, enforced and not on yet: everything outside the setup allowlist answers ' +
+            '403 MFA_SETUP_REQUIRED. Send the user to /two-factor-setup.',
+        }),
+      })
+      .meta({ id: 'MeMfa', description: 'Two-step verification (OPS-05).' }),
     companies: z.array(meCompanySchema),
   })
   .meta({ id: 'MeResponse', description: 'The signed-in user, their roles and their companies.' });

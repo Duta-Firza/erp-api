@@ -11,6 +11,9 @@ import { PasswordChangeThrottle } from '../accounts/password-change-throttle';
 import { PasswordsService } from '../accounts/passwords.service';
 import { unauthenticated } from '../auth/auth.guard';
 import { ChangePasswordDto } from '../auth/auth.schemas';
+import { MfaService } from '../mfa/mfa.service';
+import { MfaRequirement, mfaSetupRequired } from '../mfa/mfa-requirement';
+import { MfaSetupAllowed } from '../mfa/mfa-setup-allowed.decorator';
 import { UsersService } from '../users/users.service';
 import { MeResponseDto, MeUserDto, SetDefaultCompanyDto, UpdateMeDto } from './me.schemas';
 
@@ -24,14 +27,18 @@ export class MeController {
     private readonly changeThrottle: PasswordChangeThrottle,
     private readonly files: FilesService,
     private readonly capabilities: CompanyCapabilities,
+    private readonly mfa: MfaService,
+    private readonly mfaRequirement: MfaRequirement,
   ) {}
 
   @Get()
+  @MfaSetupAllowed()
   @ApiOperation({
     summary: 'The signed-in user',
     description:
-      'Profile, group roles and permissions, and the companies the user can open. ' +
-      'Display only: the API enforces every permission itself.',
+      'Profile, group roles and permissions, the companies the user can open, and the 2FA state ' +
+      '(OPS-05). Display only: the API enforces every permission itself. Allowed for a session ' +
+      'that must set up 2FA first.',
   })
   @ZodResponse({ status: 200, type: MeResponseDto, description: 'The signed-in user.' })
   @ApiProblems({ 401: 'UNAUTHENTICATED: no valid session.' })
@@ -49,6 +56,10 @@ export class MeController {
     if (usable.clear) {
       await this.users.setDefaultCompany(user.id, null, { reason: 'default_company_unavailable' });
     }
+    const [mfaEnabled, mfaRequired] = await Promise.all([
+      this.mfa.isEnabled(user.id),
+      this.mfaRequirement.isRequiredForSignedInUser(user.id),
+    ]);
     const flags = await this.capabilities.flags(
       user.id,
       own.companies.map((item) => ({ companyId: item.company.id, permissions: item.permissions })),
@@ -58,6 +69,15 @@ export class MeController {
       groupRoles: own.groupRoles.map((role) => role.code).sort(),
       groupPermissions: [...own.groupPermissions].sort(),
       defaultCompanyId: usable.defaultCompanyId,
+      mfa: {
+        enabled: mfaEnabled,
+        required: mfaRequired,
+        setupRequired: mfaSetupRequired({
+          enforced: this.mfaRequirement.enforced,
+          required: mfaRequired,
+          enabled: mfaEnabled,
+        }),
+      },
       companies: await Promise.all(
         own.companies.map(async ({ company, roles, permissions }) => ({
           id: company.id,

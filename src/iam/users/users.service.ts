@@ -1,10 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, gt, ilike, inArray, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { decodeCursor, toPage } from '../../common/pagination/cursor';
 import { fieldProblem } from '../../common/problem/problems';
 import { DbContext, type Transaction } from '../../db/db-context';
 import { escapeLike } from '../../db/errors';
-import { type Locale, type UserRow, type UserStatus, users } from '../../db/schema';
+import { type Locale, type UserRow, type UserStatus, userMfa, users } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { createdValues, diffChanges, hasChanges } from '../../platform/audit/audit-changes';
 import { FilesService } from '../../platform/storage/files.service';
@@ -318,10 +331,14 @@ export class UsersService {
       .where(eq(users.id, userId));
   }
 
-  /** Users by name or email, ordered by name (ORG-02 and IAM-04 `GET /group/users`). */
+  /**
+   * Users by name or email, ordered by name (ORG-02 and IAM-04 `GET /group/users`), with whether
+   * 2FA is on. `mfa` filters by the 2FA state (OPS-05); the caller passes who requires 2FA.
+   */
   async search(query: {
     query?: string | undefined;
     status?: UserStatus | undefined;
+    mfa?: { state: 'enabled' | 'required_missing' | 'off'; requiredIds: readonly string[] };
     limit: number;
     cursor?: string | undefined;
   }): Promise<{
@@ -331,6 +348,7 @@ export class UsersService {
       fullName: string;
       status: UserStatus;
       lastLoginAt: Date | null;
+      mfaEnabled: boolean;
     }[];
     nextCursor: string | null;
   }> {
@@ -344,14 +362,17 @@ export class UsersService {
         fullName: users.fullName,
         status: users.status,
         lastLoginAt: users.lastLoginAt,
+        mfaUserId: userMfa.userId,
       })
       .from(users)
+      .leftJoin(userMfa, and(eq(userMfa.userId, users.id), eq(userMfa.status, 'active')))
       .where(
         and(
           pattern === undefined
             ? undefined
             : or(ilike(users.fullName, pattern), ilike(users.email, pattern)),
           query.status === undefined ? undefined : eq(users.status, query.status),
+          query.mfa === undefined ? undefined : mfaFilter(query.mfa),
           after === undefined
             ? undefined
             : or(
@@ -362,7 +383,11 @@ export class UsersService {
       )
       .orderBy(asc(users.fullName), asc(users.id))
       .limit(query.limit + 1);
-    return toPage(rows, query.limit, (row) => [row.fullName, row.id]);
+    const page = toPage(rows, query.limit, (row) => [row.fullName, row.id]);
+    return {
+      data: page.data.map(({ mfaUserId, ...row }) => ({ ...row, mfaEnabled: mfaUserId !== null })),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** The summary of login and activation, with the presigned photo URL. */
@@ -506,5 +531,25 @@ export class UsersService {
     if (file === undefined || file.ownerUserId !== userId || usedBy !== undefined) {
       throw fieldProblem('FILE_NOT_FOUND', 'avatarFileId', 'No such photo upload of yours.');
     }
+  }
+}
+
+/** The 2FA state filter of the group user list (OPS-05). */
+function mfaFilter(filter: {
+  state: 'enabled' | 'required_missing' | 'off';
+  requiredIds: readonly string[];
+}) {
+  const required = [...filter.requiredIds];
+  switch (filter.state) {
+    case 'enabled':
+      return isNotNull(userMfa.userId);
+    case 'required_missing':
+      return required.length === 0
+        ? sql`false`
+        : and(isNull(userMfa.userId), inArray(users.id, required));
+    case 'off':
+      return required.length === 0
+        ? isNull(userMfa.userId)
+        : and(isNull(userMfa.userId), notInArray(users.id, required));
   }
 }

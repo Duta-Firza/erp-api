@@ -11,6 +11,13 @@ export const userStatusSchema = z.enum(USER_STATUSES).meta({
   description: 'active, or disabled (cannot sign in; IAM-04).',
 });
 
+export const groupUserMfaStateSchema = z.enum(['enabled', 'required_missing', 'off']).meta({
+  id: 'GroupUserMfaState',
+  description:
+    'Two-step verification (OPS-05): enabled ("Aktif"), required_missing (a role requires it and ' +
+    'it is not set up: "Wajib, belum diatur"), or off ("Belum diatur").',
+});
+
 export const groupUserSchema = z
   .object({
     id: z.uuid(),
@@ -18,6 +25,7 @@ export const groupUserSchema = z
     fullName: z.string(),
     status: userStatusSchema,
     lastLoginAt: instantSchema.nullable().meta({ description: 'Null if never signed in.' }),
+    mfa: groupUserMfaStateSchema,
   })
   .meta({ id: 'GroupUser', description: 'A user in the group user list.' });
 
@@ -32,6 +40,9 @@ export const listGroupUsersQuerySchema = z
       .optional()
       .meta({ description: 'Matches the name or email.' }),
     status: userStatusSchema.optional(),
+    mfa: groupUserMfaStateSchema.optional().meta({
+      description: 'Only users in this 2FA state; required_missing lists the admins to chase.',
+    }),
     ...paginationQueryShape,
   })
   .meta({ id: 'ListGroupUsersQuery' });
@@ -81,6 +92,20 @@ export const groupUserDetailSchema = z
     sessions: z.array(userSessionSchema).meta({
       description: 'Active sessions, by last activity, newest first.',
     }),
+    mfa: z
+      .object({
+        enabled: z.boolean(),
+        required: z.boolean().meta({
+          description: 'A role requires it (any group role, company_admin or hr_admin).',
+        }),
+        enabledAt: instantSchema.nullable(),
+        viewerIsLastSuperAdmin: z.boolean().meta({
+          description:
+            'The viewer is the only active Group Super Admin: nobody can reset their 2FA in the ' +
+            'app ("Kamu satu-satunya Super Admin grup. Simpan kode pemulihanmu baik-baik.").',
+        }),
+      })
+      .meta({ id: 'GroupUserMfa', description: 'Two-step verification (OPS-05).' }),
   })
   .meta({
     id: 'GroupUserDetail',

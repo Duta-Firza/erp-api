@@ -142,10 +142,13 @@ describe('GET /api/v1/group/users (IAM-04)', () => {
       fullName: 'Target Person',
       status: 'active',
       lastLoginAt: expect.any(String),
+      // OPS-05: HR Admin requires 2FA (enforcement is off in this app, but the state shows).
+      mfa: 'required_missing',
     });
     expect(items.find((item) => item.id === disabled.id)).toMatchObject({
       status: 'disabled',
       lastLoginAt: null,
+      mfa: 'off',
     });
 
     const onlyDisabled = await call(admin, 'GET', `${BASE}?status=disabled&limit=100`);
@@ -192,9 +195,14 @@ describe('GET /api/v1/group/users/{id} (IAM-04)', () => {
           device: expect.objectContaining({ kind: expect.any(String) }),
         }),
       ],
+      mfa: { enabled: false, required: true, enabledAt: null, viewerIsLastSuperAdmin: true },
     });
     const self = (await call(admin, 'GET', `${BASE}/${admin.id}`)).json();
-    expect(self).toMatchObject({ groupRoles: ['group_super_admin'], companies: [] });
+    expect(self).toMatchObject({
+      groupRoles: ['group_super_admin'],
+      companies: [],
+      mfa: { required: true },
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runWithContext, systemContext } from '../../src/common/context/request-context';
-import { auditLogs, sessions } from '../../src/db/schema';
+import { auditLogs, sessions, userMfa } from '../../src/db/schema';
 import { generateSessionToken, hashSessionToken } from '../../src/iam/sessions/session-token';
 import { SessionsService } from '../../src/iam/sessions/sessions.service';
 import { AuditService } from '../../src/platform/audit/audit.service';
@@ -103,5 +103,45 @@ describe('iam.sessions.purge', () => {
     expect(
       await runWithContext(systemContext('iam.sessions.purge'), () => service.purgeExpired(now)),
     ).toBe(0);
+  });
+
+  it('deletes 2FA setups left pending for more than a day (OPS-05)', async () => {
+    const now = new Date();
+    const stale = await insertUser(testDb.db);
+    const fresh = await insertUser(testDb.db);
+    const active = await insertUser(testDb.db);
+    const row = (userId: string, status: 'pending' | 'active', createdAt: Date) => ({
+      userId,
+      status,
+      secretEncrypted: Buffer.alloc(48),
+      keyId: '0123abcd',
+      pendingExpiresAt: status === 'pending' ? new Date(createdAt.getTime() + 15 * 60_000) : null,
+      enabledAt: status === 'active' ? createdAt : null,
+      createdAt,
+    });
+    await testDb.db
+      .insert(userMfa)
+      .values([
+        row(stale.id, 'pending', new Date(now.getTime() - 2 * DAY)),
+        row(fresh.id, 'pending', new Date(now.getTime() - 60 * 60_000)),
+        row(active.id, 'active', new Date(now.getTime() - 30 * DAY)),
+      ]);
+    await runWithContext(systemContext('iam.sessions.purge'), () => service.purgeExpired(now));
+    const left = await testDb.db
+      .select({ userId: userMfa.userId })
+      .from(userMfa)
+      .where(inArray(userMfa.userId, [stale.id, fresh.id, active.id]));
+    expect(left.map((item) => item.userId).sort()).toEqual([fresh.id, active.id].sort());
+    const entries = await asSystem(() =>
+      testDb.dbContext.withGroupScope((tx) =>
+        tx.select().from(auditLogs).where(eq(auditLogs.entityType, 'user_mfa')),
+      ),
+    );
+    expect(entries).toEqual([
+      expect.objectContaining({
+        action: 'purge',
+        metadata: expect.objectContaining({ deleted: 1 }),
+      }),
+    ]);
   });
 });

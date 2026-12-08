@@ -45,6 +45,10 @@ export const PERMISSIONS = {
     scope: 'group',
     description: "Revoke a user's sessions, and disable or enable an account",
   },
+  'iam.user_mfa.reset': {
+    scope: 'group',
+    description: "Reset another user's two-factor authentication",
+  },
   'iam.role.read': { scope: 'company', description: 'View roles and their permissions' },
   'iam.role_assignment.read': {
     scope: 'company',

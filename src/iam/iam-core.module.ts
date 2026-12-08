@@ -10,7 +10,9 @@ import { PasswordsService } from './accounts/passwords.service';
 import { UserTokensService } from './accounts/user-tokens.service';
 import { InvitationExpiry } from './invitations/invitation-expiry';
 import { MfaService } from './mfa/mfa.service';
+import { MfaEnrollmentService } from './mfa/mfa-enrollment.service';
 import { IamNotificationTypes } from './mfa/mfa-notifications';
+import { MfaRequirement } from './mfa/mfa-requirement';
 import { SecretBox } from './mfa/secret-box';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
@@ -36,6 +38,8 @@ import { UsersService } from './users/users.service';
         SecretBox.fromBase64(env.MFA_ENCRYPTION_KEY, env.MFA_ENCRYPTION_KEY_PREVIOUS),
     },
     MfaService,
+    MfaEnrollmentService,
+    MfaRequirement,
     IamNotificationTypes,
     PasswordHasher,
     PasswordPolicy,
@@ -59,6 +63,8 @@ import { UsersService } from './users/users.service';
   exports: [
     SecretBox,
     MfaService,
+    MfaEnrollmentService,
+    MfaRequirement,
     PasswordHasher,
     PasswordPolicy,
     UsersService,

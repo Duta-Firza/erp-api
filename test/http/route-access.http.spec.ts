@@ -4,7 +4,9 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IS_PUBLIC } from '../../src/common/auth/public.decorator';
 import { REQUIRED_PERMISSION } from '../../src/iam/access/require-permission.decorator';
+import { MFA_SETUP_ALLOWED } from '../../src/iam/mfa/mfa-setup-allowed.decorator';
 import { createTestApp } from '../support/create-test-app';
+import { MFA_SETUP_ALLOWLIST } from '../support/route-lists';
 
 /**
  * Routes that need only a session: they act on the signed-in user's own data, or their service
@@ -19,8 +21,10 @@ const SESSION_ONLY = [
   'bulkApproveApprovals',
   'changeMyPassword',
   'completeUpload',
+  'confirmMfaSetup',
   'createUpload',
   'deleteMyPushSubscription',
+  'disableMyMfa',
   'getApproval',
   'getApprovalsSummary',
   'getAttendanceCorrection',
@@ -39,6 +43,7 @@ const SESSION_ONLY = [
   'getMyEmployment',
   'getMyLeaveLedger',
   'getMyLeaveUsage',
+  'getMyMfa',
   'getPushConfig',
   'getTeamAttendance',
   'getTeamAttendanceMap',
@@ -59,12 +64,14 @@ const SESSION_ONLY = [
   'logout',
   'markAllNotificationsRead',
   'markNotificationRead',
+  'regenerateMyRecoveryCodes',
   'registerMyPushSubscription',
   'rejectApproval',
   'revokeMyOtherSessions',
   'revokeMySession',
   'sendMyTestPush',
   'setMyDefaultCompany',
+  'startMfaSetup',
   'updateMe',
   'updateMyNotificationPreferences',
   'withdrawApproval',
@@ -96,6 +103,7 @@ interface RouteAccess {
   readonly name: string;
   readonly isPublic: boolean;
   readonly permission: string | undefined;
+  readonly mfaSetupAllowed: boolean;
 }
 
 let app: NestFastifyApplication;
@@ -124,6 +132,7 @@ beforeAll(async () => {
           name,
           isPublic: reflector.getAllAndOverride<boolean | undefined>(IS_PUBLIC, targets) === true,
           permission: reflector.getAllAndOverride<string | undefined>(REQUIRED_PERMISSION, targets),
+          mfaSetupAllowed: reflector.get<boolean | undefined>(MFA_SETUP_ALLOWED, handler) === true,
         });
       }
     }
@@ -162,5 +171,15 @@ describe('route access declarations', () => {
       .map((route) => route.name)
       .sort();
     expect(unguarded).toEqual(SESSION_ONLY);
+  });
+
+  it('allows only the setup allowlist to a session that must set up 2FA (OPS-05)', () => {
+    expect(
+      routes
+        .filter((route) => route.mfaSetupAllowed)
+        .map((route) => route.name)
+        .sort(),
+    ).toEqual(MFA_SETUP_ALLOWLIST);
+    expect(routes.filter((route) => route.mfaSetupAllowed && route.isPublic)).toEqual([]);
   });
 });

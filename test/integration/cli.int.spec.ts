@@ -9,6 +9,8 @@ import { CliModule } from '../../src/cli/cli.module';
 import { CliError, type CliIo } from '../../src/cli/cli-io';
 import { runBootstrap } from '../../src/cli/commands/bootstrap.command';
 import { runMfaCode } from '../../src/cli/commands/mfa-code.command';
+import { runMfaReset } from '../../src/cli/commands/mfa-reset.command';
+import { runMfaRotateKey } from '../../src/cli/commands/mfa-rotate-key.command';
 import {
   runSeed,
   SEED_COMPANY_ADMIN,
@@ -22,7 +24,7 @@ import {
   SEED_INCOMPLETE_DAY,
 } from '../../src/cli/commands/seed-attendance';
 import { runSetPassword } from '../../src/cli/commands/set-password.command';
-import type { AppEnv } from '../../src/config/env';
+import { type AppEnv, DEVELOPMENT_MFA_ENCRYPTION_KEY } from '../../src/config/env';
 import {
   attendanceConsents,
   attendanceCorrections,
@@ -41,17 +43,20 @@ import {
   roles,
   sessions,
   userMfa,
+  userRecoveryCodes,
   users,
   workSchedules,
 } from '../../src/db/schema';
 import { base32Decode } from '../../src/iam/mfa/base32';
 import { DEVELOPMENT_TOTP_SECRET } from '../../src/iam/mfa/mfa.service';
+import { keyIdOf, SecretBox } from '../../src/iam/mfa/secret-box';
 import { totp } from '../../src/iam/mfa/totp';
 import { PasswordHasher } from '../../src/iam/passwords/password-hasher';
 import { GroupRoleAssignmentsService } from '../../src/iam/roles/group-role-assignments.service';
 import { generateSessionToken, hashSessionToken } from '../../src/iam/sessions/session-token';
-import { asSystem, createTestDb, type TestDb, uniqueEmail } from '../support/db';
+import { asSystem, createTestDb, insertUser, type TestDb, uniqueEmail } from '../support/db';
 import { createIsolatedDatabase, type IsolatedDatabase } from '../support/isolated-database';
+import { enableMfa } from '../support/mfa';
 import { TEST_ENV } from '../support/test-env';
 
 const PASSWORD = 'Kopi-tubruk-di-Makassar';
@@ -556,6 +561,84 @@ describe('pnpm cli db:seed', () => {
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });
     expect((await cliEntries()).length).toBe(before);
     expect((await employeesIn(df?.id ?? '')).length).toBe(5);
+  });
+});
+
+describe('pnpm cli mfa:reset and mfa:rotate-key (OPS-05)', () => {
+  it('resets a user’s 2FA, revokes their sessions and audits it as the CLI', async () => {
+    const user = await insertUser(testDb.db);
+    await enableMfa(testDb.db, user.id);
+    const tokenHash = hashSessionToken(generateSessionToken());
+    await testDb.db.insert(sessions).values({
+      userId: user.id,
+      tokenHash,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      absoluteExpiresAt: new Date(Date.now() + 86_400_000),
+    });
+    await expect(runMfaReset(app, { email: user.email, reason: 'hp' }, io())).rejects.toThrow(
+      /5 to 500 characters/,
+    );
+    const output = io();
+    const result = await runMfaReset(
+      app,
+      { email: user.email, reason: 'Lost phone, ticket 42' },
+      output,
+    );
+    expect(result).toEqual({ revokedSessions: 1 });
+    expect(output.lines[0]).toContain('1 session(s) revoked');
+    expect(await testDb.db.select().from(userMfa).where(eq(userMfa.userId, user.id))).toEqual([]);
+    expect(
+      await testDb.db.select().from(userRecoveryCodes).where(eq(userRecoveryCodes.userId, user.id)),
+    ).toEqual([]);
+    const [session] = await testDb.db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.tokenHash, tokenHash));
+    expect(session?.revokedReason).toBe('mfa_reset');
+    const entry = (await cliEntries()).find(
+      (row) => row.entityId === user.id && row.action === 'mfa_reset',
+    );
+    expect(entry).toMatchObject({
+      actorType: 'cli',
+      metadata: { reason: 'Lost phone, ticket 42', revokedSessions: 1 },
+    });
+    await expect(
+      runMfaReset(app, { email: user.email, reason: 'Again please' }, io()),
+    ).rejects.toThrow(/has no active two-step verification/);
+  });
+
+  it('re-encrypts every secret with the new key and keeps the codes working', async () => {
+    const user = await insertUser(testDb.db);
+    const mfa = await enableMfa(testDb.db, user.id);
+    const newKey = Buffer.alloc(32, 9).toString('base64');
+    const rotating = await NestFactory.createApplicationContext(
+      CliModule.forRoot({
+        ...env,
+        MFA_ENCRYPTION_KEY: newKey,
+        MFA_ENCRYPTION_KEY_PREVIOUS: DEVELOPMENT_MFA_ENCRYPTION_KEY,
+      }),
+      { logger: false },
+    );
+    try {
+      const output = io();
+      const { rotated } = await runMfaRotateKey(rotating, output);
+      expect(rotated).toBeGreaterThanOrEqual(1);
+      expect(output.lines[0]).toContain(keyIdOf(Buffer.from(newKey, 'base64')));
+      const [row] = await testDb.db.select().from(userMfa).where(eq(userMfa.userId, user.id));
+      expect(row?.keyId).toBe(keyIdOf(Buffer.from(newKey, 'base64')));
+      const opened = SecretBox.fromBase64(newKey).open(
+        row?.secretEncrypted ?? Buffer.alloc(0),
+        row?.keyId ?? '',
+        user.id,
+      );
+      expect(opened.equals(mfa.secret)).toBe(true);
+      // A second run has nothing left to do.
+      expect((await runMfaRotateKey(rotating, io())).rotated).toBe(0);
+    } finally {
+      await rotating.close();
+    }
+    // Without the new key the rows cannot be opened: the command says so and fails.
+    await expect(runMfaRotateKey(app, io())).rejects.toThrow(/could not be opened/);
   });
 });
 

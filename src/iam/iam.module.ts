@@ -16,7 +16,9 @@ import { ActivationController, InvitationsController } from './invitations/invit
 import { InvitationsCoreModule } from './invitations/invitations-core.module';
 import { IAM_QUEUE } from './jobs/iam.queue';
 import { MeController } from './me/me.controller';
+import { MfaController } from './mfa/mfa.controller';
 import { MfaChallenges } from './mfa/mfa-challenges';
+import { MfaReauth } from './mfa/mfa-reauth';
 import { CompanyRolesController } from './roles/company-roles.controller';
 import { GroupRoleAssignmentsController } from './roles/group-role-assignments.controller';
 import { MySessionsController } from './sessions/my-sessions.controller';
@@ -47,10 +49,12 @@ import { UsersController } from './users/users.controller';
     InvitationsController,
     ActivationController,
     MySessionsController,
+    MfaController,
   ],
   providers: [
     LoginRateLimiter,
     MfaChallenges,
+    MfaReauth,
     AuthService,
     OriginGuard,
     AuthGuard,

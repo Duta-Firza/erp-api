@@ -18,6 +18,7 @@ import { PasswordResetRequests } from '../accounts/password-reset-requests';
 import { PasswordsService } from '../accounts/passwords.service';
 import { MFA_CHALLENGE_COOKIE } from '../mfa/mfa-challenges';
 import { clearMfaChallengeCookie, setMfaChallengeCookie } from '../mfa/mfa-cookie';
+import { MfaSetupAllowed } from '../mfa/mfa-setup-allowed.decorator';
 import { clearSessionCookie, setSessionCookie } from '../sessions/session-cookie';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from '../users/users.service';
@@ -138,6 +139,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
+  @MfaSetupAllowed()
   @ApiOperation({
     summary: 'Sign out',
     description: 'Revokes the current session and clears the cookie.',
