@@ -66,6 +66,7 @@ active employees. A `group` permission comes only from a group role.
 | `people.employee.manage` | company | ✓ | ✓ | ✓ |  | Create and update employees, change their positions and end employments |
 | `people.employee.read` | company | ✓ | ✓ | ✓ |  | List and view employees |
 | `platform.audit_log.read` | company | ✓ | ✓ |  |  | View the audit log |
+| `platform.system_status.read` | group | ✓ |  |  |  | View the system status: dependencies, queues, scheduled jobs and versions |
 
 ## Routes
 
@@ -77,6 +78,7 @@ the permission the route requires. Company: the route runs in the company of `X-
 |---|---|---|---|---|---|
 | `getHealth` | GET | `/api/health` | public |  |  |
 | `getHealthReady` | GET | `/api/health/ready` | public |  |  |
+| `getWorkerHealth` | GET | `/api/health/worker` | public |  |  |
 | `listApprovalFlows` | GET | `/api/v1/approval-flows` | `approvals.flow.read` | yes |  |
 | `getApprovalFlow` | GET | `/api/v1/approval-flows/{requestType}` | `approvals.flow.read` | yes |  |
 | `saveApprovalFlow` | PUT | `/api/v1/approval-flows/{requestType}` | `approvals.flow.manage` | yes |  |
@@ -125,6 +127,7 @@ the permission the route requires. Company: the route runs in the company of `X-
 | `confirmPasswordReset` | POST | `/api/v1/auth/password-reset/confirm` | public |  |  |
 | `requestPasswordReset` | POST | `/api/v1/auth/password-reset/request` | public |  |  |
 | `getBranding` | GET | `/api/v1/branding` | public |  |  |
+| `getClientConfig` | GET | `/api/v1/client-config` | public |  |  |
 | `getCompany` | GET | `/api/v1/company` | `org.company.read` | yes |  |
 | `getCompanySettings` | GET | `/api/v1/company-settings` | `org.company_settings.read` | yes |  |
 | `updateCompanySettings` | PATCH | `/api/v1/company-settings` | `org.company_settings.update` | yes |  |
@@ -179,6 +182,7 @@ the permission the route requires. Company: the route runs in the company of `X-
 | `deleteGroupRoleAssignment` | DELETE | `/api/v1/group/role-assignments/{id}` | `iam.group_role_assignment.manage` |  |  |
 | `getGroupSettings` | GET | `/api/v1/group/settings` | `org.group_settings.read` |  |  |
 | `updateGroupSettings` | PATCH | `/api/v1/group/settings` | `org.group_settings.update` |  |  |
+| `getSystemStatus` | GET | `/api/v1/group/system-status` | `platform.system_status.read` |  |  |
 | `listGroupUsers` | GET | `/api/v1/group/users` | `iam.user.read` |  |  |
 | `getGroupUser` | GET | `/api/v1/group/users/{id}` | `iam.user.read` |  |  |
 | `disableGroupUser` | POST | `/api/v1/group/users/{id}/disable` | `iam.user.manage` |  |  |
