@@ -239,8 +239,16 @@ notification type with `emailLocked` (its email cannot be turned off); `pnpm cli
 (development), `mfa:reset`, `mfa:rotate-key` and `privacy:export`; the seeded admins use the
 development secret. The API security headers hook (`src/common/http/security-headers.ts`) and
 `API_DOCS_ENABLED`; the generated `docs/permission-matrix.md` (`pnpm permission-matrix`, checked in
-CI and by `test/http/openapi.http.spec.ts`). Setup, environment and conventions are in
-[README.md](README.md).
+CI and by `test/http/openapi.http.spec.ts`). Feedback
+(OPS-06): `src/platform/feedback/` with `FeedbackCoreModule` (`FeedbackService`, `FeedbackPurge`, the
+`feedback.received` and `feedback.resolved` types, imported by the API and the worker) and
+`FeedbackModule` (`POST /api/v1/feedback`, `GET /api/v1/me/feedback`, `/api/v1/group/feedback` with
+`platform.feedback.read` and `.manage`, `FeedbackRateLimit`); the group-scoped `feedback` table; the
+`feedback_attachment` file purpose in the new `group` scope (`files` gains `self_read` and
+`group_read`, `shared_read` covers the shared images only; the RLS guard accepts `owner_user_id` as
+the user column of `self_read`); the `platform.feedback.purge` job on the `system` queue
+(`SystemJobScheduler`); the `feedback` notification category. Setup, environment and conventions
+are in [README.md](README.md).
 
 ### Commands
 

@@ -23,7 +23,11 @@ import {
   PURGE_TOKENS_SCHEDULE,
 } from '../../src/iam/jobs/iam.queue';
 import { QUEUE_PREFIX } from '../../src/jobs/queue-root.module';
-import { SYSTEM_QUEUE, SystemJob } from '../../src/jobs/system/system.queue';
+import {
+  FEEDBACK_PURGE_SCHEDULE,
+  SYSTEM_QUEUE,
+  SystemJob,
+} from '../../src/jobs/system/system.queue';
 import {
   CLOSE_EMPLOYMENTS_TIMEZONES,
   closeEmploymentsSchedule,
@@ -68,6 +72,15 @@ describe('worker', () => {
     const job = await queue.add(SystemJob.Ping, {});
     const result = await job.waitUntilFinished(events, 15_000);
     expect(result).toEqual({ pong: true, processedAt: expect.any(String) });
+  });
+
+  it('schedules the daily feedback purge (OPS-06)', async () => {
+    const scheduler = await queue.getJobScheduler(SystemJob.FeedbackPurge);
+    expect(scheduler).toMatchObject({
+      name: SystemJob.FeedbackPurge,
+      pattern: FEEDBACK_PURGE_SCHEDULE.pattern,
+      tz: FEEDBACK_PURGE_SCHEDULE.tz,
+    });
   });
 
   it('schedules the daily session purge', async () => {

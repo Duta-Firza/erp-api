@@ -66,6 +66,8 @@ active employees. A `group` permission comes only from a group role.
 | `people.employee.manage` | company | ✓ | ✓ | ✓ |  | Create and update employees, change their positions and end employments |
 | `people.employee.read` | company | ✓ | ✓ | ✓ |  | List and view employees |
 | `platform.audit_log.read` | company | ✓ | ✓ |  |  | View the audit log |
+| `platform.feedback.manage` | group | ✓ |  |  |  | Change a feedback item's status and admin note |
+| `platform.feedback.read` | group | ✓ |  |  |  | Read the feedback inbox and its screenshots |
 | `platform.system_status.read` | group | ✓ |  |  |  | View the system status: dependencies, queues, scheduled jobs and versions |
 
 ## Routes
@@ -157,6 +159,7 @@ the permission the route requires. Company: the route runs in the company of `X-
 | `getEmployeeSchedule` | GET | `/api/v1/employees/{id}/schedule` | `attendance.schedule.read` | yes |  |
 | `listEmployeeSchedules` | GET | `/api/v1/employees/{id}/schedules` | `attendance.schedule.read` | yes |  |
 | `lookupEmployeeEmail` | POST | `/api/v1/employees/email-lookup` | `people.employee.manage` | yes |  |
+| `createFeedback` | POST | `/api/v1/feedback` | session |  |  |
 | `getFileUrl` | GET | `/api/v1/files/{id}/url` | session |  |  |
 | `createUpload` | POST | `/api/v1/files/uploads` | session |  |  |
 | `completeUpload` | POST | `/api/v1/files/uploads/{uploadId}/complete` | session |  |  |
@@ -172,6 +175,10 @@ the permission the route requires. Company: the route runs in the company of `X-
 | `removeCompanyAdmin` | DELETE | `/api/v1/group/companies/{id}/admins/{userId}` | `iam.role_assignment.manage` |  |  |
 | `archiveCompany` | POST | `/api/v1/group/companies/{id}/archive` | `org.company.archive` |  |  |
 | `unarchiveCompany` | POST | `/api/v1/group/companies/{id}/unarchive` | `org.company.archive` |  |  |
+| `listFeedback` | GET | `/api/v1/group/feedback` | `platform.feedback.read` |  |  |
+| `getFeedback` | GET | `/api/v1/group/feedback/{id}` | `platform.feedback.read` |  |  |
+| `updateFeedback` | PATCH | `/api/v1/group/feedback/{id}` | `platform.feedback.manage` |  |  |
+| `getFeedbackSummary` | GET | `/api/v1/group/feedback/summary` | `platform.feedback.read` |  |  |
 | `listGroupHolidays` | GET | `/api/v1/group/holidays` | `attendance.national_holiday.manage` |  |  |
 | `createGroupHolidays` | POST | `/api/v1/group/holidays` | `attendance.national_holiday.manage` |  |  |
 | `updateGroupHoliday` | PATCH | `/api/v1/group/holidays/{id}` | `attendance.national_holiday.manage` |  |  |
@@ -257,6 +264,7 @@ the permission the route requires. Company: the route runs in the company of `X-
 | `listMyCompanies` | GET | `/api/v1/me/companies` | session |  |  |
 | `setMyDefaultCompany` | PUT | `/api/v1/me/default-company` | session |  |  |
 | `getMyEmployment` | GET | `/api/v1/me/employment` | session | yes |  |
+| `listMyFeedback` | GET | `/api/v1/me/feedback` | session |  |  |
 | `listMyLeaveBalances` | GET | `/api/v1/me/leave/balances` | session | yes |  |
 | `getMyLeaveLedger` | GET | `/api/v1/me/leave/ledger` | session | yes |  |
 | `listMyLeaveRequests` | GET | `/api/v1/me/leave/requests` | session | yes |  |

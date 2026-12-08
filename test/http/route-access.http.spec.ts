@@ -14,7 +14,8 @@ import { MFA_SETUP_ALLOWLIST } from '../support/route-lists';
  * of team attendance (ATT-09: a manager's reports, or the company with `attendance.record.read`),
  * the person's own notifications, settings and push devices (PLT-04), approvals, whose
  * visibility and decisions come from `approval_assignees` (APR-01), and attendance corrections
- * (ATT-12: the requester, the approvers of its instance, or `attendance.record.read`).
+ * (ATT-12: the requester, the approvers of its instance, or `attendance.record.read`), and the
+ * signed-in user's own feedback (OPS-06).
  */
 const SESSION_ONLY = [
   'approveApproval',
@@ -22,6 +23,7 @@ const SESSION_ONLY = [
   'changeMyPassword',
   'completeUpload',
   'confirmMfaSetup',
+  'createFeedback',
   'createUpload',
   'deleteMyPushSubscription',
   'disableMyMfa',
@@ -54,6 +56,7 @@ const SESSION_ONLY = [
   'listMyAttendanceCorrections',
   'listMyAttendanceEvents',
   'listMyCompanies',
+  'listMyFeedback',
   'listMyLeaveBalances',
   'listMyLeaveRequests',
   'listMyLeaveTypes',

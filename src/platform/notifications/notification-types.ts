@@ -134,4 +134,5 @@ const CATEGORY_ORDER: readonly NotificationCategory[] = [
   'leave',
   'attendance',
   'account',
+  'feedback',
 ];

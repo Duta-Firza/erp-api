@@ -160,6 +160,7 @@ describe('GET /api/v1/group/system-status', () => {
           'attendance.clockout.remind',
           'leave.accrual.tick',
           'files.cleanup',
+          'platform.feedback.purge',
         ]),
       );
       const purge = status.scheduledJobs.find((job) => job.id === 'iam.sessions.purge');

@@ -421,6 +421,20 @@
       "when": 1796747506619,
       "tag": "0059_monitoring_status",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796748100866,
+      "tag": "0060_platform_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796748113396,
+      "tag": "0061_platform_feedback_rls",
+      "breakpoints": true
     }
   ]
 }

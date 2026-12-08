@@ -29,7 +29,7 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
  * |--------------------------|---------|-----------------------------|----------------------------------------|
  * | `tenant_isolation`       | ALL     | `app.company_id`            | any table with `company_id`            |
  * | `tenant_read`            | SELECT  | `app.company_id`            | any table with `company_id`            |
- * | `self_read`              | SELECT  | `app.user_id`               | a table with `company_id` and `user_id`|
+ * | `self_read`              | SELECT  | `app.user_id`               | a table with `company_id` and a user   |
  * | `group_read`             | SELECT  | `app.scope`                 | mixed table (`company_id` nullable)    |
  * | `tenant_or_group_insert` | INSERT  | `app.company_id`            | mixed table (`company_id` nullable)    |
  * | `shared_read`            | SELECT  | nothing: `company_id IS NULL` only | mixed table                     |
@@ -41,7 +41,8 @@ export async function findTenantTablesWithoutForcedRls(client: ClientBase): Prom
  * (`app.user_id`) update their own shared rows, while the group calendar of `holidays` (ATT-01) is
  * written in the group context only. Business tables never get a group or shared policy: their
  * `company_id` is NOT NULL. `self_update` and `group_purge` (PLT-04) let a person mark their own
- * notifications read and the retention job delete old ones.
+ * notifications read and the retention job delete old ones. "A user" is a `user_id` column, or the
+ * `owner_user_id` of `files`, whose uploader reads their own feedback screenshots (OPS-06).
  */
 export const POLICY_CONVENTION: Readonly<
   Record<
@@ -107,7 +108,7 @@ export async function findPolicyConventionViolations(client: ClientBase): Promis
                and a.attname = 'company_id' and not a.attisdropped) as company_id_not_null,
            exists (select 1 from pg_attribute a
              where a.attrelid = format('public.%I', p.tablename)::regclass
-               and a.attname = 'user_id' and not a.attisdropped) as has_user_id
+               and a.attname in ('user_id', 'owner_user_id') and not a.attisdropped) as has_user_id
     from pg_policies p
     where p.schemaname = 'public'
     order by p.tablename, p.policyname

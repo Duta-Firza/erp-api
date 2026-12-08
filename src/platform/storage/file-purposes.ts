@@ -21,8 +21,11 @@ export type FileMimeType = (typeof FILE_MIME_TYPES)[number];
 export interface PurposeRules {
   readonly mimeTypes: readonly FileMimeType[];
   readonly maxBytes: number;
-  /** `shared`: no company (any signed-in user may read it); `company`: belongs to one company. */
-  readonly scope: 'shared' | 'company';
+  /**
+   * `shared`: no company, any signed-in user may read it; `company`: belongs to one company;
+   * `group` (OPS-06): no company, readable only by its uploader and through the feedback endpoints.
+   */
+  readonly scope: 'shared' | 'company' | 'group';
 }
 
 /** PLT-02 purposes and limits. Later features may add purposes in their specs. */
@@ -34,6 +37,8 @@ export const FILE_PURPOSE_RULES: Readonly<Record<FilePurpose, PurposeRules>> = {
   import: { mimeTypes: IMPORT_TYPES, maxBytes: 5 * MB, scope: 'company' },
   /** LEV-04, ATT-12: downloadable only through the module endpoints that check the request. */
   request_attachment: { mimeTypes: ATTACHMENT_TYPES, maxBytes: 10 * MB, scope: 'company' },
+  /** OPS-06: a "Kirim masukan" screenshot, downloadable only through the feedback inbox. */
+  feedback_attachment: { mimeTypes: IMAGE_TYPES, maxBytes: 5 * MB, scope: 'group' },
 };
 
 export type UploadProblem = 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE';
@@ -108,15 +113,21 @@ export function tmpKey(uploadId: string): string {
   return `${TMP_PREFIX}${uploadId}`;
 }
 
-/** The final key: `company/<companyId>/<purpose>/<fileId>` or `shared/<purpose>/<fileId>`. */
+/**
+ * The final key: `company/<companyId>/<purpose>/<fileId>`, `shared/<purpose>/<fileId>`, or
+ * `group/<purpose>/<fileId>` for the group scope (OPS-06).
+ */
 export function fileKey(file: {
   readonly id: string;
   readonly purpose: FilePurpose;
   readonly companyId: string | null;
 }): string {
-  return file.companyId === null
-    ? `shared/${file.purpose}/${file.id}`
-    : `company/${file.companyId}/${file.purpose}/${file.id}`;
+  if (file.companyId !== null) {
+    return `company/${file.companyId}/${file.purpose}/${file.id}`;
+  }
+  return FILE_PURPOSE_RULES[file.purpose].scope === 'group'
+    ? `group/${file.purpose}/${file.id}`
+    : `shared/${file.purpose}/${file.id}`;
 }
 
 /** `Content-Disposition` with the original name (RFC 6266 and RFC 5987), never raw in a header. */

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { clientConfigSchema } from '../../src/monitoring/monitoring.schemas';
 import { createTestApp } from '../support/create-test-app';
 
-describe('GET /api/v1/client-config (OPS-04)', () => {
+// Each test boots its own app (different settings), which takes a while on a busy machine.
+describe('GET /api/v1/client-config (OPS-04)', { timeout: 20_000 }, () => {
   let app: NestFastifyApplication | undefined;
   afterEach(async () => app?.close());
 

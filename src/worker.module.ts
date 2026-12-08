@@ -10,11 +10,13 @@ import { IamWorkerModule } from './iam/iam-worker.module';
 import { queueRootModule } from './jobs/queue-root.module';
 import { SystemProcessor } from './jobs/system/system.processor';
 import { SYSTEM_QUEUE } from './jobs/system/system.queue';
+import { SystemJobScheduler } from './jobs/system/system-job-scheduler';
 import { LeaveWorkerModule } from './leave/leave-worker.module';
 import { loggingModule } from './logging/logging.module';
 import { MonitoringWorkerModule } from './monitoring/monitoring-worker.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
 import { EmailWorkerModule } from './platform/email/email-worker.module';
+import { FeedbackCoreModule } from './platform/feedback/feedback-core.module';
 import { NotificationsCoreModule } from './platform/notifications/notifications-core.module';
 import { NotificationsWorkerModule } from './platform/notifications/notifications-worker.module';
 import { PlatformModule } from './platform/platform.module';
@@ -47,10 +49,12 @@ export class WorkerModule {
         ApprovalsWorkerModule,
         LeaveWorkerModule,
         NotificationsWorkerModule,
+        // OPS-06: the feedback purge (system queue) and the feedback notification types.
+        FeedbackCoreModule,
         // OPS-04: the heartbeat and the job monitor of every processor.
         MonitoringWorkerModule,
       ],
-      providers: [LifecycleLogger, SystemProcessor],
+      providers: [LifecycleLogger, SystemProcessor, SystemJobScheduler],
     };
   }
 }

@@ -23,6 +23,7 @@ import { TenantGuard } from './org/tenant/tenant.guard';
 import { PeopleModule } from './people/people.module';
 import { AuditViewerModule } from './platform/audit-viewer.module';
 import { EmailModule } from './platform/email/email.module';
+import { FeedbackModule } from './platform/feedback/feedback.module';
 import { FilesModule } from './platform/files/files.module';
 import { NotificationsModule } from './platform/notifications/notifications.module';
 import { NotificationsCoreModule } from './platform/notifications/notifications-core.module';
@@ -58,6 +59,7 @@ export class AppModule {
         FilesModule,
         NotificationsModule,
         MonitoringModule,
+        FeedbackModule,
       ],
       providers: [
         LifecycleLogger,
