@@ -154,7 +154,13 @@ describe('log hygiene (OPS-04)', () => {
           'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
       },
     });
-    expect(clockIn.statusCode, clockIn.body).toBe(201);
+    // Between midnight and the early window (06:00 WIB) the clock-in is refused as too early; the
+    // request with its coordinates and device went through the logs all the same.
+    if (clockIn.statusCode === 422) {
+      expect(clockIn.json<{ code: string }>().code, clockIn.body).toBe('CLOCK_IN_TOO_EARLY');
+    } else {
+      expect(clockIn.statusCode, clockIn.body).toBe(201);
+    }
 
     // A leave request, which Siti (Budi's manager) approves.
     const types = await asSession(app, budi, {
