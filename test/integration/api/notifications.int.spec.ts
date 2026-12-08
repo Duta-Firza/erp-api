@@ -250,6 +250,37 @@ describe('notification settings (PLT-04)', () => {
       errors: [{ path: 'items.0.type' }],
     });
   });
+
+  it('shows the account.security email always on and refuses to turn it off (OPS-05)', async () => {
+    const { token } = await member();
+    const list = (await get(token, '/api/v1/me/notification-preferences')).json<
+      { type: string; email: { value: boolean; locked: boolean }; push: { locked: boolean } }[]
+    >();
+    expect(list.find((item) => item.type === 'account.security')).toMatchObject({
+      category: 'account',
+      email: { value: true, default: true, locked: true },
+      push: { value: false, default: false, locked: false },
+    });
+    expect(
+      list.filter((item) => item.type !== 'account.security').every((item) => !item.email.locked),
+    ).toBe(true);
+    const response = await asSession(app, token, {
+      method: 'PUT',
+      url: '/api/v1/me/notification-preferences',
+      payload: { items: [{ type: 'account.security', email: false }] },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(problem(response)).toMatchObject({
+      code: 'NOTIFICATION_EMAIL_LOCKED',
+      errors: [{ path: 'items.0.email' }],
+    });
+    const push = await asSession(app, token, {
+      method: 'PUT',
+      url: '/api/v1/me/notification-preferences',
+      payload: { items: [{ type: 'account.security', push: true }] },
+    });
+    expect(push.statusCode).toBe(204);
+  });
 });
 
 describe('push subscriptions (PLT-04)', () => {

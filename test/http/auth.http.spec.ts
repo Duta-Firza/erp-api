@@ -4,12 +4,16 @@ import { problemSchema } from '../../src/common/problem/problem.schema';
 import { createTestApp } from '../support/create-test-app';
 import { TEST_ENV } from '../support/test-env';
 
-/** Endpoints without a session: health, branding, login, password reset (IAM-02), activation (IAM-03). */
+/**
+ * Endpoints without a session: health, branding, login and its second step (OPS-05), password
+ * reset (IAM-02), activation (IAM-03).
+ */
 const PUBLIC_OPERATIONS = new Set([
   'getHealth',
   'getHealthReady',
   'getBranding',
   'login',
+  'verifyMfa',
   'requestPasswordReset',
   'confirmPasswordReset',
   'checkActivation',

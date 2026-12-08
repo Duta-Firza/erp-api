@@ -5,7 +5,13 @@ import { notFoundProblem } from '../../common/problem/problems';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
 import { DbContext } from '../../db/db-context';
-import { type SessionRevokedReason, type SessionRow, sessions, users } from '../../db/schema';
+import {
+  type SessionMfaMethod,
+  type SessionRevokedReason,
+  type SessionRow,
+  sessions,
+  users,
+} from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import {
   initialSessionTimes,
@@ -42,11 +48,15 @@ export class SessionsService {
     return Math.floor(this.lifetime.maxMs / 1000);
   }
 
-  /** Always a new session and a new token (no fixation). Joins the active transaction. */
+  /**
+   * Always a new session and a new token (no fixation). `mfa` records the second factor it passed
+   * (OPS-05). Joins the active transaction.
+   */
   async create(
     userId: string,
     client: { ip: string | null; userAgent: string | null },
     now: Date = new Date(),
+    mfa?: { method: SessionMfaMethod; verifiedAt: Date },
   ): Promise<{ session: SessionRow; token: string }> {
     const token = generateSessionToken();
     const [session] = await this.db.executor
@@ -57,6 +67,7 @@ export class SessionsService {
         ip: client.ip,
         userAgent: client.userAgent,
         ...initialSessionTimes(now, this.lifetime),
+        ...(mfa === undefined ? {} : { mfaVerifiedAt: mfa.verifiedAt, mfaMethod: mfa.method }),
       })
       .returning();
     if (session === undefined) {

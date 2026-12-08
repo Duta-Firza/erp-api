@@ -1,14 +1,23 @@
-import { Body, Controller, HttpCode, Inject, Post, Res } from '@nestjs/common';
-import { ApiAcceptedResponse, ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { FastifyReply } from 'fastify';
-import { ZodResponse } from 'nestjs-zod';
+import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiBody,
+  ApiNoContentResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { ZodResponse, ZodValidationPipe } from 'nestjs-zod';
 import { Public } from '../../common/auth/public.decorator';
 import { currentRequestContext } from '../../common/context/request-context';
 import { ApiProblems } from '../../common/problem/api-problems.decorator';
+import { ProblemException } from '../../common/problem/problem.exception';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
 import { PasswordResetRequests } from '../accounts/password-reset-requests';
 import { PasswordsService } from '../accounts/passwords.service';
+import { MFA_CHALLENGE_COOKIE } from '../mfa/mfa-challenges';
+import { clearMfaChallengeCookie, setMfaChallengeCookie } from '../mfa/mfa-cookie';
 import { clearSessionCookie, setSessionCookie } from '../sessions/session-cookie';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from '../users/users.service';
@@ -16,6 +25,9 @@ import { unauthenticated } from './auth.guard';
 import {
   LoginRequestDto,
   LoginResponseDto,
+  type MfaVerifyRequest,
+  MfaVerifyRequestDto,
+  MfaVerifyResponseDto,
   PasswordResetConfirmDto,
   PasswordResetRequestDto,
 } from './auth.schemas';
@@ -39,20 +51,89 @@ export class AuthController {
   @ApiOperation({
     summary: 'Sign in',
     description:
-      'Checks the email and password and starts a new session in the `erp_session` cookie ' +
-      '(HttpOnly, Secure, SameSite=Lax, Path=/). Requires the app `Origin`.',
+      'Checks the email and password. Without 2FA it starts a new session in the `erp_session` ' +
+      'cookie (HttpOnly, Secure, SameSite=Lax, Path=/) and answers `status: signed_in`. With 2FA ' +
+      '(OPS-05) it starts no session yet: it answers `status: mfa_required` and sets the 5-minute ' +
+      'challenge cookie `erp_mfa` (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth/mfa); ' +
+      'send the code to `POST /auth/mfa/verify`. A new password attempt replaces the challenge. ' +
+      'Requires the app `Origin`.',
   })
-  @ZodResponse({ status: 200, type: LoginResponseDto, description: 'Signed in.' })
+  @ZodResponse({
+    status: 200,
+    type: LoginResponseDto,
+    description: 'Signed in, or a second factor is needed.',
+  })
   @ApiProblems({
     401: 'INVALID_CREDENTIALS: the email or password is wrong (the same answer for unknown emails).',
     403: 'ACCOUNT_DISABLED: the account is disabled. ORIGIN_NOT_ALLOWED: wrong Origin.',
     429: 'TOO_MANY_ATTEMPTS: too many failures for this email or IP. See Retry-After.',
-    503: 'SERVICE_UNAVAILABLE: sign-in is unavailable (the rate limiter cannot be reached).',
+    503: 'SERVICE_UNAVAILABLE: sign-in is unavailable (Redis cannot be reached).',
   })
   async login(@Body() body: LoginRequestDto, @Res({ passthrough: true }) reply: FastifyReply) {
-    const { user, token } = await this.auth.login(body);
-    setSessionCookie(reply, token, this.sessions.cookieMaxAgeSeconds, this.env);
-    return { user: await this.users.summary(user) };
+    const result = await this.auth.login(body);
+    if (result.status === 'mfa_required') {
+      setMfaChallengeCookie(reply, result.challengeToken, this.env);
+      return {
+        status: result.status,
+        methods: result.methods,
+        expiresAt: result.expiresAt.toISOString(),
+      };
+    }
+    setSessionCookie(reply, result.token, this.sessions.cookieMaxAgeSeconds, this.env);
+    return { status: result.status, user: await this.users.summary(result.user) };
+  }
+
+  @Public()
+  @Post('mfa/verify')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Sign in with a second factor',
+    description:
+      'The second step of a sign-in with 2FA (OPS-05). Needs the `erp_mfa` challenge cookie of ' +
+      '`POST /auth/login` and the app `Origin`, and takes the current 6-digit code or an unused ' +
+      'recovery code. On success it starts the session (`erp_session`) and clears the challenge. ' +
+      'Wrong codes: 5 end the challenge; 5 for one user within 15 minutes lock the second factor ' +
+      'for 15 minutes and notify the user; each counts toward the login limit per IP.',
+  })
+  @ApiBody({ type: MfaVerifyRequestDto })
+  @ZodResponse({ status: 200, type: MfaVerifyResponseDto, description: 'Signed in.' })
+  @ApiProblems({
+    401:
+      'MFA_CHALLENGE_INVALID: no, an expired or a used-up challenge (back to the password). ' +
+      'MFA_CODE_INVALID: a wrong code or recovery code, with `attemptsLeft`.',
+    403: 'ACCOUNT_DISABLED: the account is disabled. ORIGIN_NOT_ALLOWED: wrong Origin.',
+    422: 'VALIDATION_FAILED: send `code` (6 digits) or `recoveryCode`, not both.',
+    429: 'TOO_MANY_ATTEMPTS: the second factor is locked, or this IP is blocked. See Retry-After.',
+    503: 'SERVICE_UNAVAILABLE: the second factor is unavailable (Redis cannot be reached).',
+  })
+  async verifyMfa(
+    @Body(new ZodValidationPipe(MfaVerifyRequestDto)) body: MfaVerifyRequest,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    try {
+      const { user, token, recoveryCodesRemaining } = await this.auth.verifySecondFactor(
+        request.cookies[MFA_CHALLENGE_COOKIE],
+        body,
+      );
+      clearMfaChallengeCookie(reply, this.env);
+      setSessionCookie(reply, token, this.sessions.cookieMaxAgeSeconds, this.env);
+      return {
+        status: 'signed_in' as const,
+        user: await this.users.summary(user),
+        recoveryCodesRemaining,
+      };
+    } catch (error) {
+      if (
+        error instanceof ProblemException &&
+        (error.problem.code === 'MFA_CHALLENGE_INVALID' ||
+          error.problem.code === 'ACCOUNT_DISABLED' ||
+          error.problem.status === 429)
+      ) {
+        clearMfaChallengeCookie(reply, this.env);
+      }
+      throw error;
+    }
   }
 
   @Post('logout')

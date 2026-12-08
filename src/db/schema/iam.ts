@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   index,
@@ -8,6 +9,7 @@ import {
   integer,
   pgTable,
   primaryKey,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -71,8 +73,16 @@ export const SESSION_REVOKED_REASONS = [
   'user_disabled',
   'revoked_by_user',
   'revoked_by_admin',
+  /** OPS-05: the user's other sessions when 2FA is turned on. */
+  'mfa_enabled',
+  /** OPS-05: every session of a user whose 2FA a Group Super Admin or the CLI reset. */
+  'mfa_reset',
 ] as const;
 export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
+
+/** How a session passed its second factor (OPS-05). */
+export const SESSION_MFA_METHODS = ['totp', 'recovery_code', 'setup'] as const;
+export type SessionMfaMethod = (typeof SESSION_MFA_METHODS)[number];
 
 /** One signed-in device (IAM-01). Group-scoped. The token itself is never stored, only its hash. */
 export const sessions = pgTable(
@@ -94,6 +104,12 @@ export const sessions = pgTable(
     absoluteExpiresAt: timestamptz().notNull(),
     revokedAt: timestamptz(),
     revokedReason: text().$type<SessionRevokedReason>(),
+    /**
+     * When this session passed a second factor (OPS-05): a code at sign-in, or the confirmation
+     * code of a setup made in it. Null for sessions created with a password alone.
+     */
+    mfaVerifiedAt: timestamptz(),
+    mfaMethod: text().$type<SessionMfaMethod>(),
   },
   (t) => [
     index('sessions_user_id_idx').on(t.userId),
@@ -102,16 +118,88 @@ export const sessions = pgTable(
     check('sessions_expiry_order', sql`${t.expiresAt} <= ${t.absoluteExpiresAt}`),
     check(
       'sessions_revoked_reason',
-      sql`${t.revokedReason} in ('logout', 'password_reset', 'user_disabled', 'revoked_by_user', 'revoked_by_admin')`,
+      sql`${t.revokedReason} in ('logout', 'password_reset', 'user_disabled', 'revoked_by_user', 'revoked_by_admin', 'mfa_enabled', 'mfa_reset')`,
     ),
     check(
       'sessions_revoked_consistency',
       sql`(${t.revokedAt} is null) = (${t.revokedReason} is null)`,
     ),
+    check('sessions_mfa_method', sql`${t.mfaMethod} in ('totp', 'recovery_code', 'setup')`),
+    check('sessions_mfa_consistency', sql`(${t.mfaVerifiedAt} is null) = (${t.mfaMethod} is null)`),
   ],
 );
 
 export type SessionRow = typeof sessions.$inferSelect;
+
+export const USER_MFA_STATUSES = ['pending', 'active'] as const;
+export type UserMfaStatus = (typeof USER_MFA_STATUSES)[number];
+
+/**
+ * TOTP two-factor authentication (OPS-05, ADR 0016): one row per user with TOTP set up (`active`)
+ * or being set up (`pending`). Group-scoped, no RLS. The secret is sealed with AES-256-GCM
+ * (`MFA_ENCRYPTION_KEY`, the user ID as additional authenticated data): 12-byte IV, the ciphertext
+ * of the 20-byte secret, the 16-byte tag.
+ */
+export const userMfa = pgTable(
+  'user_mfa',
+  {
+    userId: uuid()
+      .primaryKey()
+      .references(() => users.id),
+    status: text().$type<UserMfaStatus>().notNull(),
+    secretEncrypted: bytea().notNull(),
+    /** The first 8 hex characters of SHA-256 of the key that sealed the secret (rotation). */
+    keyId: text().notNull(),
+    /** Set while `pending`: 15 minutes after the setup started. */
+    pendingExpiresAt: timestamptz(),
+    /** Wrong codes on a pending setup. After 5 the setup must start again. */
+    confirmAttempts: smallint().notNull().default(0),
+    /** The last accepted TOTP time step: a code whose step is not greater is refused (replay). */
+    lastUsedStep: bigint({ mode: 'number' }),
+    enabledAt: timestamptz(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    updatedAt: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check('user_mfa_status', sql`${t.status} in ('pending', 'active')`),
+    check(
+      'user_mfa_pending_consistency',
+      sql`(${t.status} = 'pending') = (${t.pendingExpiresAt} is not null)`,
+    ),
+    check(
+      'user_mfa_enabled_consistency',
+      sql`(${t.status} = 'active') = (${t.enabledAt} is not null)`,
+    ),
+    check('user_mfa_secret_length', sql`octet_length(${t.secretEncrypted}) = 48`),
+    check('user_mfa_key_id', sql`${t.keyId} ~ '^[0-9a-f]{8}$'`),
+    check('user_mfa_confirm_attempts', sql`${t.confirmAttempts} between 0 and 5`),
+    check('user_mfa_last_used_step', sql`${t.lastUsedStep} >= 0`),
+  ],
+);
+
+export type UserMfaRow = typeof userMfa.$inferSelect;
+
+/**
+ * One-time recovery codes (OPS-05): ten per set, stored only as argon2id hashes of the normalized
+ * code. Regenerating deletes the earlier set; turning 2FA off or an admin reset deletes them all.
+ */
+export const userRecoveryCodes = pgTable(
+  'user_recovery_codes',
+  {
+    id: uuid().primaryKey().default(sql`uuidv7()`),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** argon2id PHC string, with the password parameters. */
+    codeHash: text().notNull(),
+    createdAt: timestamptz().notNull().defaultNow(),
+    /** Set once, atomically (`WHERE used_at IS NULL`). */
+    usedAt: timestamptz(),
+  },
+  (t) => [index('user_recovery_codes_user_id_idx').on(t.userId)],
+);
+
+export type UserRecoveryCodeRow = typeof userRecoveryCodes.$inferSelect;
 
 /** Permission catalog, synced from `src/iam/access/permission-catalog.ts` (IAM-05). Group-scoped. */
 export const permissions = pgTable(

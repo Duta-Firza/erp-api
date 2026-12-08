@@ -11,8 +11,8 @@ export interface PreferenceView {
   readonly type: string;
   readonly category: NotificationCategory;
   readonly inApp: boolean;
-  readonly email: { readonly value: boolean; readonly default: boolean };
-  readonly push: { readonly value: boolean; readonly default: boolean };
+  readonly email: { readonly value: boolean; readonly default: boolean; readonly locked: boolean };
+  readonly push: { readonly value: boolean; readonly default: boolean; readonly locked: boolean };
 }
 
 export interface PreferenceChange {
@@ -39,17 +39,25 @@ export class NotificationPreferencesService {
     const rows = await this.rows(userId);
     return visible.map((type) => {
       const row = rows.get(type.type);
+      const emailLocked = type.emailLocked === true;
       return {
         type: type.type,
         category: type.category,
         inApp: type.inApp,
-        email: { value: row?.email ?? type.email, default: type.email },
-        push: { value: row?.push ?? type.push, default: type.push },
+        email: {
+          value: emailLocked ? true : (row?.email ?? type.email),
+          default: type.email,
+          locked: emailLocked,
+        },
+        push: { value: row?.push ?? type.push, default: type.push, locked: false },
       };
     });
   }
 
-  /** Saves changes, each audited with its diff. Unknown types answer `422`. */
+  /**
+   * Saves changes, each audited with its diff. Unknown types answer `422`, and so does turning off
+   * an email that cannot be turned off (`NOTIFICATION_EMAIL_LOCKED`, OPS-05).
+   */
   async update(
     userId: string,
     isGroupSuperAdmin: boolean,
@@ -67,6 +75,20 @@ export class NotificationPreferencesService {
               path: `items.${index}.type`,
               code: 'NOTIFICATION_TYPE_UNKNOWN',
               message: 'Unknown notification type',
+            },
+          ],
+        });
+      }
+      if (type.emailLocked === true && item.email === false) {
+        throw new ProblemException({
+          status: 422,
+          code: 'NOTIFICATION_EMAIL_LOCKED',
+          detail: `The email of ${item.type} is always sent.`,
+          errors: [
+            {
+              path: `items.${index}.email`,
+              code: 'NOTIFICATION_EMAIL_LOCKED',
+              message: 'This email is always sent, for your account security',
             },
           ],
         });
@@ -125,7 +147,10 @@ export class NotificationPreferencesService {
     type: AnyNotificationType,
   ): Promise<{ email: boolean; push: boolean }> {
     const row = (await this.rows(userId, [type.type])).get(type.type);
-    return { email: row?.email ?? type.email, push: row?.push ?? type.push };
+    return {
+      email: type.emailLocked === true || (row?.email ?? type.email),
+      push: row?.push ?? type.push,
+    };
   }
 
   private async rows(userId: string, types?: readonly string[]) {

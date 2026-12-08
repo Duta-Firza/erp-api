@@ -407,6 +407,13 @@
       "when": 1796323675814,
       "tag": "0057_leave_admin_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796745182920,
+      "tag": "0058_user_mfa",
+      "breakpoints": true
     }
   ]
 }

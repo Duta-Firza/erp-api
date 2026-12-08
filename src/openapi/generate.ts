@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { createApp } from '../bootstrap/create-app';
-import type { AppEnv } from '../config/env';
+import { type AppEnv, DEVELOPMENT_MFA_ENCRYPTION_KEY } from '../config/env';
 import { buildOpenApiDocument } from './openapi';
 
 /** The committed contract file that erp-web generates its client from (ADR 0007). */
@@ -39,6 +39,9 @@ const OFFLINE_ENV: AppEnv = {
   MAIL_FROM: 'no-reply@example.test',
   GEOCODER_PROVIDER: 'none',
   GEOCODER_RATE_PER_SECOND: 2,
+  MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
+  MFA_ENFORCE_FOR_ADMINS: true,
+  API_DOCS_ENABLED: true,
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */

@@ -79,7 +79,7 @@ const PREVIEW_PERMISSIONS: Readonly<Record<string, string>> = {
   previewEmployeeAttendanceCorrection: 'attendance.event.manage',
   applyAttendanceCorrection: 'attendance.event.manage',
 };
-/** Routes that need no session (IAM-01). */
+/** Routes that need no session (IAM-01; OPS-05: the second sign-in step, with its challenge). */
 const PUBLIC = [
   'activateAccount',
   'checkActivation',
@@ -89,6 +89,7 @@ const PUBLIC = [
   'getHealthReady',
   'login',
   'requestPasswordReset',
+  'verifyMfa',
 ];
 
 interface RouteAccess {

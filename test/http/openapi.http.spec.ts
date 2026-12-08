@@ -37,6 +37,18 @@ describe('OpenAPI', () => {
     expect(response.headers['content-type']).toMatch(/^text\/html/);
   });
 
+  it('serves neither Swagger UI nor the document when API_DOCS_ENABLED is false (OPS-05)', async () => {
+    // What production gets by default (`API_DOCS_ENABLED` unset there).
+    const closed = await createTestApp({ env: { API_DOCS_ENABLED: false } });
+    try {
+      for (const url of ['/api/docs', '/api/docs/openapi.json']) {
+        expect((await closed.inject({ method: 'GET', url })).statusCode).toBe(404);
+      }
+    } finally {
+      await closed.close();
+    }
+  });
+
   it('serves the document at /api/docs/openapi.json', () => {
     expect(served.openapi).toMatch(/^3\./);
     expect(served.paths['/api/health']?.get?.operationId).toBe('getHealth');

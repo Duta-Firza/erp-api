@@ -3,6 +3,7 @@ import { cliContext, runWithContext } from '../../common/context/request-context
 import type { AppEnv } from '../../config/env';
 import { DbContext } from '../../db/db-context';
 import type { CompanyRow, Timezone } from '../../db/schema';
+import { DEVELOPMENT_TOTP_SECRET, MfaService } from '../../iam/mfa/mfa.service';
 import { PasswordHasher } from '../../iam/passwords/password-hasher';
 import { CompanyRoleAssignmentsService } from '../../iam/roles/company-role-assignments.service';
 import { UsersService } from '../../iam/users/users.service';
@@ -130,6 +131,15 @@ export async function runSeed(
       await roles.ensureAssigned(df.id, adminId, 'hr_admin');
     }
 
+    // OPS-05: the seeded admins use 2FA with the published development secret, like production.
+    const mfa = app.get(MfaService);
+    for (const seed of [SEED_SUPER_ADMIN, SEED_COMPANY_ADMIN]) {
+      const user = await app.get(UsersService).findByEmail(seed.email);
+      if (user !== undefined && (await mfa.enableDevelopmentSecret(user.id))) {
+        io.out(`Turned on two-step verification for ${seed.email} (development secret).`);
+      }
+    }
+
     // PPL-01: company structure and about twelve employees, one of them in both DF and DF18.
     await seedPeople(app, byCode, SEED_PASSWORD, io);
 
@@ -151,5 +161,10 @@ export async function runSeed(
   io.out(
     `Seeded users sign in with the password "${SEED_PASSWORD}", except wahyu.saputra and ` +
       'lina.marlina of DFT, who have no password yet (invite them).',
+  );
+  io.out(
+    `${SEED_SUPER_ADMIN.email} and ${SEED_COMPANY_ADMIN.email} also need a 6-digit code: run ` +
+      '`pnpm cli mfa:code --email <email>`, or add the development secret ' +
+      `${DEVELOPMENT_TOTP_SECRET} to an authenticator app.`,
   );
 }

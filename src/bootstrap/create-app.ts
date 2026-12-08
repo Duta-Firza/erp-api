@@ -37,11 +37,19 @@ function toFastifyTrustProxy(
   return typeof value === 'number' ? (_address, hop) => hop < value : value;
 }
 
+export interface ConfigureOptions {
+  /**
+   * Serve Swagger UI and the OpenAPI JSON at `/api/docs` (`API_DOCS_ENABLED`, OPS-05). Off in
+   * production by default, so the full API surface is not published.
+   */
+  readonly apiDocs?: boolean;
+}
+
 /**
  * Applies everything the API needs on top of its modules. Used by `main.ts`, the OpenAPI emitter and
  * the HTTP tests, so they all run the same application.
  */
-export function configureApp(app: NestFastifyApplication): void {
+export function configureApp(app: NestFastifyApplication, options: ConfigureOptions = {}): void {
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix(GLOBAL_PREFIX);
   // Controllers opt in with @Controller({ path: 'employees', version: '1' }) → /api/v1/employees.
@@ -55,7 +63,9 @@ export function configureApp(app: NestFastifyApplication): void {
   // Parses the `erp_session` cookie (IAM-01). Registered before Nest adds its routes.
   void fastify.register(fastifyCookie);
 
-  setupApiDocs(app, buildOpenApiDocument(app));
+  if (options.apiDocs ?? true) {
+    setupApiDocs(app, buildOpenApiDocument(app));
+  }
 }
 
 /** Creates the configured API application without listening on a port. */
@@ -65,6 +75,6 @@ export async function createApp(env: AppEnv): Promise<NestFastifyApplication> {
     createFastifyAdapter({ trustProxy: env.TRUST_PROXY }),
     { bufferLogs: true, abortOnError: false },
   );
-  configureApp(app);
+  configureApp(app, { apiDocs: env.API_DOCS_ENABLED });
   return app;
 }

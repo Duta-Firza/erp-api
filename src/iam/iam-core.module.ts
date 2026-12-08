@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_ENV } from '../config/config.module';
+import type { AppEnv } from '../config/env';
 import { AccessService } from './access/access.service';
 import { CompanyCapabilities } from './access/company-capabilities';
 import { EmploymentDirectory } from './access/employment-directory';
@@ -7,6 +9,9 @@ import { PermissionCatalogSync } from './access/permission-catalog-sync';
 import { PasswordsService } from './accounts/passwords.service';
 import { UserTokensService } from './accounts/user-tokens.service';
 import { InvitationExpiry } from './invitations/invitation-expiry';
+import { MfaService } from './mfa/mfa.service';
+import { IamNotificationTypes } from './mfa/mfa-notifications';
+import { SecretBox } from './mfa/secret-box';
 import { PasswordHasher } from './passwords/password-hasher';
 import { PasswordPolicy } from './passwords/password-policy';
 import { CompanyRoleAssignmentsService } from './roles/company-role-assignments.service';
@@ -24,6 +29,14 @@ import { UsersService } from './users/users.service';
  */
 @Module({
   providers: [
+    {
+      provide: SecretBox,
+      inject: [APP_ENV],
+      useFactory: (env: AppEnv) =>
+        SecretBox.fromBase64(env.MFA_ENCRYPTION_KEY, env.MFA_ENCRYPTION_KEY_PREVIOUS),
+    },
+    MfaService,
+    IamNotificationTypes,
     PasswordHasher,
     PasswordPolicy,
     UsersService,
@@ -44,6 +57,8 @@ import { UsersService } from './users/users.service';
     CompanyCapabilities,
   ],
   exports: [
+    SecretBox,
+    MfaService,
     PasswordHasher,
     PasswordPolicy,
     UsersService,

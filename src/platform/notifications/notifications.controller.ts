@@ -189,7 +189,9 @@ export class MyNotificationSettingsController {
   @ApiProblems({
     401: 'UNAUTHENTICATED: no valid session.',
     403: 'ORIGIN_NOT_ALLOWED.',
-    422: 'NOTIFICATION_TYPE_UNKNOWN (items.N.type), or VALIDATION_FAILED.',
+    422:
+      'NOTIFICATION_TYPE_UNKNOWN (items.N.type), NOTIFICATION_EMAIL_LOCKED (items.N.email: this ' +
+      'email cannot be turned off), or VALIDATION_FAILED.',
   })
   async updateMyNotificationPreferences(@Body() body: UpdatePreferencesDto): Promise<void> {
     const { userId } = signedIn();
