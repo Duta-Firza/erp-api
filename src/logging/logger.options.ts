@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { hostname } from 'node:os';
-import { type LoggerOptions, stdTimeFunctions } from 'pino';
+import { type LoggerOptions, stdSerializers, stdTimeFunctions } from 'pino';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import { userIdOfRawRequest } from '../common/context/request-context';
 import type { AppEnv } from '../config/env';
+import { stripQueryParams } from '../monitoring/scrub-text';
 
 /** Keys whose values never reach the logs, at the top level and nested. */
 const SECRET_KEYS = [
@@ -55,6 +56,16 @@ export function basePinoOptions(settings: LogSettings, name: string): LoggerOpti
     },
     timestamp: stdTimeFunctions.isoTime,
     redact: { paths: [...REDACT_PATHS], censor: '[REDACTED]' },
+    // A failed query's error carries its parameter values (personal data): never log them.
+    serializers: { err: serializeError },
+    hooks: {
+      logMethod(args, method) {
+        method.apply(
+          this,
+          args.map((arg) => (typeof arg === 'string' ? stripQueryParams(arg) : arg)) as typeof args,
+        );
+      },
+    },
     ...(settings.NODE_ENV === 'development'
       ? {
           transport: {
@@ -64,6 +75,22 @@ export function basePinoOptions(settings: LogSettings, name: string): LoggerOpti
         }
       : {}),
   };
+}
+
+/**
+ * pino's error serializer without the parameter values of a failed query: the `params` property is
+ * dropped and the `params:` part of the message and the stack is removed.
+ */
+export function serializeError(error: Error): Record<string, unknown> {
+  const serialized: Record<string, unknown> = { ...stdSerializers.err(error) };
+  delete serialized.params;
+  for (const key of ['message', 'stack'] as const) {
+    const value = serialized[key];
+    if (typeof value === 'string') {
+      serialized[key] = stripQueryParams(value);
+    }
+  }
+  return serialized;
 }
 
 /**
@@ -94,6 +121,7 @@ export function httpLoggerOptions(settings: LogSettings, name: string): PinoHttp
       return res.statusCode >= 400 ? 'warn' : 'info';
     },
     serializers: {
+      err: serializeError,
       // Log only what is needed to trace a request: no headers (cookies, tokens) and no query string.
       req: (req: { id?: unknown; method?: string; url?: string; remoteAddress?: string }) => ({
         id: req.id,

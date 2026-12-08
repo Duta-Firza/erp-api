@@ -431,7 +431,9 @@ The generator (`src/openapi/`) keeps names stable for the client:
   password- or token-like fields are redacted. Request logs contain the path without the query string.
   Every line carries `env` and `release` (OPS-04), and request lines the signed-in user's `userId`.
   Logs never hold names, email addresses (only a hash), phone numbers, coordinates, bodies, query
-  strings, cookies, tokens or notification texts: `test/integration/log-hygiene.int.spec.ts` signs in,
+  strings, cookies, tokens or notification texts. Drizzle puts a failed query's parameter values into
+  its error message (`params: …`): the `err` serializer and a log hook strip them (and the `params`
+  field) from every line, and the Sentry scrubber does the same. `test/integration/log-hygiene.int.spec.ts` signs in,
   clocks in, requests and approves leave on the seeded data and checks every line of the API and the
   worker.
 - **Database roles.** The app connects as `erp_app` (no `BYPASSRLS`, owns nothing). Migrations run as

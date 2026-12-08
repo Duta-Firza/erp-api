@@ -120,3 +120,52 @@ describe('httpLoggerOptions', () => {
     expect(options.quietReqLogger).toBe(true);
   });
 });
+
+describe('query parameter values (OPS-04 log hygiene)', () => {
+  /** What Drizzle throws for a failed query: the values are in the message. */
+  function failedQuery(): Error {
+    const error = new Error(
+      'Failed query: insert into "feedback" ("message") values ($1)\nparams: Andi Pratama sakit,andi@example.test',
+    );
+    error.name = 'DrizzleQueryError';
+    Object.assign(error, {
+      query: 'insert into "feedback" ("message") values ($1)',
+      params: ['Andi Pratama sakit', 'andi@example.test'],
+      cause: new Error('violates foreign key constraint "feedback_context_company_id_fk"'),
+    });
+    return error;
+  }
+
+  it('drops them from logged errors, keeping the SQL with its placeholders', () => {
+    const { lines, stream } = captureLogs();
+    pino(basePinoOptions({ NODE_ENV: 'production', LOG_LEVEL: 'info' }, 'erp-api'), stream).error(
+      { err: failedQuery() },
+      'request failed',
+    );
+    const serialized = JSON.stringify(lines);
+    expect(serialized).not.toContain('Andi Pratama');
+    expect(serialized).not.toContain('andi@example.test');
+    expect(lines[0]).toMatchObject({
+      err: { message: 'Failed query: insert into "feedback" ("message") values ($1)' },
+    });
+  });
+
+  it('drops them from messages that quote an error', () => {
+    const { lines, stream } = captureLogs();
+    pino(basePinoOptions({ NODE_ENV: 'production', LOG_LEVEL: 'info' }, 'erp-worker'), stream).warn(
+      `Job 7 failed: ${failedQuery().message}`,
+    );
+    expect(lines[0]?.msg).toBe(
+      'Job 7 failed: Failed query: insert into "feedback" ("message") values ($1)',
+    );
+  });
+
+  it('uses the same serializer for request errors', () => {
+    const options = httpLoggerOptions({ NODE_ENV: 'production', LOG_LEVEL: 'info' }, 'erp-api');
+    const err = options.serializers?.err;
+    expect(typeof err).toBe('function');
+    expect(JSON.stringify(typeof err === 'function' ? err(failedQuery()) : null)).not.toContain(
+      'Andi Pratama',
+    );
+  });
+});
