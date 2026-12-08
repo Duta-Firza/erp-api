@@ -212,8 +212,15 @@ access rule, `requestRelation`, batched), and the engine contract's `participant
 (BRD-01, BRD-02): the product name "BILO by Duta Firza" lives only in
 `src/platform/branding/product.ts` (`PRODUCT_NAME`, `PRODUCT_FULL_NAME`); notifications, emails and
 localized details use the friendly professional voice ("kamu", never "Anda"), guarded by
-`src/platform/branding/voice.spec.ts`. Setup, environment and conventions are in
-[README.md](README.md).
+`src/platform/branding/voice.spec.ts`. Monitoring (OPS-04): `src/monitoring/` with
+`MonitoringCoreModule` (`WorkerHeartbeats`, `JobRuns` in Redis), `MonitoringModule` (the public
+`GET /api/v1/client-config` and `GET /api/v1/group/system-status` with
+`platform.system_status.read`, `SystemStatusService`, `QueueInspector` over `MONITORED_QUEUES`) and
+the global `MonitoringWorkerModule` (`WorkerHeartbeatService`, `JobMonitor`); **every BullMQ
+processor extends `MonitoredWorkerHost`** (not `WorkerHost`), which records scheduled runs in
+`erp:jobs:runs`; the public `GET /api/health/worker` probe; the pure rules in `status-rules.ts` and
+the text scrubber in `scrub-text.ts`; `APP_ENVIRONMENT`, `APP_RELEASE` and the `SENTRY_*` settings.
+Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands
 

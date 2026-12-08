@@ -53,6 +53,14 @@ export class MailTransport implements OnApplicationShutdown {
     });
   }
 
+  /**
+   * Connects and authenticates without sending (nodemailer `verify()`), for the worker's SMTP check
+   * on "Status sistem" (OPS-04). Rejects when the server cannot be reached or refuses the login.
+   */
+  async verify(): Promise<void> {
+    await this.transporter.verify();
+  }
+
   onApplicationShutdown(): void {
     this.transporter.close();
   }

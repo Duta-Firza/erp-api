@@ -12,6 +12,7 @@ import { SystemProcessor } from './jobs/system/system.processor';
 import { SYSTEM_QUEUE } from './jobs/system/system.queue';
 import { LeaveWorkerModule } from './leave/leave-worker.module';
 import { loggingModule } from './logging/logging.module';
+import { MonitoringWorkerModule } from './monitoring/monitoring-worker.module';
 import { PeopleWorkerModule } from './people/people-worker.module';
 import { EmailWorkerModule } from './platform/email/email-worker.module';
 import { NotificationsCoreModule } from './platform/notifications/notifications-core.module';
@@ -46,6 +47,8 @@ export class WorkerModule {
         ApprovalsWorkerModule,
         LeaveWorkerModule,
         NotificationsWorkerModule,
+        // OPS-04: the heartbeat and the job monitor of every processor.
+        MonitoringWorkerModule,
       ],
       providers: [LifecycleLogger, SystemProcessor],
     };

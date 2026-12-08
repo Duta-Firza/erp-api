@@ -1,7 +1,8 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { type DeliveryResult, NotificationDelivery, PushRetryError } from './notification-delivery';
 import {
   type DeliverNotificationJob,
@@ -26,7 +27,7 @@ export function pushBackoff(attemptsMade: number, _type?: string, error?: Error)
 }
 
 @Processor(NOTIFICATIONS_QUEUE, { settings: { backoffStrategy: pushBackoff } })
-export class NotificationsProcessor extends WorkerHost {
+export class NotificationsProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(NotificationsProcessor.name);
 
   constructor(

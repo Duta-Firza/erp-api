@@ -1,7 +1,8 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { EmployeesService } from '../employees/employees.service';
 import {
@@ -12,7 +13,7 @@ import {
 } from './people.queue';
 
 @Processor(PEOPLE_QUEUE)
-export class PeopleProcessor extends WorkerHost {
+export class PeopleProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(PeopleProcessor.name);
 
   constructor(

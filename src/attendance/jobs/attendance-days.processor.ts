@@ -1,7 +1,8 @@
-import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { AttendanceDaysService, DayNotReadyError } from '../days/attendance-days.service';
 import {
@@ -21,7 +22,7 @@ type DaysJobData = ComputeDayJob | ComputeRangeJob | DayTickJob;
  * fans out into one run per active company). Each job opens its own tenant transactions.
  */
 @Processor(ATTENDANCE_DAYS_QUEUE)
-export class AttendanceDaysProcessor extends WorkerHost {
+export class AttendanceDaysProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(AttendanceDaysProcessor.name);
 
   constructor(

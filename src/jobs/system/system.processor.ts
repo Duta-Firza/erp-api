@@ -1,10 +1,11 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { type PingResult, SYSTEM_QUEUE, SystemJob } from './system.queue';
 
 @Processor(SYSTEM_QUEUE)
-export class SystemProcessor extends WorkerHost {
+export class SystemProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(SystemProcessor.name);
 
   async process(job: Job): Promise<PingResult> {

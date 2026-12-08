@@ -6,11 +6,13 @@ import { TEST_ENV } from '../support/test-env';
 
 /**
  * Endpoints without a session: health, branding, login and its second step (OPS-05), password
- * reset (IAM-02), activation (IAM-03).
+ * reset (IAM-02), activation (IAM-03), the worker probe and the browser configuration (OPS-04).
  */
 const PUBLIC_OPERATIONS = new Set([
   'getHealth',
   'getHealthReady',
+  'getWorkerHealth',
+  'getClientConfig',
   'getBranding',
   'login',
   'verifyMfa',

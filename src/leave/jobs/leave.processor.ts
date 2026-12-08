@@ -1,4 +1,4 @@
-import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import {
   Injectable,
   Logger,
@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { LeaveAccrualTick } from '../ledger/leave-accrual-tick';
 import { LeaveExpiryWarnings } from '../ledger/leave-expiry-warnings';
 import { LeaveReconciliationService } from '../ledger/leave-reconciliation.service';
@@ -30,7 +31,7 @@ export class LeaveJobHandlers {
 }
 
 @Processor(LEAVE_QUEUE)
-export class LeaveProcessor extends WorkerHost {
+export class LeaveProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(LeaveProcessor.name);
 
   constructor(

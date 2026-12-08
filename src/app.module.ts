@@ -17,6 +17,7 @@ import { IamModule } from './iam/iam.module';
 import { queueRootModule } from './jobs/queue-root.module';
 import { LeaveModule } from './leave/leave.module';
 import { loggingModule } from './logging/logging.module';
+import { MonitoringModule } from './monitoring/monitoring.module';
 import { OrgModule } from './org/org.module';
 import { TenantGuard } from './org/tenant/tenant.guard';
 import { PeopleModule } from './people/people.module';
@@ -56,6 +57,7 @@ export class AppModule {
         AuditViewerModule,
         FilesModule,
         NotificationsModule,
+        MonitoringModule,
       ],
       providers: [
         LifecycleLogger,

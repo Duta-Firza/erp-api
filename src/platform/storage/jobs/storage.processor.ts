@@ -1,12 +1,13 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../../monitoring/monitored-worker-host';
 import { FilesCleanup } from './files-cleanup';
 import { type CleanupFilesResult, STORAGE_QUEUE, StorageJob } from './storage.queue';
 
 @Processor(STORAGE_QUEUE)
-export class StorageProcessor extends WorkerHost {
+export class StorageProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(StorageProcessor.name);
 
   constructor(private readonly cleanup: FilesCleanup) {

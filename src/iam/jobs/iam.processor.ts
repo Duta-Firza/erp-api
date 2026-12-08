@@ -1,7 +1,8 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { CompaniesService } from '../../org/companies/companies.service';
 import { PasswordResetIssuer } from '../accounts/password-reset-issuer';
 import { UserTokensService } from '../accounts/user-tokens.service';
@@ -20,7 +21,7 @@ import {
 type IamJobRecord = Job<Partial<PasswordResetRequestData>>;
 
 @Processor(IAM_QUEUE)
-export class IamProcessor extends WorkerHost {
+export class IamProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(IamProcessor.name);
 
   constructor(

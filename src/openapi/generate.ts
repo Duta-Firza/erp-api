@@ -42,6 +42,10 @@ const OFFLINE_ENV: AppEnv = {
   MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
   MFA_ENFORCE_FOR_ADMINS: true,
   API_DOCS_ENABLED: true,
+  APP_ENVIRONMENT: 'test',
+  SENTRY_SAMPLE_RATE: 1,
+  SENTRY_TRACES_SAMPLE_RATE: 0,
+  SENTRY_WEB_TRACES_SAMPLE_RATE: 0,
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */
