@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Module, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Module, Post, Query } from '@nestjs/common';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { z } from 'zod';
 import { Public } from '../../src/common/auth/public.decorator';
@@ -47,6 +47,12 @@ class ProbeController {
   crashWithBody(@Body() body: unknown): never {
     const email = typeof body === 'object' && body !== null && 'email' in body ? body.email : '';
     throw new Error(`Could not notify ${String(email)} at 081234567890 near -6.200012,106.816666`);
+  }
+
+  @Get('cached')
+  @Header('Cache-Control', 'public, max-age=300')
+  cached() {
+    return { cached: true };
   }
 
   @Get('problem')

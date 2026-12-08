@@ -114,9 +114,11 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `pnpm test:integration` | Integration tests against PostgreSQL 18 and Redis 8 in Testcontainers. |
 | `pnpm db:generate` | Generates a migration from the Drizzle schema (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Applies pending migrations with `DATABASE_MIGRATION_URL`. |
-| `pnpm cli <command>` | Command-line tasks: `bootstrap`, `user:set-password`, `db:seed`, `email:test` (see below). |
+| `pnpm cli <command>` | Command-line tasks: `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `mfa:*`, `privacy:export` (see below). |
 | `pnpm openapi` | Writes `openapi.json` from the code (no server, database or Redis needed). |
 | `pnpm openapi:check` | Fails if the committed `openapi.json` differs from the code. |
+| `pnpm permission-matrix` | Writes `docs/permission-matrix.md` (OPS-05): the role × permission table and every route's access rule. |
+| `pnpm permission-matrix:check` | Fails if the committed matrix differs from the code (CI runs it, and an HTTP test checks it too). |
 
 In a container, without dev dependencies, run migrations with `node dist/db/migrate.js` and the CLI
 with `node dist/cli/main.js <command>`.
@@ -136,6 +138,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli mfa:reset --email <email> --reason "<text>"` | Resets a user's two-step verification like `POST /api/v1/group/users/{id}/mfa/reset` (the secret and recovery codes are deleted, every session is revoked, `user · mfa_reset` audited with the reason): the way back when the only Group Super Admin loses their phone and codes. Needs Redis (the user's email is queued). |
 | `pnpm cli mfa:rotate-key` | Re-encrypts every TOTP secret with `MFA_ENCRYPTION_KEY`, opening old rows with `MFA_ENCRYPTION_KEY_PREVIOUS`; audited as `user_mfa · rotate_key`. Exits with 1 when a secret opens with neither key (reset those users). |
+| `pnpm cli privacy:export --email <email> --out <file>` | UU PDP access request (OPS-05): writes one person's data across companies as JSON (profile, 2FA state without secrets, active sessions, notifications, and per company the roles, employments and positions, attendance consents, events and days, leave requests and ledger, and the approval actions they took, plus the audit entries where they are the actor or the entity). Companies are found through the person's own rows in the self context and read in their tenant contexts. The file is created with mode 0600 and never overwrites one; its contents are never logged. Audited as `user · privacy_export`. |
 | `pnpm cli mfa:code --email <email>` | Prints the current two-step verification code of an account with 2FA (the seeded admins use the development secret), so local admins can sign in without an authenticator app. Reads only. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
 | `pnpm cli leave:reconcile [--company <code>]` | Runs the leave ledger reconciliation (LEV-03) for one or every company, prints the counts and errors, and exits with 1 when any error exists. |
@@ -371,6 +374,18 @@ the global `PermissionGuard` checks it after authentication. Outside a tenant, o
 `group_super_admin` holds every permission. Inside a tenant (ORG-03), a company permission may also
 come from a company role in the active company. A test (`test/http/route-access.http.spec.ts`) fails
 when a route is neither public, nor permission-guarded, nor on the short session-only list.
+`docs/permission-matrix.md` is generated from the catalog and the route decorators
+(`pnpm permission-matrix`) for the permission review (OPS-05); CI fails when it is stale, so every
+access change shows in the PR diff. `test/integration/api/permission-review.int.spec.ts` checks that
+an employee-only user gets `403 FORBIDDEN` on every route that needs a permission employees lack.
+
+**Security headers (OPS-05).** One Fastify `onSend` hook (`src/common/http/security-headers.ts`)
+gives every `/api` response, problems included, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none';
+base-uri 'none'` (not on Swagger UI, which needs its scripts), `Referrer-Policy: no-referrer`,
+`Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control: no-store` unless the handler set
+its own. Swagger UI and the OpenAPI JSON at `/api/docs` are off in production unless
+`API_DOCS_ENABLED=true`. The web's headers and CSP are Caddy's (`infra/caddy/security.caddy`).
 
 Lists use cursor pagination: `?limit=` (1 to 100, default 20) and `?cursor=`, answering
 `{ data, nextCursor }`; a bad cursor is `422 INVALID_CURSOR`.
@@ -643,7 +658,8 @@ tests start a single-node Garage with `startGarage()` (`test/support/garage.ts`)
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`, as one job named `ci`:
 `pnpm install --frozen-lockfile`, `biome ci`, `pnpm typecheck`, `pnpm test` (Testcontainers uses the
-runner's Docker), `pnpm build`, `pnpm openapi:check` and `pnpm audit --prod --audit-level high`. A newer
+runner's Docker), `pnpm build`, `pnpm openapi:check`, `pnpm permission-matrix:check` and
+`pnpm audit --prod --audit-level high`. A newer
 push to a pull request cancels its older run. A pull request merges only when `ci` is green.
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR per week for npm minor and patch updates,
@@ -661,21 +677,22 @@ src/
   bootstrap/            Fastify adapter, app configuration, createApp()
   config/               env schema, validation, ConfigModule (APP_ENV token)
   common/context/       request context (AsyncLocalStorage) and its interceptor
-  common/http/          request IDs
+  common/http/          request IDs, the security headers hook
   common/problem/       problem+json schema, ProblemException, mapper, global filter
   common/lifecycle/     shutdown logging
   logging/              pino and nestjs-pino options
   common/auth/          @Public()
   db/                   DatabaseModule (pg pool as erp_app, Drizzle, DbContext), migrator, schema/
   iam/                  IamCoreModule (services), IamModule (HTTP: login, guards, /me, roles),
-                        IamWorkerModule (session purge job)
+                        IamWorkerModule (session purge job); mfa/: two-step verification (TOTP,
+                        the secret box, recovery codes, the QR code, enrollment and enforcement)
   org/                  OrgCoreModule (services), OrgModule (HTTP: branding, group settings,
                         companies, company settings, work locations, departments, positions)
   people/               PeopleCoreModule (employees, my companies, directory), PeopleModule (HTTP,
                         the import endpoints), PeopleWorkerModule (closing job, import jobs);
                         imports/: the PPL-04 import (columns, validation, ZIP guard, template)
-  cli/                  `pnpm cli`: CliModule and the bootstrap, user:set-password, db:seed,
-                        email:test and storage:setup commands
+  cli/                  `pnpm cli`: CliModule and one file per command (bootstrap,
+                        user:set-password, db:seed, email:test, storage:setup, mfa:*, privacy:export)
   platform/             PlatformModule: audit log service and change-diff builder; email/:
                         EmailModule (EmailService, `email` queue), EmailWorkerModule (renderer,
                         SMTP transport, processor) and the templates; storage/: StorageModule
@@ -687,9 +704,11 @@ src/
                         (client config, "Status sistem"), MonitoringWorkerModule (heartbeat,
                         JobMonitor, MonitoredWorkerHost), the scrubber and the status rules
   jobs/                 BullMQ connection (API, worker, and the CLI's email:test) and the system queue
-  openapi/              OpenAPI document, normalization, Swagger UI, `pnpm openapi` emitter
+  openapi/              OpenAPI document, normalization, Swagger UI, `pnpm openapi` emitter, the
+                        permission matrix and `pnpm permission-matrix`
 migrations/             SQL migrations generated by drizzle-kit
 openapi.json            generated API contract (commit it after every contract change)
+docs/permission-matrix.md  generated role × permission table and route access (OPS-05)
 .github/                CI workflow and Dependabot configuration
 test/
   http/                 HTTP tests

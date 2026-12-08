@@ -139,11 +139,16 @@ describe('isSensitiveField', () => {
     'clientSecret',
     'totp_secret',
     'apiKey',
+    'recoveryCode',
+    'recoveryCodes',
+    'otpauthUri',
+    'qrCodeSvg',
+    'secretEncrypted',
   ])('treats %s as sensitive', (key) => {
     expect(isSensitiveField(key)).toBe(true);
   });
 
-  it.each(['passwordChangedAt', 'email', 'fullName', 'sessionId', 'tokenExpiresAt'])(
+  it.each(['passwordChangedAt', 'email', 'fullName', 'sessionId', 'tokenExpiresAt', 'code'])(
     'keeps %s',
     (key) => {
       expect(isSensitiveField(key)).toBe(false);

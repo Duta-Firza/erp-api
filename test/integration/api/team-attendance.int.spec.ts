@@ -184,6 +184,31 @@ describe('GET /api/v1/attendance/team', () => {
   });
 });
 
+describe('session-only access rules (OPS-05 permission review)', () => {
+  it('refuses the company map to a manager without attendance.record.read', async () => {
+    const refused = await a.call(people.andi, 'GET', '/api/v1/attendance/team/map?scope=company');
+    expect(refused.statusCode).toBe(403);
+    expect(problem(refused).code).toBe('FORBIDDEN');
+    const own = await a.call(people.andi, 'GET', '/api/v1/attendance/team/map');
+    expect(own.statusCode, own.body).toBe(200);
+  });
+
+  it("answers 404 for the day of a person outside the viewer's scope", async () => {
+    const outside = await a.call(
+      people.andi,
+      'GET',
+      `/api/v1/attendance/employees/${people.eko.employeeId}/days/${DATE}`,
+    );
+    expect(outside.statusCode).toBe(404);
+    const otherCompany = await b.call(
+      b.admin,
+      'GET',
+      `/api/v1/attendance/employees/${people.budi.employeeId}/days/${DATE}`,
+    );
+    expect(otherCompany.statusCode).toBe(404);
+  });
+});
+
 describe('the team date and timezone', () => {
   it("defaults the date to today in the company's timezone, which it returns", async () => {
     const before = localDateOf('Asia/Jakarta', new Date());

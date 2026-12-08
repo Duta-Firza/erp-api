@@ -4,6 +4,11 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateOpenApiDocument, OPENAPI_FILE } from '../../src/openapi/generate';
 import { serializeOpenApiDocument } from '../../src/openapi/normalize';
+import { buildOpenApiDocument } from '../../src/openapi/openapi';
+import {
+  PERMISSION_MATRIX_FILE,
+  renderPermissionMatrix,
+} from '../../src/openapi/permission-matrix';
 import { createTestApp } from '../support/create-test-app';
 
 interface OpenApiOperation {
@@ -108,5 +113,11 @@ describe('OpenAPI', () => {
         'application/problem+json'
       ]?.schema,
     ).toEqual({ $ref: '#/components/schemas/ReadinessProblem' });
+  });
+
+  it('matches the committed permission matrix (OPS-05; `pnpm permission-matrix` rewrites it)', () => {
+    const generated = renderPermissionMatrix(app, buildOpenApiDocument(app));
+    expect(readFileSync(PERMISSION_MATRIX_FILE, 'utf8')).toBe(generated);
+    expect(generated).not.toContain('| unknown |');
   });
 });

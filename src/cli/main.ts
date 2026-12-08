@@ -10,6 +10,7 @@ import { runLeaveReconcile } from './commands/leave-reconcile.command';
 import { runMfaCode } from './commands/mfa-code.command';
 import { runMfaReset } from './commands/mfa-reset.command';
 import { runMfaRotateKey } from './commands/mfa-rotate-key.command';
+import { runPrivacyExport } from './commands/privacy-export.command';
 import { runPushVapidKeys } from './commands/push-vapid-keys.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
@@ -36,6 +37,8 @@ Commands:
   mfa:rotate-key
       Re-encrypts every TOTP secret with MFA_ENCRYPTION_KEY (the old key in
       MFA_ENCRYPTION_KEY_PREVIOUS).
+  privacy:export --email <email> --out <file>
+      Writes a JSON file of one person's data across companies (UU PDP access request). Audited.
   email:test --to <email>
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
   storage:setup
@@ -109,6 +112,17 @@ function parse(argv: string[]) {
       case 'mfa:rotate-key':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
+      case 'privacy:export': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: { email: { type: 'string' }, out: { type: 'string' } },
+        });
+        if (values.email === undefined || values.out === undefined) {
+          throw new CliError('privacy:export needs --email and --out.', 2);
+        }
+        return { command, values: { email: values.email, out: values.out } } as const;
+      }
       case 'mfa:code': {
         const { values } = parseArgs({
           args,
@@ -216,6 +230,9 @@ async function main(): Promise<void> {
         break;
       case 'mfa:rotate-key':
         await runMfaRotateKey(app, { out });
+        break;
+      case 'privacy:export':
+        await runPrivacyExport(app, parsed.values, { out });
         break;
       case 'email:test':
         await runEmailTest(app, env, { to: parsed.values.to }, { out });

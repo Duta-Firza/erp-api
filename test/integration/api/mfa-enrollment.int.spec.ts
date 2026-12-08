@@ -7,6 +7,7 @@ import { base32Decode } from '../../../src/iam/mfa/base32';
 import { hotp, timeStep } from '../../../src/iam/mfa/totp';
 import { hashSessionToken } from '../../../src/iam/sessions/session-token';
 import { UsersService } from '../../../src/iam/users/users.service';
+import { collectRouteAccess } from '../../../src/openapi/permission-matrix';
 import {
   APP_ORIGIN,
   asSession,
@@ -397,24 +398,13 @@ describe('enforcement for admin roles', () => {
     const document = (await app.inject({ method: 'GET', url: '/api/docs/openapi.json' })).json<{
       paths: Record<string, Record<string, { operationId: string; security?: unknown }>>;
     }>();
-    const publicOperations = new Set([
-      'getHealth',
-      'getHealthReady',
-      'getBranding',
-      'getClientConfig',
-      'login',
-      'verifyMfa',
-      'requestPasswordReset',
-      'confirmPasswordReset',
-      'checkActivation',
-      'activateAccount',
-    ]);
+    // Public routes come from the same decorators the guards read, so new ones are skipped too.
+    const access = collectRouteAccess(app);
     const checked: string[] = [];
     for (const [path, item] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(item)) {
         if (
-          publicOperations.has(operation.operationId) ||
-          !path.startsWith('/api/v1/') ||
+          access.get(operation.operationId)?.isPublic !== false ||
           MFA_SETUP_ALLOWLIST.includes(operation.operationId)
         ) {
           continue;

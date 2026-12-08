@@ -194,6 +194,23 @@ describe('bulk approval (APR-02)', () => {
     expect(handler.callsFor(ok.requestId)).toHaveLength(1);
   });
 
+  it('fails the items of a caller who is not their approver, and keeps them out of the inbox (OPS-05)', async () => {
+    const { company, andi, siti, dewi } = await team();
+    const request = await submitTest(app, company.companyId, siti);
+    const response = await company.call(dewi, 'POST', '/api/v1/approvals/bulk-approve', {
+      items: [{ id: request.id, step: 1 }],
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const [result] = response.json<{ results: { result: string; code: string }[] }>().results;
+    expect(result?.result).toBe('failed');
+    expect(result?.code).toBe('NOT_FOUND');
+    expect(handler.callsFor(request.requestId)).toEqual([]);
+    const inbox = await company.call(dewi, 'GET', '/api/v1/approvals/inbox');
+    expect(inbox.json<ListBody>().data.map((item) => item.id)).not.toContain(request.id);
+    const approverInbox = await company.call(andi, 'GET', '/api/v1/approvals/inbox');
+    expect(approverInbox.json<ListBody>().data.map((item) => item.id)).toContain(request.id);
+  });
+
   it('takes at most 50 items', async () => {
     const { company, andi } = await team();
     const items = Array.from({ length: 51 }, () => ({ id: crypto.randomUUID(), step: 1 }));

@@ -41,6 +41,12 @@ const SENSITIVE_FIELDS = new Set([
   'privatekey',
   'cookie',
   'authorization',
+  // OPS-05: 2FA material never reaches an entry.
+  'recoverycode',
+  'recoverycodes',
+  'otpauthuri',
+  'qrcodesvg',
+  'secretencrypted',
 ]);
 
 export function isSensitiveField(key: string): boolean {

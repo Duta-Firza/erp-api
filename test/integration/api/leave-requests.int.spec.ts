@@ -472,6 +472,36 @@ describe('who may read a request and its attachment (LEV-04, LEV-05)', () => {
     expect(url.statusCode).toBe(404);
   });
 
+  it('answers 404 for the attachment to a colleague who cannot read the request (OPS-05)', async () => {
+    const s = await setup();
+    const created = (await submit(s, { startDate: monday(10), endDate: monday(10) })).json<{
+      id: string;
+    }>();
+    await rows(s.company.companyId, async (tx) => {
+      const [file] = await tx
+        .insert(files)
+        .values({
+          companyId: s.company.companyId,
+          ownerUserId: s.budi.userId,
+          purpose: 'request_attachment',
+          storageKey: `company/${s.company.companyId}/request_attachment/${randomUUID()}`,
+          originalName: 'surat.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 10,
+        })
+        .returning({ id: files.id });
+      return tx
+        .update(leaveRequests)
+        .set({ attachmentFileId: file?.id ?? null })
+        .where(eq(leaveRequests.id, created.id))
+        .returning({ id: leaveRequests.id });
+    });
+    const path = `/api/v1/leave-requests/${created.id}/attachment`;
+    const colleague = await hireEmployee(app, testDb, s.company);
+    expect((await s.company.call(colleague, 'GET', path)).statusCode).toBe(404);
+    expect((await s.company.call(s.budi, 'GET', path)).statusCode).toBe(200);
+  });
+
   it('isolates requests, days and cancellations between companies', async () => {
     const s = await setup();
     const other = await setUpCompanyViaApi(app, testDb, superToken);

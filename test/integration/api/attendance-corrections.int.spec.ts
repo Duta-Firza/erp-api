@@ -10,6 +10,7 @@ import {
   addDays,
   isoWeekdayOf,
   localDateOf,
+  localMinutesOf,
   zonedInstant,
 } from '../../../src/attendance/time/local-time';
 import { runWithContext } from '../../../src/common/context/request-context';
@@ -601,9 +602,11 @@ describe('the rules of a correction (ATT-12)', () => {
   it('counts pending and approved corrections against the monthly limit', async () => {
     const { eko } = people;
     // Two dates of one month inside the window.
-    const [earlier, later] = today.endsWith('-01')
-      ? [addDays(today, -2), addDays(today, -1)]
-      : [addDays(today, -1), today];
+    // Today's 00:05 is still in the future just after midnight: count from yesterday then.
+    const base = localMinutesOf(ZONE, new Date()) < 15 ? addDays(today, -1) : today;
+    const [earlier, later] = base.endsWith('-01')
+      ? [addDays(base, -2), addDays(base, -1)]
+      : [addDays(base, -1), base];
     await a.call(a.admin, 'PATCH', '/api/v1/attendance-policy', { correctionMonthlyLimit: 1 });
     try {
       const first = await submit(eko, {
@@ -811,9 +814,11 @@ describe('HR corrections and active events (ATT-12)', () => {
     ]);
 
     // A pending correction of the day and the monthly limit hold back the employee only.
-    const [earlier, later] = today.endsWith('-01')
-      ? [addDays(today, -2), addDays(today, -1)]
-      : [addDays(today, -1), today];
+    // Today's 00:05 is still in the future just after midnight: count from yesterday then.
+    const base = localMinutesOf(ZONE, new Date()) < 15 ? addDays(today, -1) : today;
+    const [earlier, later] = base.endsWith('-01')
+      ? [addDays(base, -2), addDays(base, -1)]
+      : [addDays(base, -1), base];
     const early = [
       { action: 'add', kind: 'in', time: '00:30' },
       { action: 'add', kind: 'out', time: '00:40' },

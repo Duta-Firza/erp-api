@@ -3,6 +3,7 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 import { createApp } from '../bootstrap/create-app';
 import { type AppEnv, DEVELOPMENT_MFA_ENCRYPTION_KEY } from '../config/env';
 import { buildOpenApiDocument } from './openapi';
+import { renderPermissionMatrix } from './permission-matrix';
 
 /** The committed contract file that erp-web generates its client from (ADR 0007). */
 export const OPENAPI_FILE = resolve(__dirname, '../../openapi.json');
@@ -53,6 +54,16 @@ export async function generateOpenApiDocument(): Promise<OpenAPIObject> {
   const app = await createApp(OFFLINE_ENV);
   try {
     return buildOpenApiDocument(app);
+  } finally {
+    await app.close();
+  }
+}
+
+/** The permission matrix of the API (OPS-05), without a port, a database or Redis. */
+export async function generatePermissionMatrix(): Promise<string> {
+  const app = await createApp(OFFLINE_ENV);
+  try {
+    return renderPermissionMatrix(app, buildOpenApiDocument(app));
   } finally {
     await app.close();
   }
