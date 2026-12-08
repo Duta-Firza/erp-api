@@ -225,7 +225,22 @@ Sentry (ADR 0015): `src/monitoring/instrument.ts` **must stay the first import**
 check-ins) and `scrub-event.ts`; the problem filter reports unexpected `5xx` only. Never put names,
 emails or user text into error messages, `extra` or tags (only `ALLOWED_TAGS`). Log lines carry
 `env`, `release` and, on requests, `userId`; `LOG_DESTINATION` lets a test read them.
-Setup, environment and conventions are in [README.md](README.md).
+Security hardening (OPS-05, ADR 0016): two-step verification in `src/iam/mfa/` — `user_mfa` and
+`user_recovery_codes` (group-scoped), `sessions.mfa_verified_at`/`mfa_method`, TOTP on `node:crypto` with `last_used_step` replay
+protection (`totp.ts`), AES-256-GCM secrets bound to the user (`SecretBox`, `MFA_ENCRYPTION_KEY`
+and `_PREVIOUS`), argon2id recovery codes, the QR code from `qrcode-generator` 2.0.4; the login
+union (`signed_in` or `mfa_required` with the `erp_mfa` challenge cookie in Redis,
+`MfaChallenges`) and `POST /api/v1/auth/mfa/verify`; `/api/v1/me/mfa` (`MfaEnrollmentService`,
+the recent sign-in rule `MfaReauth`); enforcement for admin roles (`MfaRequirement`, computed per
+request; `AuthGuard` answers `403 MFA_SETUP_REQUIRED` outside the `@MfaSetupAllowed()` allowlist;
+`MFA_ENFORCE_FOR_ADMINS`, off in `TEST_ENV` unless a test turns it on); the group reset
+(`iam.user_mfa.reset`) and the 2FA state on the group user views; the `account.security`
+notification type with `emailLocked` (its email cannot be turned off); `pnpm cli mfa:code`
+(development), `mfa:reset`, `mfa:rotate-key` and `privacy:export`; the seeded admins use the
+development secret. The API security headers hook (`src/common/http/security-headers.ts`) and
+`API_DOCS_ENABLED`; the generated `docs/permission-matrix.md` (`pnpm permission-matrix`, checked in
+CI and by `test/http/openapi.http.spec.ts`). Setup, environment and conventions are in
+[README.md](README.md).
 
 ### Commands
 
@@ -240,12 +255,13 @@ Setup, environment and conventions are in [README.md](README.md).
 | `pnpm test:integration` | Integration tests only. |
 | `pnpm db:generate` | Generate a migration (`--custom --name=<name>` for hand-written SQL). |
 | `pnpm db:migrate` | Apply migrations as `erp_owner` (`DATABASE_MIGRATION_URL`). |
-| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup`, `push:vapid-keys`, `leave:reconcile` (README, "Command-line tasks"). |
+| `pnpm cli <command>` | `bootstrap`, `user:set-password`, `db:seed`, `email:test`, `storage:setup`, `push:vapid-keys`, `leave:reconcile`, `mfa:code`, `mfa:reset`, `mfa:rotate-key`, `privacy:export` (README, "Command-line tasks"). |
 | `pnpm openapi` / `pnpm openapi:check` | Write `openapi.json` / fail if it is stale. |
+| `pnpm permission-matrix` / `:check` | Write `docs/permission-matrix.md` / fail if it is stale. |
 
-Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
-`pnpm openapi:check`. CI (`.github/workflows/ci.yml`, job `ci`) runs the same checks plus
-`pnpm audit --prod --audit-level high`; merge only when it is green.
+Before opening a PR, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`,
+`pnpm openapi:check` and `pnpm permission-matrix:check`. CI (`.github/workflows/ci.yml`, job `ci`)
+runs the same checks plus `pnpm audit --prod --audit-level high`; merge only when it is green.
 
 **After any contract change, run `pnpm openapi` and commit `openapi.json` in the same PR.** A contract
 change is any change to a route, a zod request or response schema, a status code or an operation.
@@ -273,6 +289,7 @@ change is any change to a route, a zod request or response schema, a status code
 | `src/health/`, `src/openapi/` | Health endpoints; OpenAPI document, normalization and emitter. |
 | `migrations/` | drizzle-kit SQL migrations and metadata. |
 | `openapi.json` | Generated API contract. Never edit it by hand. |
+| `docs/permission-matrix.md` | Generated permission matrix (OPS-05). Run `pnpm permission-matrix` after any access change. |
 | `src/**/*.spec.ts`, `test/http/`, `test/integration/` | Unit, HTTP (`inject`) and integration (Testcontainers) tests. |
 
 ### Conventions for new code
@@ -290,7 +307,8 @@ change is any change to a route, a zod request or response schema, a status code
 - **Permissions.** Add new permission codes and role mappings to
   `src/iam/access/permission-catalog.ts` (it syncs at startup) and guard every endpoint with
   `@RequirePermission('<module>.<resource>.<action>')`. Only endpoints that act on the signed-in user's
-  own data may skip it (`SESSION_ONLY` in `test/http/route-access.http.spec.ts`). Lists use the cursor
+  own data may skip it (`SESSION_ONLY` in `test/http/route-access.http.spec.ts`). Regenerate
+  `docs/permission-matrix.md` (`pnpm permission-matrix`) in the same PR. Lists use the cursor
   helpers in `src/common/pagination/cursor.ts`.
 - **Core and HTTP modules.** Each domain has a `<Domain>CoreModule` with its services (shared by the
   API, the worker and the CLI) and a `<Domain>Module` with controllers that imports it. Put new

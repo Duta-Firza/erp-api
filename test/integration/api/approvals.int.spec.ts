@@ -317,6 +317,26 @@ describe('deciding (APR-01)', () => {
       reason: 'no',
     });
     expect(short.statusCode).toBe(422);
+    // OPS-05 permission review: someone who is not the step's approver cannot reject it.
+    const notApprover = await company.call(
+      company.hr,
+      'POST',
+      `/api/v1/approvals/${rejected.id}/reject`,
+      { step: 1, reason: 'Bukan giliranku' },
+    );
+    expect(notApprover.statusCode).toBe(403);
+    expect(problem(notApprover).code).toBe('APPROVAL_NOT_APPROVER');
+    const colleague = await hireEmployee(app, testDb, company);
+    const hidden = await company.call(
+      colleague,
+      'POST',
+      `/api/v1/approvals/${rejected.id}/reject`,
+      {
+        step: 1,
+        reason: 'Bukan urusanku',
+      },
+    );
+    expect(hidden.statusCode).toBe(404);
     const done = await company.call(siti, 'POST', `/api/v1/approvals/${rejected.id}/reject`, {
       step: 1,
       reason: 'Tanggal bentrok',

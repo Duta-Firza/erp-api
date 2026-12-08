@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -11,6 +13,7 @@ import { runBootstrap } from '../../src/cli/commands/bootstrap.command';
 import { runMfaCode } from '../../src/cli/commands/mfa-code.command';
 import { runMfaReset } from '../../src/cli/commands/mfa-reset.command';
 import { runMfaRotateKey } from '../../src/cli/commands/mfa-rotate-key.command';
+import { runPrivacyExport } from '../../src/cli/commands/privacy-export.command';
 import {
   runSeed,
   SEED_COMPANY_ADMIN,
@@ -639,6 +642,83 @@ describe('pnpm cli mfa:reset and mfa:rotate-key (OPS-05)', () => {
     }
     // Without the new key the rows cannot be opened: the command says so and fails.
     await expect(runMfaRotateKey(app, io())).rejects.toThrow(/could not be opened/);
+  });
+});
+
+describe('pnpm cli privacy:export (OPS-05)', () => {
+  it('writes one person’s data across companies to a private file and audits it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'privacy-export-'));
+    const out = join(dir, 'rina.json');
+    try {
+      const rina = await userByEmail('rina.wijaya@example.test');
+      const output = io();
+      const result = await runPrivacyExport(
+        app,
+        { email: 'rina.wijaya@example.test', out },
+        output,
+      );
+      expect(result).toEqual({ companies: 2 });
+      expect(output.lines[0]).toContain('2 company(ies)');
+      expect((await stat(out)).mode & 0o777).toBe(0o600);
+      const text = await readFile(out, 'utf8');
+      const file = JSON.parse(text) as {
+        format: string;
+        user: Record<string, unknown>;
+        twoFactor: { enabled: boolean };
+        sessions: unknown[];
+        notifications: unknown[];
+        companies: {
+          company: { code: string };
+          employments: { userId: string; positions: unknown[] }[];
+          attendance: { consents: unknown[]; events: unknown[]; days: unknown[] };
+          leave: { requests: unknown[]; ledger: unknown[] };
+          approvalActions: unknown[];
+        }[];
+        auditEntries: { actorUserId: string | null; entityId: string | null }[];
+      };
+      expect(file.format).toBe('bilo-privacy-export/1');
+      expect(file.user).toMatchObject({ id: rina?.id, email: 'rina.wijaya@example.test' });
+      expect(file.user).not.toHaveProperty('passwordHash');
+      expect(text).not.toContain('$argon2id$');
+      expect(file.twoFactor).toEqual({
+        enabled: false,
+        enabledAt: null,
+        recoveryCodesRemaining: null,
+      });
+      expect(file.companies.map((item) => item.company.code)).toEqual(['DF', 'DF18']);
+      for (const item of file.companies) {
+        expect(item.employments.length).toBeGreaterThan(0);
+        expect(item.employments.every((row) => row.userId === rina?.id)).toBe(true);
+        expect(Array.isArray(item.attendance.events)).toBe(true);
+        expect(Array.isArray(item.leave.ledger)).toBe(true);
+        expect(Array.isArray(item.approvalActions)).toBe(true);
+      }
+      const df = file.companies.find((item) => item.company.code === 'DF');
+      expect(df?.attendance.events.length).toBeGreaterThan(0);
+      expect(text).not.toContain('requestHash');
+      expect(
+        file.auditEntries.every(
+          (entry) => entry.actorUserId === rina?.id || entry.entityId !== null,
+        ),
+      ).toBe(true);
+      expect(Array.isArray(file.sessions)).toBe(true);
+      expect(Array.isArray(file.notifications)).toBe(true);
+
+      const entry = (await cliEntries()).find(
+        (row) => row.entityId === rina?.id && row.action === 'privacy_export',
+      );
+      expect(entry).toMatchObject({ actorType: 'cli', metadata: { companies: 2 } });
+      expect(JSON.stringify(entry)).not.toContain(out);
+
+      await expect(
+        runPrivacyExport(app, { email: 'rina.wijaya@example.test', out }, io()),
+      ).rejects.toThrow(/already exists/);
+      await expect(
+        runPrivacyExport(app, { email: 'nobody@example.test', out: join(dir, 'x.json') }, io()),
+      ).rejects.toThrow(/No user/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

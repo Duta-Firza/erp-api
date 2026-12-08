@@ -48,5 +48,8 @@ jobs:
       - name: OpenAPI contract is up to date
         run: pnpm openapi:check
 
+      - name: Permission matrix is up to date
+        run: pnpm permission-matrix:check
+
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high

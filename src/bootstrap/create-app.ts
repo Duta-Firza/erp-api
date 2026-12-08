@@ -6,6 +6,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { Logger } from 'nestjs-pino';
 import { AppModule } from '../app.module';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../common/http/request-id';
+import { registerSecurityHeaders } from '../common/http/security-headers';
 import type { AppEnv } from '../config/env';
 import { buildOpenApiDocument, setupApiDocs } from '../openapi/openapi';
 
@@ -60,6 +61,8 @@ export function configureApp(app: NestFastifyApplication, options: ConfigureOpti
   fastify.addHook('onRequest', async (request, reply) => {
     reply.header(REQUEST_ID_HEADER, request.id);
   });
+  // OPS-05: security headers and `Cache-Control: no-store` on every /api response.
+  registerSecurityHeaders(fastify);
   // Parses the `erp_session` cookie (IAM-01). Registered before Nest adds its routes.
   void fastify.register(fastifyCookie);
 
