@@ -11,11 +11,15 @@ import { OrgCoreModule } from '../org/org-core.module';
 import { PeopleCoreModule } from '../people/people-core.module';
 import { EmailModule } from '../platform/email/email.module';
 import { NotificationsCoreModule } from '../platform/notifications/notifications-core.module';
+import { NotificationsQueuesModule } from '../platform/notifications/notifications-queues.module';
 import { PlatformModule } from '../platform/platform.module';
 import { StorageModule } from '../platform/storage/storage.module';
 
 export interface CliModuleOptions {
-  /** Load the BullMQ queues (Redis), for commands that enqueue jobs such as `email:test`. */
+  /**
+   * Load the BullMQ queues (Redis), for commands that enqueue jobs: `email:test`, and `mfa:reset`
+   * (the user's notification email).
+   */
   readonly queues?: boolean;
 }
 
@@ -41,7 +45,9 @@ export class CliModule {
         AttendanceCoreModule,
         ApprovalsCoreModule,
         LeaveCoreModule,
-        ...(options.queues === true ? [queueRootModule(), EmailModule] : []),
+        ...(options.queues === true
+          ? [queueRootModule(), EmailModule, NotificationsQueuesModule]
+          : []),
       ],
     };
   }

@@ -8335,7 +8335,7 @@
     },
     "/api/v1/group/users": {
       "get": {
-        "description": "By name or email, ordered by name, with the account status and last login. Used to pick a Company Admin and to manage accounts.",
+        "description": "By name or email, ordered by name, with the account status, last login and 2FA state (OPS-05; `mfa=required_missing` lists the admins who still have to set it up). Used to pick a Company Admin and to manage accounts.",
         "operationId": "listGroupUsers",
         "parameters": [
           {
@@ -8354,6 +8354,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/UserStatus"
+            }
+          },
+          {
+            "description": "Only users in this 2FA state; required_missing lists the admins to chase.",
+            "in": "query",
+            "name": "mfa",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GroupUserMfaState"
             }
           },
           {
@@ -8420,7 +8429,7 @@
     },
     "/api/v1/group/users/{id}": {
       "get": {
-        "description": "Status, last login, companies with roles and employment, and active sessions.",
+        "description": "Status, last login, companies with roles and employment, active sessions, and the 2FA state (OPS-05).",
         "operationId": "getGroupUser",
         "parameters": [
           {
@@ -8615,6 +8624,93 @@
           }
         },
         "summary": "Enable an account",
+        "tags": [
+          "group"
+        ]
+      }
+    },
+    "/api/v1/group/users/{id}/mfa/reset": {
+      "post": {
+        "description": "For a user who lost their phone and their recovery codes (OPS-05): deletes their secret and recovery codes, signs them out everywhere, audits the reason and notifies them. A user whose role requires 2FA sets it up again at the next sign-in. Never for your own account.",
+        "operationId": "resetGroupUserMfa",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Reset."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN: needs iam.user_mfa.reset (a group permission)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "NOT_FOUND: no such user."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_NOT_ENABLED: the user has no active 2FA."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CANNOT_RESET_OWN_MFA: your own account. VALIDATION_FAILED (reason: 5 to 500 characters)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Reset a user's two-step verification",
         "tags": [
           "group"
         ]
@@ -13425,7 +13521,7 @@
     },
     "/api/v1/me": {
       "get": {
-        "description": "Profile, group roles and permissions, and the companies the user can open. Display only: the API enforces every permission itself.",
+        "description": "Profile, group roles and permissions, the companies the user can open, and the 2FA state (OPS-05). Display only: the API enforces every permission itself. Allowed for a session that must set up 2FA first.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -14466,6 +14562,429 @@
           "leave"
         ],
         "x-tenant-scoped": true
+      }
+    },
+    "/api/v1/me/mfa": {
+      "get": {
+        "description": "Whether 2FA is on, since when, whether a role requires it, the recovery codes left, and whether 2FA changes need the password now (OPS-05). Allowed for a session that must set up 2FA first.",
+        "operationId": "getMyMfa",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyMfa"
+                }
+              }
+            },
+            "description": "My 2FA."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "My two-step verification",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/mfa/disable": {
+      "post": {
+        "description": "Deletes the secret and the recovery codes; sessions stay. Refused while a role requires 2FA. Needs the password unless the session signed in less than 10 minutes ago.",
+        "operationId": "disableMyMfa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaReauthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "2FA is off."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_NOT_ENABLED: 2FA is off. MFA_REQUIRED_FOR_ROLE: a role requires it."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CURRENT_PASSWORD_REQUIRED (currentPassword): the sign-in is older than 10 minutes. CURRENT_PASSWORD_INVALID (currentPassword). VALIDATION_FAILED."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TOO_MANY_ATTEMPTS: too many wrong passwords (shared with the password change)."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: Redis cannot be reached."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Turn two-step verification off",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/mfa/recovery-codes": {
+      "post": {
+        "description": "Replaces the recovery codes with ten new ones, returned once; the old ones stop working. Needs the password unless the session signed in less than 10 minutes ago.",
+        "operationId": "regenerateMyRecoveryCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaReauthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "The new codes."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_NOT_ENABLED: 2FA is off."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CURRENT_PASSWORD_REQUIRED (currentPassword): the sign-in is older than 10 minutes. CURRENT_PASSWORD_INVALID (currentPassword). VALIDATION_FAILED."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TOO_MANY_ATTEMPTS: too many wrong passwords (shared with the password change)."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: Redis cannot be reached."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Create new recovery codes",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/mfa/totp/confirm": {
+      "post": {
+        "description": "Checks a code of the new secret. 2FA becomes active, this session counts as verified, every other session of the user is signed out, and ten recovery codes are returned, once (earlier ones stop working). Five wrong codes or 15 minutes end the setup.",
+        "operationId": "confirmMfaSetup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "2FA is on."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_ALREADY_ENABLED. MFA_SETUP_NOT_STARTED: no setup, it expired, or the fifth wrong code ended it (start again)."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_CODE_INVALID (code): a wrong code, with attemptsLeft. VALIDATION_FAILED."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Confirm the setup",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/mfa/totp/setup": {
+      "post": {
+        "description": "Starts (or restarts) a setup with a new secret, valid for 15 minutes: the key, the otpauth URI and its QR code, shown only here. Needs the password unless the session signed in less than 10 minutes ago. At most 10 per hour. Allowed for a session that must set up 2FA first.",
+        "operationId": "startMfaSetup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaReauthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetup"
+                }
+              }
+            },
+            "description": "The new setup."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "UNAUTHENTICATED: no valid session."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_ALREADY_ENABLED: 2FA is already on."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "CURRENT_PASSWORD_REQUIRED (currentPassword): the sign-in is older than 10 minutes. CURRENT_PASSWORD_INVALID (currentPassword). VALIDATION_FAILED."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TOO_MANY_ATTEMPTS: too many wrong passwords (shared with the password change). RATE_LIMITED: more than 10 setups this hour. See Retry-After."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: Redis cannot be reached."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Start setting up two-step verification",
+        "tags": [
+          "me"
+        ]
       }
     },
     "/api/v1/me/notification-preferences": {
@@ -23979,6 +24498,9 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "type": "string"
           },
+          "mfa": {
+            "$ref": "#/components/schemas/GroupUserMfaState"
+          },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
           }
@@ -23988,7 +24510,8 @@
           "email",
           "fullName",
           "status",
-          "lastLoginAt"
+          "lastLoginAt",
+          "mfa"
         ],
         "type": "object"
       },
@@ -24090,6 +24613,9 @@
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
+          "mfa": {
+            "$ref": "#/components/schemas/GroupUserMfa"
+          },
           "phone": {
             "nullable": true,
             "type": "string"
@@ -24117,7 +24643,8 @@
           "createdAt",
           "groupRoles",
           "companies",
-          "sessions"
+          "sessions",
+          "mfa"
         ],
         "type": "object"
       },
@@ -24164,6 +24691,44 @@
           "primaryPositionTitle"
         ],
         "type": "object"
+      },
+      "GroupUserMfa": {
+        "description": "Two-step verification (OPS-05).",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "required": {
+            "description": "A role requires it (any group role, company_admin or hr_admin).",
+            "type": "boolean"
+          },
+          "viewerIsLastSuperAdmin": {
+            "description": "The viewer is the only active Group Super Admin: nobody can reset their 2FA in the app (\"Kamu satu-satunya Super Admin grup. Simpan kode pemulihanmu baik-baik.\").",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "enabledAt",
+          "viewerIsLastSuperAdmin"
+        ],
+        "type": "object"
+      },
+      "GroupUserMfaState": {
+        "description": "Two-step verification (OPS-05): enabled (\"Aktif\"), required_missing (a role requires it and it is not set up: \"Wajib, belum diatur\"), or off (\"Belum diatur\").",
+        "enum": [
+          "enabled",
+          "required_missing",
+          "off"
+        ],
+        "type": "string"
       },
       "HealthResponse": {
         "description": "The API process is running.",
@@ -27774,6 +28339,29 @@
         ],
         "type": "object"
       },
+      "MeMfa": {
+        "description": "Two-step verification (OPS-05).",
+        "properties": {
+          "enabled": {
+            "description": "Two-step verification is on.",
+            "type": "boolean"
+          },
+          "required": {
+            "description": "A role requires it: any group role, or company_admin or hr_admin in any company.",
+            "type": "boolean"
+          },
+          "setupRequired": {
+            "description": "Required, enforced and not on yet: everything outside the setup allowlist answers 403 MFA_SETUP_REQUIRED. Send the user to /two-factor-setup.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "setupRequired"
+        ],
+        "type": "object"
+      },
       "MeResponse": {
         "description": "The signed-in user, their roles and their companies.",
         "properties": {
@@ -27804,6 +28392,9 @@
             },
             "type": "array"
           },
+          "mfa": {
+            "$ref": "#/components/schemas/MeMfa"
+          },
           "user": {
             "$ref": "#/components/schemas/MeUser"
           }
@@ -27813,6 +28404,7 @@
           "groupRoles",
           "groupPermissions",
           "defaultCompanyId",
+          "mfa",
           "companies"
         ],
         "type": "object"
@@ -27860,12 +28452,85 @@
         ],
         "type": "object"
       },
+      "MfaConfirmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A 6-digit code of the new secret.",
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "MfaLoginMethod": {
         "enum": [
           "totp",
           "recovery_code"
         ],
         "type": "string"
+      },
+      "MfaReauthRequest": {
+        "additionalProperties": false,
+        "description": "The password, when the sign-in is not recent.",
+        "properties": {
+          "currentPassword": {
+            "description": "Needed when reauthRequired (CURRENT_PASSWORD_REQUIRED, CURRENT_PASSWORD_INVALID); ignored otherwise.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MfaResetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "Why, for the audit log.",
+            "maxLength": 500,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "MfaSetup": {
+        "description": "A new setup. The secret is shown only here.",
+        "properties": {
+          "expiresAt": {
+            "description": "Confirm before this (15 minutes).",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "otpauthUri": {
+            "description": "otpauth://totp/BILO:<email>?secret=…: the \"Buka di aplikasi autentikator\" link.",
+            "type": "string"
+          },
+          "qrCodeSvg": {
+            "description": "The QR code of otpauthUri, as a data:image/svg+xml;base64 URL for an <img>.",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The key in base32, in groups of four, for typing into an app.",
+            "example": "MJUW Y3ZN MRSX MLLU N52H ALLT MVRX EZLU",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauthUri",
+          "qrCodeSvg",
+          "expiresAt"
+        ],
+        "type": "object"
       },
       "MfaVerifyRequest": {
         "anyOf": [
@@ -28303,6 +28968,54 @@
         ],
         "type": "object"
       },
+      "MyMfa": {
+        "description": "My two-step verification (OPS-05).",
+        "properties": {
+          "enabled": {
+            "description": "Two-step verification is on.",
+            "type": "boolean"
+          },
+          "enabledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "enforced": {
+            "description": "MFA_ENFORCE_FOR_ADMINS (always true in production).",
+            "type": "boolean"
+          },
+          "reauthRequired": {
+            "description": "This session signed in more than 10 minutes ago: starting a setup, new recovery codes and turning 2FA off need currentPassword.",
+            "type": "boolean"
+          },
+          "recoveryCodesRemaining": {
+            "description": "Unused recovery codes; null when 2FA is off. Suggest new ones at 3 or fewer.",
+            "maximum": 10,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "required": {
+            "description": "A role requires it: any group role, or company_admin or hr_admin in any company.",
+            "type": "boolean"
+          },
+          "setupRequired": {
+            "description": "Required, enforced and not on yet: every route outside the setup allowlist answers 403 MFA_SETUP_REQUIRED. Send the user to /two-factor-setup.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "setupRequired",
+          "enforced",
+          "enabledAt",
+          "recoveryCodesRemaining",
+          "reauthRequired"
+        ],
+        "type": "object"
+      },
       "MySession": {
         "description": "One of the signed-in user’s active sessions.",
         "properties": {
@@ -28624,6 +29337,7 @@
           "iam.role_assignment.read",
           "iam.user.manage",
           "iam.user.read",
+          "iam.user_mfa.reset",
           "leave.balance.adjust",
           "leave.balance.read",
           "leave.record.read",
@@ -29278,6 +29992,23 @@
           "endDate",
           "reason",
           "hrNote"
+        ],
+        "type": "object"
+      },
+      "RecoveryCodes": {
+        "properties": {
+          "recoveryCodes": {
+            "description": "Ten single-use codes, XXXXX-XXXXX, shown only now. Keep them in memory; \"Unduh (.txt)\" builds the file in the browser.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 10,
+            "type": "array"
+          }
+        },
+        "required": [
+          "recoveryCodes"
         ],
         "type": "object"
       },

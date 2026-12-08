@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import { DbContext } from '../../db/db-context';
 import { type UserMfaRow, userMfa, userRecoveryCodes } from '../../db/schema';
 import { AuditService } from '../../platform/audit/audit.service';
 import { PasswordHasher } from '../passwords/password-hasher';
 import { base32Decode } from './base32';
 import { normalizeRecoveryCode } from './recovery-codes';
-import { SecretBox } from './secret-box';
+import { SecretBox, SecretBoxError } from './secret-box';
 import { totp, verifyTotp } from './totp';
 
 /**
@@ -160,6 +160,58 @@ export class MfaService {
     const code = totp(secret, now);
     secret.fill(0);
     return code;
+  }
+
+  /**
+   * `pnpm cli mfa:rotate-key`: re-seals every secret that another key sealed with the current
+   * `MFA_ENCRYPTION_KEY`, in one transaction. Rows the configured keys cannot open (a lost key) are
+   * left as they are and counted. Audited as `user_mfa · rotate_key` with the counts.
+   */
+  async rotateKeys(
+    now: Date = new Date(),
+  ): Promise<{ rotated: number; unreadable: string[]; keyId: string }> {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select({
+          userId: userMfa.userId,
+          secretEncrypted: userMfa.secretEncrypted,
+          keyId: userMfa.keyId,
+        })
+        .from(userMfa)
+        .where(ne(userMfa.keyId, this.box.currentKeyId))
+        .orderBy(asc(userMfa.userId))
+        .for('update');
+      let rotated = 0;
+      const unreadable: string[] = [];
+      for (const row of rows) {
+        let secret: Buffer;
+        try {
+          secret = this.box.open(row.secretEncrypted, row.keyId, row.userId);
+        } catch (error) {
+          if (error instanceof SecretBoxError) {
+            unreadable.push(row.userId);
+            continue;
+          }
+          throw error;
+        }
+        const { sealed, keyId } = this.box.seal(secret, row.userId);
+        secret.fill(0);
+        await tx
+          .update(userMfa)
+          .set({ secretEncrypted: sealed, keyId, updatedAt: now })
+          .where(eq(userMfa.userId, row.userId));
+        rotated += 1;
+      }
+      if (rows.length > 0) {
+        await this.audit.record({
+          entityType: 'user_mfa',
+          action: 'rotate_key',
+          companyId: null,
+          metadata: { rotated, unreadable: unreadable.length, keyId: this.box.currentKeyId },
+        });
+      }
+      return { rotated, unreadable, keyId: this.box.currentKeyId };
+    });
   }
 
   /** Unused recovery codes of the user. */

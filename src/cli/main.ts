@@ -8,6 +8,8 @@ import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
 import { runEmailTest } from './commands/email-test.command';
 import { runLeaveReconcile } from './commands/leave-reconcile.command';
 import { runMfaCode } from './commands/mfa-code.command';
+import { runMfaReset } from './commands/mfa-reset.command';
+import { runMfaRotateKey } from './commands/mfa-rotate-key.command';
 import { runPushVapidKeys } from './commands/push-vapid-keys.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
@@ -28,6 +30,12 @@ Commands:
   mfa:code --email <email>
       Prints the current two-step verification code of an account (the seeded admins use the
       development secret). Refuses to run when NODE_ENV=production.
+  mfa:reset --email <email> --reason "<text>"
+      Resets a user's two-step verification and signs them out everywhere (the way back for the
+      last Group Super Admin). Needs Redis, to queue the user's email.
+  mfa:rotate-key
+      Re-encrypts every TOTP secret with MFA_ENCRYPTION_KEY (the old key in
+      MFA_ENCRYPTION_KEY_PREVIOUS).
   email:test --to <email>
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
   storage:setup
@@ -85,6 +93,20 @@ function parse(argv: string[]) {
         return { command, values: { ...values, email: values.email } } as const;
       }
       case 'db:seed':
+        parseArgs({ args, strict: true, options: {} });
+        return { command } as const;
+      case 'mfa:reset': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: { email: { type: 'string' }, reason: { type: 'string' } },
+        });
+        if (values.email === undefined || values.reason === undefined) {
+          throw new CliError('mfa:reset needs --email and --reason.', 2);
+        }
+        return { command, values: { email: values.email, reason: values.reason } } as const;
+      }
+      case 'mfa:rotate-key':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
       case 'mfa:code': {
@@ -151,7 +173,9 @@ async function main(): Promise<void> {
 
   const env = loadEnvOrExit(appEnvSchema);
   const app = await NestFactory.createApplicationContext(
-    CliModule.forRoot(env, { queues: parsed.command === 'email:test' }),
+    CliModule.forRoot(env, {
+      queues: parsed.command === 'email:test' || parsed.command === 'mfa:reset',
+    }),
     {
       logger: ['error', 'warn'],
       abortOnError: false,
@@ -186,6 +210,12 @@ async function main(): Promise<void> {
         break;
       case 'mfa:code':
         await runMfaCode(app, env, { email: parsed.values.email }, { out });
+        break;
+      case 'mfa:reset':
+        await runMfaReset(app, parsed.values, { out });
+        break;
+      case 'mfa:rotate-key':
+        await runMfaRotateKey(app, { out });
         break;
       case 'email:test':
         await runEmailTest(app, env, { to: parsed.values.to }, { out });

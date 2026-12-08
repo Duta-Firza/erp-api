@@ -85,7 +85,8 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `WEB_PUSH_SUBJECT` | `mailto:` + the `MAIL_FROM` address | worker | The VAPID contact, a `mailto:` or `https:` URL (never localhost). |
 | `WEB_PUSH_ALLOWED_HOSTS` | — | API | Extra push service hosts, comma-separated, on top of `fcm.googleapis.com`, `push.services.mozilla.com`, `push.apple.com` and `notify.windows.com`. |
 | `MFA_ENCRYPTION_KEY` | a published development key outside production | API, worker, CLI | Encrypts TOTP secrets at rest (OPS-05, ADR 0016): 32 random bytes in base64 (`openssl rand -base64 32`). **A secret, required in production.** Back it up apart from the database backups: losing it disables every 2FA. |
-| `MFA_ENCRYPTION_KEY_PREVIOUS` | — | API, worker, CLI | The previous key during a rotation: rows it sealed still open. |
+| `MFA_ENCRYPTION_KEY_PREVIOUS` | — | API, worker, CLI | The previous key during a rotation: rows it sealed still open. Set it with the new `MFA_ENCRYPTION_KEY`, run `pnpm cli mfa:rotate-key`, then remove it. |
+| `MFA_ENFORCE_FOR_ADMINS` | `true` | API | Admin roles (any group role, `company_admin` or `hr_admin` in any company) must set up 2FA before using the API (`403 MFA_SETUP_REQUIRED` outside the setup allowlist). `false` is for local experiments only and is refused when `NODE_ENV=production`. |
 | `API_DOCS_ENABLED` | `true`, but `false` when `NODE_ENV=production` | API | Serve Swagger UI and the OpenAPI JSON at `/api/docs`. |
 
 ## Commands
@@ -124,6 +125,8 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
+| `pnpm cli mfa:reset --email <email> --reason "<text>"` | Resets a user's two-step verification like `POST /api/v1/group/users/{id}/mfa/reset` (the secret and recovery codes are deleted, every session is revoked, `user · mfa_reset` audited with the reason): the way back when the only Group Super Admin loses their phone and codes. Needs Redis (the user's email is queued). |
+| `pnpm cli mfa:rotate-key` | Re-encrypts every TOTP secret with `MFA_ENCRYPTION_KEY`, opening old rows with `MFA_ENCRYPTION_KEY_PREVIOUS`; audited as `user_mfa · rotate_key`. Exits with 1 when a secret opens with neither key (reset those users). |
 | `pnpm cli mfa:code --email <email>` | Prints the current two-step verification code of an account with 2FA (the seeded admins use the development secret), so local admins can sign in without an authenticator app. Reads only. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
 | `pnpm cli leave:reconcile [--company <code>]` | Runs the leave ledger reconciliation (LEV-03) for one or every company, prints the counts and errors, and exits with 1 when any error exists. |
@@ -301,7 +304,22 @@ single use. Wrong codes: 5 end a challenge (`401 MFA_CHALLENGE_INVALID`); 5 for 
 `LOGIN_FAILURE_WINDOW_MINUTES` lock the second factor for `LOGIN_LOCKOUT_MINUTES`
 (`429 TOO_MANY_ATTEMPTS`, `user · mfa_locked`, and the `account.security` notification); each counts
 toward `LOGIN_MAX_FAILURES_PER_IP`. Without Redis the step answers `503`. A recovery code sign-in
-notifies the user with the codes left. The `account.security` notification type (category `account`,
+notifies the user with the codes left. **Who must use it** (`MfaRequirement`, computed per request,
+never stored): any group role assignment, or `company_admin` or `hr_admin` in any company (active or
+archived, read across companies in the self context). While `MFA_ENFORCE_FOR_ADMINS` is on, such a
+user without 2FA is restricted by `AuthGuard` to the setup allowlist (`@MfaSetupAllowed()`:
+`getMe`, `logout`, `getMyMfa`, `startMfaSetup`, `confirmMfaSetup`; public routes need nothing) and
+every other route answers `403 MFA_SETUP_REQUIRED`; the role lookup runs only for users without 2FA.
+`/api/v1/me/mfa` (state; `totp/setup` with the QR code from `qrcode-generator` as an SVG data URL,
+15 minutes, 10 per hour; `totp/confirm`, which returns ten recovery codes once, marks the session
+`setup` and revokes the user's other sessions as `mfa_enabled`; `recovery-codes`; `disable`, refused
+with `409 MFA_REQUIRED_FOR_ROLE`) follows the recent sign-in rule: the password
+(`currentPassword`) is needed unless the session signed in less than 10 minutes ago
+(`CURRENT_PASSWORD_REQUIRED`, `CURRENT_PASSWORD_INVALID`, the password change throttle's counter).
+`POST /api/v1/group/users/{id}/mfa/reset` (`iam.user_mfa.reset`, a reason of 5 to 500 characters)
+deletes another user's factors and revokes every session (`mfa_reset`); `/me` has `mfa`, and the
+group user list and detail show each user's 2FA state (`?mfa=required_missing`). The daily
+`iam.sessions.purge` also deletes setups left pending for more than a day. The `account.security` notification type (category `account`,
 in the app and by email) has `emailLocked`: its email cannot be turned off
 (`422 NOTIFICATION_EMAIL_LOCKED`), and the settings report `email.locked: true`.
 
