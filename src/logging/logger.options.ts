@@ -56,8 +56,11 @@ export function basePinoOptions(settings: LogSettings, name: string): LoggerOpti
   };
 }
 
-/** Liveness probes run every few seconds. Logging them would only add noise. */
-const UNLOGGED_PATHS = new Set(['/api/health']);
+/**
+ * Liveness probes run every few seconds and the worker probe every few minutes (OPS-04). Logging
+ * them would only add noise.
+ */
+const UNLOGGED_PATHS = new Set(['/api/health', '/api/health/worker']);
 
 /**
  * pino-http options for the API. Fastify assigns the request ID (see `createFastifyAdapter`), and

@@ -38,11 +38,22 @@ describe('runtime role erp_app', () => {
     });
   });
 
-  it('cannot read the migration history', async () => {
+  it('reads the migration history for "Status sistem" (OPS-04) but cannot change it', async () => {
     await withClient(appUrl, async (client) => {
-      expect(await sqlStateOf(client.query('select * from drizzle.__drizzle_migrations'))).toBe(
+      const latest = await client.query(
+        'select created_at from drizzle.__drizzle_migrations order by id desc limit 1',
+      );
+      expect(latest.rowCount).toBe(1);
+      expect(await sqlStateOf(client.query('delete from drizzle.__drizzle_migrations'))).toBe(
         INSUFFICIENT_PRIVILEGE,
       );
+      expect(
+        await sqlStateOf(
+          client.query(
+            "insert into drizzle.__drizzle_migrations (hash, created_at) values ('x', 1)",
+          ),
+        ),
+      ).toBe(INSUFFICIENT_PRIVILEGE);
     });
   });
 

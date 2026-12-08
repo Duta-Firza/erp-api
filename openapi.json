@@ -86,6 +86,48 @@
         ]
       }
     },
+    "/api/health/worker": {
+      "get": {
+        "description": "Returns 200 when a worker wrote its heartbeat to Redis in the last 90 seconds (OPS-04), for the external uptime monitor. Not part of readiness: the API serves requests without the worker.",
+        "operationId": "getWorkerHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerHealth"
+                }
+              }
+            },
+            "description": "A worker is running."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerDownProblem"
+                }
+              }
+            },
+            "description": "WORKER_DOWN: no heartbeat in the last 90 seconds, or Redis did not answer."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Worker probe",
+        "tags": [
+          "health"
+        ]
+      }
+    },
     "/api/v1/approval-flows": {
       "get": {
         "description": "Each registered type with its steps (labels in the caller’s language), `isDefault` while the built-in default is in use, and warnings for steps that would fall back today.",
@@ -4159,6 +4201,38 @@
         "summary": "Group branding for the login page",
         "tags": [
           "org"
+        ]
+      }
+    },
+    "/api/v1/client-config": {
+      "get": {
+        "description": "The environment and, when SENTRY_WEB_DSN is set, the browser Sentry DSN and its traces sample rate. Without a DSN the web loads no Sentry code.",
+        "operationId": "getClientConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfig"
+                }
+              }
+            },
+            "description": "The configuration."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get the browser's runtime configuration",
+        "tags": [
+          "platform"
         ]
       }
     },
@@ -8328,6 +8402,48 @@
           }
         },
         "summary": "Update the group settings",
+        "tags": [
+          "group"
+        ]
+      }
+    },
+    "/api/v1/group/system-status": {
+      "get": {
+        "description": "The database, Redis, storage and SMTP, the worker, every queue and scheduled job, the versions and the integrations. Always 200: a failing dependency is reported as `down`. Each check times out after 2 seconds, and the result is cached for 10 seconds.",
+        "operationId": "getSystemStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            },
+            "description": "The status."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "FORBIDDEN: needs platform.system_status.read from a group role."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Get the system status",
         "tags": [
           "group"
         ]
@@ -21657,6 +21773,40 @@
         ],
         "type": "object"
       },
+      "ClientConfig": {
+        "description": "The browser's runtime monitoring configuration.",
+        "properties": {
+          "environment": {
+            "description": "development, test, staging or production.",
+            "type": "string"
+          },
+          "sentry": {
+            "description": "Null without SENTRY_WEB_DSN: the web then loads no Sentry code.",
+            "nullable": true,
+            "properties": {
+              "dsn": {
+                "description": "The browser project DSN (a public key).",
+                "type": "string"
+              },
+              "tracesSampleRate": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "dsn",
+              "tracesSampleRate"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "environment",
+          "sentry"
+        ],
+        "type": "object"
+      },
       "ClockEventKind": {
         "description": "`in` (Absen Masuk) or `out` (Absen Pulang).",
         "enum": [
@@ -29364,7 +29514,8 @@
           "people.directory.read",
           "people.employee.manage",
           "people.employee.read",
-          "platform.audit_log.read"
+          "platform.audit_log.read",
+          "platform.system_status.read"
         ],
         "type": "string"
       },
@@ -30601,6 +30752,453 @@
           "reason"
         ],
         "type": "object"
+      },
+      "SystemCheckStatus": {
+        "enum": [
+          "up",
+          "down",
+          "not_configured"
+        ],
+        "type": "string"
+      },
+      "SystemOverallStatus": {
+        "enum": [
+          "ok",
+          "degraded",
+          "down"
+        ],
+        "type": "string"
+      },
+      "SystemStatus": {
+        "description": "The state of the platform for \"Status sistem\".",
+        "properties": {
+          "api": {
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "release": {
+                "nullable": true,
+                "type": "string"
+              },
+              "startedAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "release",
+              "startedAt",
+              "node"
+            ],
+            "type": "object"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "dependencies": {
+            "properties": {
+              "database": {
+                "properties": {
+                  "latencyMs": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "migration": {
+                    "description": "The latest applied migration.",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "serverVersion": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/SystemCheckStatus"
+                  }
+                },
+                "required": [
+                  "status",
+                  "latencyMs",
+                  "serverVersion",
+                  "migration"
+                ],
+                "type": "object"
+              },
+              "redis": {
+                "properties": {
+                  "latencyMs": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "serverVersion": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/SystemCheckStatus"
+                  },
+                  "usedMemoryMb": {
+                    "nullable": true,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "status",
+                  "latencyMs",
+                  "serverVersion",
+                  "usedMemoryMb"
+                ],
+                "type": "object"
+              },
+              "smtp": {
+                "properties": {
+                  "checkedAt": {
+                    "description": "The worker's last SMTP check.",
+                    "format": "date-time",
+                    "nullable": true,
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "latencyMs": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/SystemCheckStatus"
+                  }
+                },
+                "required": [
+                  "status",
+                  "latencyMs",
+                  "checkedAt"
+                ],
+                "type": "object"
+              },
+              "storage": {
+                "properties": {
+                  "latencyMs": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/SystemCheckStatus"
+                  }
+                },
+                "required": [
+                  "status",
+                  "latencyMs"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "database",
+              "redis",
+              "storage",
+              "smtp"
+            ],
+            "type": "object"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "integrations": {
+            "properties": {
+              "errorTracking": {
+                "properties": {
+                  "api": {
+                    "type": "boolean"
+                  },
+                  "web": {
+                    "type": "boolean"
+                  },
+                  "worker": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "api",
+                  "worker",
+                  "web"
+                ],
+                "type": "object"
+              },
+              "geocoder": {
+                "enum": [
+                  "geoapify",
+                  "nominatim",
+                  "none"
+                ],
+                "type": "string"
+              },
+              "mfaEnforced": {
+                "type": "boolean"
+              },
+              "webPush": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "errorTracking",
+              "webPush",
+              "geocoder",
+              "mfaEnforced"
+            ],
+            "type": "object"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/SystemOverallStatus"
+          },
+          "queues": {
+            "items": {
+              "properties": {
+                "active": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "delayed": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "failed": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "oldestWaitingSeconds": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "recentFailures": {
+                  "items": {
+                    "properties": {
+                      "attempts": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      "failedAt": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      "job": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "description": "First line, 300 characters, scrubbed.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "job",
+                      "failedAt",
+                      "attempts",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                "waiting": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "waiting",
+                "active",
+                "delayed",
+                "failed",
+                "oldestWaitingSeconds",
+                "recentFailures"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scheduledJobs": {
+            "items": {
+              "properties": {
+                "id": {
+                  "description": "The scheduler ID, for example leave.accrual.tick.",
+                  "type": "string"
+                },
+                "job": {
+                  "type": "string"
+                },
+                "lastRun": {
+                  "nullable": true,
+                  "properties": {
+                    "durationMs": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "finishedAt": {
+                      "format": "date-time",
+                      "nullable": true,
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "running",
+                        "ok",
+                        "failed"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "startedAt",
+                    "finishedAt",
+                    "status",
+                    "durationMs"
+                  ],
+                  "type": "object"
+                },
+                "nextRunAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "overdue": {
+                  "type": "boolean"
+                },
+                "queue": {
+                  "type": "string"
+                },
+                "schedule": {
+                  "properties": {
+                    "pattern": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pattern",
+                    "timezone"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "queue",
+                "job",
+                "schedule",
+                "nextRunAt",
+                "lastRun",
+                "overdue"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "worker": {
+            "properties": {
+              "instances": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "lastHeartbeatAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "release": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "release",
+                    "startedAt",
+                    "lastHeartbeatAt"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "status": {
+                "$ref": "#/components/schemas/SystemWorkerStatus"
+              }
+            },
+            "required": [
+              "status",
+              "instances"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "overall",
+          "environment",
+          "api",
+          "worker",
+          "dependencies",
+          "queues",
+          "scheduledJobs",
+          "integrations"
+        ],
+        "type": "object"
+      },
+      "SystemWorkerStatus": {
+        "enum": [
+          "up",
+          "late",
+          "down"
+        ],
+        "type": "string"
       },
       "TeamAttendance": {
         "properties": {
@@ -32132,6 +32730,92 @@
           "name",
           "type",
           "archived"
+        ],
+        "type": "object"
+      },
+      "WorkerDownProblem": {
+        "description": "No worker heartbeat in the last 90 seconds.",
+        "properties": {
+          "code": {
+            "description": "Stable, machine-readable UPPER_SNAKE_CASE error code.",
+            "example": "VALIDATION_FAILED",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation of this occurrence.",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Invalid fields. Present on validation problems only.",
+            "items": {
+              "$ref": "#/components/schemas/ProblemFieldError"
+            },
+            "type": "array"
+          },
+          "instance": {
+            "description": "Path of the request that caused the problem.",
+            "example": "/api/v1/leave-requests",
+            "type": "string"
+          },
+          "lastHeartbeatSeconds": {
+            "description": "Age of the newest heartbeat; null when there is none.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "requestId": {
+            "description": "Correlation ID, also sent in the X-Request-Id response header.",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status code.",
+            "maximum": 599,
+            "minimum": 400,
+            "type": "integer"
+          },
+          "title": {
+            "description": "Short, human-readable summary of the problem type.",
+            "type": "string"
+          },
+          "type": {
+            "description": "URI reference that identifies the problem type.",
+            "example": "/problems/validation-failed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail",
+          "instance",
+          "requestId",
+          "lastHeartbeatSeconds"
+        ],
+        "type": "object"
+      },
+      "WorkerHealth": {
+        "description": "A worker wrote a heartbeat in the last 90 seconds.",
+        "properties": {
+          "lastHeartbeatSeconds": {
+            "description": "Age of the newest heartbeat.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ok"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "lastHeartbeatSeconds"
         ],
         "type": "object"
       }

@@ -1,4 +1,4 @@
-import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { InjectQueue, OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import {
   Injectable,
   Logger,
@@ -7,11 +7,12 @@ import {
 } from '@nestjs/common';
 import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { APPROVALS_QUEUE, ApprovalsJob, HOURLY } from './approvals-jobs';
 import { ApprovalsRuns } from './approvals-runs';
 
 @Processor(APPROVALS_QUEUE)
-export class ApprovalsProcessor extends WorkerHost {
+export class ApprovalsProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(ApprovalsProcessor.name);
 
   constructor(private readonly runs: ApprovalsRuns) {

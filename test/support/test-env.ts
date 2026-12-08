@@ -38,4 +38,9 @@ export const TEST_ENV: AppEnv = {
   // turn enforcement on.
   MFA_ENFORCE_FOR_ADMINS: false,
   API_DOCS_ENABLED: true,
+  // OPS-04: no Sentry in tests unless a test sets a DSN and its own transport.
+  APP_ENVIRONMENT: 'test',
+  SENTRY_SAMPLE_RATE: 1,
+  SENTRY_TRACES_SAMPLE_RATE: 0,
+  SENTRY_WEB_TRACES_SAMPLE_RATE: 0,
 };

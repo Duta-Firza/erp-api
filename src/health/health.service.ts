@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { WorkerHeartbeats } from '../monitoring/worker-heartbeats';
 import { DatabaseHealthIndicator, RedisHealthIndicator } from './health.indicators';
 import type { DependencyCheck, ReadinessChecks } from './health.schemas';
 
 /** A readiness check slower than this counts as down, so probes never hang. */
 export const READINESS_CHECK_TIMEOUT_MS = 2_000;
+/** The worker probe passes when the newest heartbeat is at most this old (OPS-04). */
+export const WORKER_HEARTBEAT_MAX_AGE_SECONDS = 90;
 
 export interface Readiness {
   readonly ready: boolean;
@@ -17,7 +20,23 @@ export class HealthService {
   constructor(
     private readonly database: DatabaseHealthIndicator,
     private readonly redis: RedisHealthIndicator,
+    private readonly heartbeats: WorkerHeartbeats,
   ) {}
+
+  /** Age of the newest worker heartbeat in seconds, or null without one (or without Redis). */
+  async lastWorkerHeartbeatSeconds(now: Date = new Date()): Promise<number | null> {
+    try {
+      const [newest] = await withTimeout(this.heartbeats.list(), READINESS_CHECK_TIMEOUT_MS);
+      return newest === undefined
+        ? null
+        : Math.max(0, Math.floor((now.getTime() - Date.parse(newest.heartbeat.at)) / 1000));
+    } catch (error) {
+      this.logger.warn(
+        `Worker probe could not read the heartbeats: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
 
   async readiness(): Promise<Readiness> {
     const [database, redis] = await Promise.all([

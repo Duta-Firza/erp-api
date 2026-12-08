@@ -401,6 +401,7 @@ describe('enforcement for admin roles', () => {
       'getHealth',
       'getHealthReady',
       'getBranding',
+      'getClientConfig',
       'login',
       'verifyMfa',
       'requestPasswordReset',

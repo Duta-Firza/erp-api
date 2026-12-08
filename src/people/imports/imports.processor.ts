@@ -1,4 +1,4 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { and, eq } from 'drizzle-orm';
@@ -9,6 +9,7 @@ import {
 } from '../../common/context/request-context';
 import { DbContext } from '../../db/db-context';
 import { employeeImports } from '../../db/schema';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { EmployeeImportRunner, ImportNotReadyError } from './employee-import-runner';
 import { IMPORTS_QUEUE, ImportJob, type ImportJobData } from './imports.queue';
 
@@ -18,7 +19,7 @@ import { IMPORTS_QUEUE, ImportJob, type ImportJobData } from './imports.queue';
  * (`created_by` and the audit actor), as when they add an employee by hand.
  */
 @Processor(IMPORTS_QUEUE, { concurrency: 1 })
-export class ImportsProcessor extends WorkerHost {
+export class ImportsProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(ImportsProcessor.name);
 
   constructor(

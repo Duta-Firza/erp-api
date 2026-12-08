@@ -2,6 +2,7 @@ import {
   CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutBucketCorsCommand,
@@ -161,6 +162,18 @@ export class ObjectStorage implements OnApplicationShutdown {
       if (!isNotFound(error)) {
         throw this.unavailable('delete', error);
       }
+    }
+  }
+
+  /**
+   * `HeadBucket`, for "Status sistem" (OPS-04): resolves when the bucket answers, throws
+   * {@link StorageUnavailableError} otherwise (or when storage is not configured).
+   */
+  async checkBucket(): Promise<void> {
+    try {
+      await this.require().send(new HeadBucketCommand({ Bucket: this.bucket }));
+    } catch (error) {
+      throw this.unavailable('head bucket', error);
     }
   }
 

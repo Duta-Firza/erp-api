@@ -51,6 +51,10 @@ const defaults = {
   MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
   MFA_ENFORCE_FOR_ADMINS: true,
   API_DOCS_ENABLED: true,
+  APP_ENVIRONMENT: 'development',
+  SENTRY_SAMPLE_RATE: 1,
+  SENTRY_TRACES_SAMPLE_RATE: 0,
+  SENTRY_WEB_TRACES_SAMPLE_RATE: 0,
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -336,6 +340,57 @@ describe('reverse geocoding settings (ATT-05)', () => {
         GEOCODER_RATE_PER_SECOND: '5',
       }),
     ).toMatchObject({ GEOCODER_PROVIDER: 'nominatim', GEOCODER_RATE_PER_SECOND: 5 });
+  });
+});
+
+describe('monitoring settings (OPS-04)', () => {
+  it('defaults the environment to NODE_ENV and keeps an explicit one', () => {
+    expect(parseEnv(appEnvSchema, validEnv).APP_ENVIRONMENT).toBe('development');
+    expect(
+      parseEnv(appEnvSchema, { ...validEnv, ...productionMail, NODE_ENV: 'production' })
+        .APP_ENVIRONMENT,
+    ).toBe('production');
+    expect(
+      parseEnv(appEnvSchema, {
+        ...validEnv,
+        ...productionMail,
+        NODE_ENV: 'production',
+        APP_ENVIRONMENT: 'staging',
+      }).APP_ENVIRONMENT,
+    ).toBe('staging');
+  });
+
+  it('parses the DSNs, the release and the sample rates', () => {
+    expect(
+      parseEnv(appEnvSchema, {
+        ...validEnv,
+        APP_RELEASE: '0123456789ab',
+        SENTRY_DSN: 'https://public@o1.ingest.de.sentry.io/2',
+        SENTRY_WEB_DSN: 'https://web@o1.ingest.de.sentry.io/3',
+        SENTRY_SAMPLE_RATE: '0.5',
+        SENTRY_WEB_TRACES_SAMPLE_RATE: '0.1',
+      }),
+    ).toMatchObject({
+      APP_RELEASE: '0123456789ab',
+      SENTRY_DSN: 'https://public@o1.ingest.de.sentry.io/2',
+      SENTRY_WEB_DSN: 'https://web@o1.ingest.de.sentry.io/3',
+      SENTRY_SAMPLE_RATE: 0.5,
+      SENTRY_TRACES_SAMPLE_RATE: 0,
+      SENTRY_WEB_TRACES_SAMPLE_RATE: 0.1,
+    });
+  });
+
+  it('refuses a DSN without a key, an unknown environment and rates outside 0 to 1', () => {
+    expect(
+      problemsOf(() =>
+        parseEnv(appEnvSchema, {
+          ...validEnv,
+          SENTRY_DSN: 'https://o1.ingest.de.sentry.io/2',
+          APP_ENVIRONMENT: 'qa',
+          SENTRY_TRACES_SAMPLE_RATE: '2',
+        }),
+      ).map((problem) => problem.split(':', 1)[0]),
+    ).toEqual(['APP_ENVIRONMENT', 'SENTRY_DSN', 'SENTRY_TRACES_SAMPLE_RATE']);
   });
 });
 

@@ -63,6 +63,10 @@ export const PERMISSIONS = {
     description: 'Assign and remove group roles',
   },
   'platform.audit_log.read': { scope: 'company', description: 'View the audit log' },
+  'platform.system_status.read': {
+    scope: 'group',
+    description: 'View the system status: dependencies, queues, scheduled jobs and versions',
+  },
   'org.company_settings.read': {
     scope: 'company',
     description: 'Read the company settings (work week, timezone, default language)',

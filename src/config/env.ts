@@ -32,6 +32,17 @@ const aes256Key = z
   .refine((value) => isBase64Key(value, 32), {
     error: 'must be 32 random bytes in base64 (openssl rand -base64 32)',
   });
+/** A share between 0 and 1 (Sentry sample rates). */
+const rate = (fallback: number) => z.coerce.number().min(0).max(1).default(fallback);
+/** A Sentry DSN: `https://<key>@<host>/<project>`. A secret-free public key, still never logged. */
+const sentryDsn = z
+  .url({ protocol: /^https?$/, error: 'must be a Sentry DSN (https://<key>@<host>/<project>)' })
+  .refine((value) => new URL(value).username !== '', {
+    error: 'must be a Sentry DSN (https://<key>@<host>/<project>)',
+  });
+/** Where the deployment runs: shown on "Status sistem", in every log line and in Sentry (OPS-04). */
+export const APP_ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const;
+export type AppEnvironment = (typeof APP_ENVIRONMENTS)[number];
 /**
  * Fastify's `trustProxy`: `true`, `false`, a number of hops, or a comma-separated list of proxy
  * addresses or CIDR ranges (for example the Docker network of the Caddy container).
@@ -167,6 +178,31 @@ export const envSchema = z.object({
    * production and off in production, so the full API surface is not published.
    */
   API_DOCS_ENABLED: z.stringbool().optional(),
+  /**
+   * OPS-04: `development`, `test`, `staging` or `production`. Defaults to `NODE_ENV`; staging runs
+   * with `NODE_ENV=production` and `APP_ENVIRONMENT=staging`.
+   */
+  APP_ENVIRONMENT: z.enum(APP_ENVIRONMENTS).optional(),
+  /** The git SHA of the build, set by the image build (OPS-01). Unset locally. */
+  APP_RELEASE: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9._-]{1,64}$/, { error: 'must be a git SHA or a short release name' })
+    .optional(),
+  /** The Sentry DSN of the API and the worker (ADR 0015). Without it the SDK stays off. */
+  SENTRY_DSN: sentryDsn.optional(),
+  /** Overrides the Sentry environment (default `APP_ENVIRONMENT`). */
+  SENTRY_ENVIRONMENT: z.string().trim().min(1).max(64).optional(),
+  /** Overrides the Sentry release (default `erp-api@<APP_RELEASE>`). */
+  SENTRY_RELEASE: z.string().trim().min(1).max(200).optional(),
+  /** The share of error events sent. */
+  SENTRY_SAMPLE_RATE: rate(1),
+  /** Performance tracing of the API and the worker. Off by default. */
+  SENTRY_TRACES_SAMPLE_RATE: rate(0),
+  /** The browser project's DSN, handed to the web by `GET /api/v1/client-config`. */
+  SENTRY_WEB_DSN: sentryDsn.optional(),
+  /** Browser tracing, handed to the web with the DSN. Off by default. */
+  SENTRY_WEB_TRACES_SAMPLE_RATE: rate(0),
 });
 
 /**
@@ -308,6 +344,7 @@ export const appEnvSchema = envSchema
       env.GEOCODER_PROVIDER ?? (env.GEOCODER_API_KEY === undefined ? 'none' : 'geoapify'),
     MFA_ENCRYPTION_KEY: env.MFA_ENCRYPTION_KEY ?? DEVELOPMENT_MFA_ENCRYPTION_KEY,
     API_DOCS_ENABLED: env.API_DOCS_ENABLED ?? env.NODE_ENV !== 'production',
+    APP_ENVIRONMENT: env.APP_ENVIRONMENT ?? env.NODE_ENV,
   }));
 
 /** Whether `value` is canonical base64 of exactly `bytes` bytes. */

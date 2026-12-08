@@ -1,8 +1,9 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import {
   EMAIL_QUEUE,
   EmailJob,
@@ -23,7 +24,7 @@ type EmailJobRecord = Job<EmailJobData | FailedEmailJobData, EmailJobResult>;
  * kept failed job holds no token and no body. Logs never carry the body or the template data.
  */
 @Processor(EMAIL_QUEUE, { concurrency: 4 })
-export class EmailProcessor extends WorkerHost {
+export class EmailProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(EmailProcessor.name);
 
   constructor(

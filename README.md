@@ -88,6 +88,15 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `MFA_ENCRYPTION_KEY_PREVIOUS` | — | API, worker, CLI | The previous key during a rotation: rows it sealed still open. Set it with the new `MFA_ENCRYPTION_KEY`, run `pnpm cli mfa:rotate-key`, then remove it. |
 | `MFA_ENFORCE_FOR_ADMINS` | `true` | API | Admin roles (any group role, `company_admin` or `hr_admin` in any company) must set up 2FA before using the API (`403 MFA_SETUP_REQUIRED` outside the setup allowlist). `false` is for local experiments only and is refused when `NODE_ENV=production`. |
 | `API_DOCS_ENABLED` | `true`, but `false` when `NODE_ENV=production` | API | Serve Swagger UI and the OpenAPI JSON at `/api/docs`. |
+| `APP_ENVIRONMENT` | `NODE_ENV` | API, worker | OPS-04: `development`, `test`, `staging` or `production`. Shown on "Status sistem", handed to the web by `GET /api/v1/client-config`, and the default Sentry environment. Staging runs with `NODE_ENV=production` and `APP_ENVIRONMENT=staging`. |
+| `APP_RELEASE` | — | API, worker | The git SHA of the build, set by the image build (OPS-01). Shown on "Status sistem" and in the worker heartbeat; the default Sentry release is `erp-api@<APP_RELEASE>`. |
+| `SENTRY_DSN` | — | API, worker | The `bilo-api` Sentry project (OPS-04, ADR 0015). Without it error tracking is off. Shown only as on or off. |
+| `SENTRY_ENVIRONMENT` | `APP_ENVIRONMENT` | API, worker | Overrides the Sentry environment. |
+| `SENTRY_RELEASE` | `erp-api@<APP_RELEASE>` | API, worker | Overrides the Sentry release. |
+| `SENTRY_SAMPLE_RATE` | `1` | API, worker | The share of error events sent, 0 to 1. |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0` | API, worker | Performance tracing, 0 to 1. Off by default. |
+| `SENTRY_WEB_DSN` | — | API | The `bilo-web` project DSN, handed to the browser at runtime by `GET /api/v1/client-config`, so one web build serves every environment. Without it the web loads no Sentry code. |
+| `SENTRY_WEB_TRACES_SAMPLE_RATE` | `0` | API | Browser tracing, 0 to 1, handed to the web with the DSN. |
 
 ## Commands
 
@@ -165,6 +174,9 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 |---|---|
 | `GET /api/health` | Liveness. Always `200 {"status":"ok"}` while the process runs. Checks nothing. |
 | `GET /api/health/ready` | Readiness. `select 1` as `erp_app` and Redis `PING`. `200` with per-check results, or `503` problem+json with the same `checks`. |
+| `GET /api/health/worker` | Public worker probe (OPS-04), unlogged and `no-store`: `200 { status: 'ok', lastHeartbeatSeconds }` when a worker heartbeat is at most 90 seconds old, else `503 WORKER_DOWN` with `lastHeartbeatSeconds` (null without any). Not part of readiness. |
+| `GET /api/v1/client-config` | Public (OPS-04), `Cache-Control: public, max-age=300`: `{ environment, sentry: { dsn, tracesSampleRate } \| null }`, the browser's monitoring configuration. |
+| `GET /api/v1/group/system-status` | "Status sistem" (OPS-04, `platform.system_status.read` from a group role): the database, Redis, storage and SMTP, the worker, every queue (counts, oldest waiting job, last five failures with scrubbed reasons) and scheduled job (schedule, last run, next run, overdue), versions and integrations. Always `200`; each check times out after 2 seconds; cached 10 seconds in `erp:status:cache`. |
 | `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
 | `POST /api/v1/auth/password-reset/request` | Public (IAM-02). `{ email }` → always `202` with no body; the worker emails a 30-minute link `<APP_ORIGIN>/reset-password#token=…` to an active account. 3 requests per email and 20 per IP per hour are queued; more still answer `202`. `503` when Redis is down. |
@@ -524,6 +536,32 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
 - **Local development:** run `pnpm dev:worker`; emails arrive in Mailpit (UI and API on
   `http://localhost:8025` by default). `pnpm cli email:test --to you@example.test` checks the setup.
 
+## Monitoring
+
+`src/monitoring/` (OPS-04, ADR 0015) keeps the platform observable without server access.
+
+- **Worker heartbeat.** Every 30 seconds the worker writes `erp:worker:heartbeat:<host>:<pid>` (TTL
+  10 minutes) with its start time, version, release, the queues it consumes and its own SMTP check
+  (nodemailer `verify()`, every 5 minutes, 10-second timeout). A stopped worker removes its key; a
+  crashed one expires. `GET /api/health/worker` and "Status sistem" read it: up within 90 seconds,
+  late after, down without a key.
+- **Scheduled job runs.** Every processor extends `MonitoredWorkerHost`, which hands the worker's
+  `active`, `completed` and `failed` events to `JobMonitor`. A job created by a BullMQ job scheduler
+  carries the scheduler's ID; each run is recorded in the hash `erp:jobs:runs` (one field per
+  scheduler: `{ startedAt, finishedAt, status, durationMs }`), started on the first attempt and
+  finished `ok`, or `failed` when the last attempt fails. A scheduled job is **overdue** when its last
+  start is older than twice its interval, at most its interval plus two hours (2 hours for hourly
+  jobs, 30 minutes for the 15-minute reminder, 26 hours for daily ones), once the worker has run one
+  full interval.
+- **"Status sistem"** (`SystemStatusService`): `select 1`, the server version and the latest applied
+  migration (erp_app may read `drizzle.__drizzle_migrations`, migration `0059`), Redis `PING` and
+  `INFO`, S3 `HeadBucket`, SMTP from the newest heartbeat, and the 12 BullMQ queues and their job
+  schedulers through a dedicated, fail-fast Redis connection. Overall `down` when the database or
+  Redis is down; `degraded` when storage or SMTP is down, the worker is not up, a job is overdue, a
+  queue failed in the last 24 hours or a job has waited more than 15 minutes. Failure reasons are cut
+  to their first line and 300 characters and masked (`src/monitoring/scrub-text.ts`: emails, phone
+  numbers, coordinates, long tokens and `Bearer` values).
+
 ## File storage
 
 `src/platform/storage/` (PLT-02, ADR 0008): `ObjectStorage` talks to the S3-compatible store through
@@ -623,7 +661,10 @@ src/
                         (ObjectStorage, FilesService), StorageWorkerModule (files.cleanup);
                         files/: FilesModule (upload and download endpoints)
   redis/                RedisModule (ioredis), URL parsing
-  health/               /api/health and /api/health/ready
+  health/               /api/health, /api/health/ready and /api/health/worker
+  monitoring/           OPS-04: MonitoringCoreModule (heartbeats, job runs in Redis), MonitoringModule
+                        (client config, "Status sistem"), MonitoringWorkerModule (heartbeat,
+                        JobMonitor, MonitoredWorkerHost), the scrubber and the status rules
   jobs/                 BullMQ connection (API, worker, and the CLI's email:test) and the system queue
   openapi/              OpenAPI document, normalization, Swagger UI, `pnpm openapi` emitter
 migrations/             SQL migrations generated by drizzle-kit

@@ -1,7 +1,8 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { GeocodingService, type SweepResult } from '../geocoding/geocoding.service';
 import { ClockOutReminders, type ReminderRunResult } from '../reminders/clock-out-reminders';
 import {
@@ -15,7 +16,7 @@ import {
 import { LocationAnonymizer } from './location-anonymizer';
 
 @Processor(ATTENDANCE_QUEUE)
-export class AttendanceProcessor extends WorkerHost {
+export class AttendanceProcessor extends MonitoredWorkerHost {
   private readonly logger = new Logger(AttendanceProcessor.name);
 
   constructor(

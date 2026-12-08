@@ -1,7 +1,8 @@
-import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
+import { OnWorkerEvent, Processor } from '@nestjs/bullmq';
 import { Logger, type Type } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import { runWithContext, systemContext } from '../../common/context/request-context';
+import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
 import { type FillOutcome, GeocodingService } from '../geocoding/geocoding.service';
 import { ATTENDANCE_GEOCODE_QUEUE, type GeocodeEventJob, GeocodeJob } from './attendance-jobs';
 
@@ -9,7 +10,7 @@ import { ATTENDANCE_GEOCODE_QUEUE, type GeocodeEventJob, GeocodeJob } from './at
  * Fills clock event addresses (ATT-05, `attendance.geocode`). A provider error throws, so BullMQ
  * retries with backoff; an event not visible yet retries too.
  */
-export class GeocodeProcessorBase extends WorkerHost {
+export class GeocodeProcessorBase extends MonitoredWorkerHost {
   private readonly logger = new Logger('GeocodeProcessor');
 
   constructor(private readonly geocoding: GeocodingService) {

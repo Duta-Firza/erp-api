@@ -414,6 +414,13 @@
       "when": 1796745182920,
       "tag": "0058_user_mfa",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796747506619,
+      "tag": "0059_monitoring_status",
+      "breakpoints": true
     }
   ]
 }
