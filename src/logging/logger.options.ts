@@ -22,6 +22,11 @@ const SECRET_KEYS = [
   'apiKey',
   'authorization',
   'cookie',
+  // OPS-05: 2FA material.
+  'recoveryCode',
+  'recoveryCodes',
+  'otpauthUri',
+  'qrCodeSvg',
 ] as const;
 
 export const REDACT_PATHS: readonly string[] = [
