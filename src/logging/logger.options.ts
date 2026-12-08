@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { hostname } from 'node:os';
 import { type LoggerOptions, stdTimeFunctions } from 'pino';
 import type { Options as PinoHttpOptions } from 'pino-http';
+import { userIdOfRawRequest } from '../common/context/request-context';
 import type { AppEnv } from '../config/env';
 
 /** Keys whose values never reach the logs, at the top level and nested. */
@@ -33,16 +35,24 @@ export const REDACT_PATHS: readonly string[] = [
   ...SECRET_KEYS.map((key) => `*.${key}`),
 ];
 
-export type LogSettings = Pick<AppEnv, 'NODE_ENV' | 'LOG_LEVEL'>;
+export type LogSettings = Pick<AppEnv, 'NODE_ENV' | 'LOG_LEVEL'> &
+  Partial<Pick<AppEnv, 'APP_ENVIRONMENT' | 'APP_RELEASE'>>;
 
 /**
  * pino options shared by the API, the worker and the scripts: JSON lines with ISO UTC timestamps,
- * secrets redacted, and pretty output only in development.
+ * secrets redacted, `env` and `release` on every line (OPS-04), and pretty output only in
+ * development.
  */
 export function basePinoOptions(settings: LogSettings, name: string): LoggerOptions {
   return {
     name,
     level: settings.LOG_LEVEL,
+    base: {
+      pid: process.pid,
+      hostname: hostname(),
+      env: settings.APP_ENVIRONMENT ?? settings.NODE_ENV,
+      release: settings.APP_RELEASE ?? null,
+    },
     timestamp: stdTimeFunctions.isoTime,
     redact: { paths: [...REDACT_PATHS], censor: '[REDACTED]' },
     ...(settings.NODE_ENV === 'development'
@@ -71,6 +81,11 @@ export function httpLoggerOptions(settings: LogSettings, name: string): PinoHttp
     ...basePinoOptions(settings, name),
     quietReqLogger: true,
     customAttributeKeys: { reqId: 'requestId' },
+    // The signed-in user's ID on the request line (OPS-04), known once the guards have run.
+    customProps: (req: IncomingMessage) => {
+      const userId = userIdOfRawRequest(req);
+      return userId === null ? {} : { userId };
+    },
     autoLogging: { ignore: (req: IncomingMessage) => UNLOGGED_PATHS.has(pathOf(originalUrl(req))) },
     customLogLevel: (_req: IncomingMessage, res: ServerResponse, error?: Error) => {
       if (error || res.statusCode >= 500) {

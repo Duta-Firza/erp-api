@@ -114,6 +114,23 @@ export class QueueInspector implements OnApplicationShutdown {
     }));
   }
 
+  /** One job scheduler of a queue, or undefined when it does not exist. */
+  async scheduler(name: string, id: string): Promise<SchedulerSnapshot | undefined> {
+    const scheduler = await this.queue(name).getJobScheduler(id);
+    if (scheduler === undefined || scheduler === null) {
+      return undefined;
+    }
+    return {
+      id,
+      queue: name,
+      job: scheduler.name,
+      pattern: scheduler.pattern ?? null,
+      every: scheduler.every ?? null,
+      timezone: scheduler.tz ?? 'UTC',
+      nextRunAt: scheduler.next === undefined ? null : new Date(scheduler.next).toISOString(),
+    };
+  }
+
   async onApplicationShutdown(): Promise<void> {
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
     this.connection?.disconnect();

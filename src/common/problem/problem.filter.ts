@@ -1,5 +1,7 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { reportServerError } from '../../monitoring/sentry';
+import { requestContextOf } from '../context/request-context';
 import { ProblemException } from './problem.exception';
 import { toProblem } from './problem.mapper';
 import { PROBLEM_CONTENT_TYPE } from './problem.schema';
@@ -7,8 +9,9 @@ import { PROBLEM_CONTENT_TYPE } from './problem.schema';
 /**
  * The one global exception filter. Every error leaves the API as `application/problem+json`, including
  * unknown routes and errors Fastify raises before routing (malformed JSON, unsupported media types),
- * which Nest also passes to global filters. Unexpected server errors are logged with their stack and
- * returned without any internals.
+ * which Nest also passes to global filters. Unexpected server errors are logged with their stack,
+ * reported to Sentry when it is configured (OPS-04: the route pattern, request ID, company and user
+ * ID, never the request itself), and returned without any internals.
  */
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
@@ -31,6 +34,14 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       } else {
         this.logger.error({ exception }, 'Non-error value thrown while handling a request');
       }
+      const context = requestContextOf(request);
+      reportServerError(exception, {
+        requestId: String(request.id),
+        method: request.method,
+        route: request.routeOptions.url ?? null,
+        companyId: context.tenant?.companyId ?? null,
+        userId: context.actor.type === 'user' ? context.actor.userId : null,
+      });
     }
 
     if (reply.sent) {

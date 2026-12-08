@@ -380,6 +380,36 @@ function isPublicNominatim(url: string): boolean {
   return new URL(url).hostname.endsWith('nominatim.openstreetmap.org');
 }
 
+/**
+ * The settings `src/monitoring/instrument.ts` needs before anything else is imported (OPS-04). The
+ * entrypoints validate the full environment right after; an invalid one stops them there.
+ */
+export const monitoringEnvSchema = envSchema
+  .pick({
+    NODE_ENV: true,
+    APP_ENVIRONMENT: true,
+    APP_RELEASE: true,
+    SENTRY_DSN: true,
+    SENTRY_ENVIRONMENT: true,
+    SENTRY_RELEASE: true,
+    SENTRY_SAMPLE_RATE: true,
+    SENTRY_TRACES_SAMPLE_RATE: true,
+  })
+  .transform((env) => ({ ...env, APP_ENVIRONMENT: env.APP_ENVIRONMENT ?? env.NODE_ENV }));
+
+export type MonitoringEnv = z.output<typeof monitoringEnvSchema>;
+
+/** The monitoring settings from `process.env`, or `null` when they are invalid. */
+export function readMonitoringEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): MonitoringEnv | null {
+  try {
+    return parseEnv(monitoringEnvSchema, source);
+  } catch {
+    return null;
+  }
+}
+
 export const migrationEnvSchema = envSchema
   .pick({ NODE_ENV: true, LOG_LEVEL: true, DATABASE_MIGRATION_URL: true })
   .required({ DATABASE_MIGRATION_URL: true });

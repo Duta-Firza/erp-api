@@ -3,6 +3,7 @@ import { DiscoveryModule } from '@nestjs/core';
 import { EmailWorkerModule } from '../platform/email/email-worker.module';
 import { JobMonitor } from './job-monitor';
 import { MonitoringCoreModule } from './monitoring-core.module';
+import { QueueInspector } from './queue-inspector';
 import { WorkerHeartbeatService } from './worker-heartbeat.service';
 
 /**
@@ -12,7 +13,7 @@ import { WorkerHeartbeatService } from './worker-heartbeat.service';
 @Global()
 @Module({
   imports: [DiscoveryModule, MonitoringCoreModule, EmailWorkerModule],
-  providers: [JobMonitor, WorkerHeartbeatService],
+  providers: [JobMonitor, WorkerHeartbeatService, QueueInspector],
   exports: [JobMonitor],
 })
 export class MonitoringWorkerModule {}

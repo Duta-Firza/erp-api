@@ -429,6 +429,11 @@ The generator (`src/openapi/`) keeps names stable for the client:
   to every log line of the request and included in problem bodies.
 - **Logging.** pino JSON lines, pretty in development. Authorization headers, cookies and
   password- or token-like fields are redacted. Request logs contain the path without the query string.
+  Every line carries `env` and `release` (OPS-04), and request lines the signed-in user's `userId`.
+  Logs never hold names, email addresses (only a hash), phone numbers, coordinates, bodies, query
+  strings, cookies, tokens or notification texts: `test/integration/log-hygiene.int.spec.ts` signs in,
+  clocks in, requests and approves leave on the seeded data and checks every line of the API and the
+  worker.
 - **Database roles.** The app connects as `erp_app` (no `BYPASSRLS`, owns nothing). Migrations run as
   `erp_owner`. The pool and the Redis client connect lazily, so the API starts while they are down.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the API stops accepting requests and finishes in-flight
@@ -553,6 +558,20 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
   start is older than twice its interval, at most its interval plus two hours (2 hours for hourly
   jobs, 30 minutes for the 15-minute reminder, 26 hours for daily ones), once the worker has run one
   full interval.
+- **Sentry** (ADR 0015, `@sentry/node`): `src/monitoring/instrument.ts` is the first import of
+  `main.ts` and `worker.ts` and starts the SDK only when `SENTRY_DSN` is set; development has none.
+  `dataCollection` collects nothing personal (no user info, cookies, bodies, query strings, headers but
+  `user-agent` and `x-request-id`, database parameters, queue payloads or local variables), and every
+  event, transaction and breadcrumb passes `scrub-event.ts`: the request keeps its method and path,
+  the user is `{ id }`, URLs lose their query and fragment, messages, source lines and `extra` are
+  masked, only allowlisted tags and runtime contexts stay, console breadcrumbs are dropped.
+  `ProblemDetailsFilter` reports unexpected `5xx` errors only (never a `ProblemException` or a
+  `4xx`) with the route pattern, `requestId`, `companyId`, `service` and the user ID. In the worker,
+  `JobMonitor` reports a job that fails on its last attempt (tags `queue`, `job`, `attempts`, a
+  fingerprint, no job data), worker `error` events at most once per 5 minutes per queue, and sends
+  each scheduled run's cron check-ins (`in_progress`, then `ok` or `error`), upserting the monitor
+  (slug from the scheduler ID, crontab and timezone, 5-minute margin, 10 or 30 minutes maximum
+  runtime, alert after 2 or 1 failures).
 - **"Status sistem"** (`SystemStatusService`): `select 1`, the server version and the latest applied
   migration (erp_app may read `drizzle.__drizzle_migrations`, migration `0059`), Redis `PING` and
   `INFO`, S3 `HeadBucket`, SMTP from the newest heartbeat, and the 12 BullMQ queues and their job

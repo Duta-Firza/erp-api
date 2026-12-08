@@ -199,15 +199,24 @@ export class SystemStatusService {
       const version = await this.pool.query<{ server_version: string }>(
         "select current_setting('server_version') as server_version",
       );
+      return {
+        serverVersion: version.rows[0]?.server_version ?? 'unknown',
+        migration: await this.latestMigration(),
+      };
+    });
+  }
+
+  /** The latest applied migration, or null when the history cannot be read (no grant yet). */
+  private async latestMigration(): Promise<string | null> {
+    try {
       const latest = await this.pool.query<{ created_at: string }>(
         'select created_at::text as created_at from drizzle.__drizzle_migrations order by id desc limit 1',
       );
       const createdAt = latest.rows[0]?.created_at;
-      return {
-        serverVersion: version.rows[0]?.server_version ?? 'unknown',
-        migration: createdAt === undefined ? null : this.migrationTag(Number(createdAt)),
-      };
-    });
+      return createdAt === undefined ? null : this.migrationTag(Number(createdAt));
+    } catch {
+      return null;
+    }
   }
 
   private checkRedis(): Promise<

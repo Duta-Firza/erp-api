@@ -1,3 +1,5 @@
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import { Writable } from 'node:stream';
 import { pino } from 'pino';
 import { describe, expect, it } from 'vitest';
@@ -63,6 +65,51 @@ describe('basePinoOptions', () => {
     expect(basePinoOptions({ NODE_ENV: 'test', LOG_LEVEL: 'info' }, 'x')).not.toHaveProperty(
       'transport',
     );
+  });
+});
+
+describe('OPS-04 log fields', () => {
+  it('writes env and release on every line', () => {
+    const { lines, stream } = captureLogs();
+    pino(
+      basePinoOptions(
+        {
+          NODE_ENV: 'production',
+          LOG_LEVEL: 'info',
+          APP_ENVIRONMENT: 'staging',
+          APP_RELEASE: 'abc123',
+        },
+        'erp-worker',
+      ),
+      stream,
+    ).info('x');
+    expect(lines[0]).toMatchObject({
+      name: 'erp-worker',
+      env: 'staging',
+      release: 'abc123',
+      pid: process.pid,
+      hostname: expect.any(String),
+    });
+  });
+
+  it('falls back to NODE_ENV and a null release', () => {
+    const { lines, stream } = captureLogs();
+    pino(basePinoOptions({ NODE_ENV: 'test', LOG_LEVEL: 'info' }, 'x'), stream).info('x');
+    expect(lines[0]).toMatchObject({ env: 'test', release: null });
+  });
+
+  it('adds no userId to a request without a signed-in user', () => {
+    const options = httpLoggerOptions({ NODE_ENV: 'production', LOG_LEVEL: 'info' }, 'erp-api');
+    const customProps = options.customProps;
+    expect(typeof customProps).toBe('function');
+    if (typeof customProps === 'function') {
+      expect(
+        customProps(
+          new IncomingMessage(new Socket()),
+          new ServerResponse(new IncomingMessage(new Socket())),
+        ),
+      ).toEqual({});
+    }
   });
 });
 

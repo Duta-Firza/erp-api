@@ -42,6 +42,13 @@ class ProbeController {
     throw new Error('connection to db-internal:5432 failed for password=hunter2');
   }
 
+  /** OPS-04: an unexpected error whose message quotes personal data, after reading a body. */
+  @Post('crash')
+  crashWithBody(@Body() body: unknown): never {
+    const email = typeof body === 'object' && body !== null && 'email' in body ? body.email : '';
+    throw new Error(`Could not notify ${String(email)} at 081234567890 near -6.200012,106.816666`);
+  }
+
   @Get('problem')
   problem(): never {
     throw new ProblemException({ status: 409, code: 'PROBE_CONFLICT', detail: 'Probe conflict.' });
