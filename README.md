@@ -97,6 +97,8 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `SENTRY_TRACES_SAMPLE_RATE` | `0` | API, worker | Performance tracing, 0 to 1. Off by default. |
 | `SENTRY_WEB_DSN` | — | API | The `bilo-web` project DSN, handed to the browser at runtime by `GET /api/v1/client-config`, so one web build serves every environment. Without it the web loads no Sentry code. |
 | `SENTRY_WEB_TRACES_SAMPLE_RATE` | `0` | API | Browser tracing, 0 to 1, handed to the web with the DSN. |
+| `SLOW_REQUEST_MS` | `1000` | API | OPS-07: a request slower than this (1 to 60,000 ms) writes one `warn` line "slow request" with `requestId`, `method`, `route` (the pattern), `status`, `durationMs` and `userId`. |
+| `SLOW_QUERY_MS` | `500` | API, worker | OPS-07: a database statement slower than this (1 to 60,000 ms) writes one `warn` line "slow query" with `requestId` or `job`, `durationMs` and the statement cut to 500 characters, with its placeholders and never its values. |
 
 ## Commands
 
@@ -452,7 +454,14 @@ The generator (`src/openapi/`) keeps names stable for the client:
   Logs never hold names, email addresses (only a hash), phone numbers, coordinates, bodies, query
   strings, cookies, tokens or notification texts. Drizzle puts a failed query's parameter values into
   its error message (`params: …`): the `err` serializer and a log hook strip them (and the `params`
-  field) from every line, and the Sentry scrubber does the same. `test/integration/log-hygiene.int.spec.ts` signs in,
+  field) from every line, and the Sentry scrubber does the same. Slow requests and statements
+  (OPS-07) are logged above `SLOW_REQUEST_MS` and `SLOW_QUERY_MS`: an `onResponse` hook
+  (`src/logging/slow-request.ts`) and a wrapper on every pool client's `query`
+  (`src/db/instrument-pool.ts`), which covers Drizzle, transactions and raw SQL alike.
+  `test/integration/query-plans.int.spec.ts` seeds 500 employees with 90 days of attendance, runs the
+  hot read paths (Today, my month, team today, my balances, the approvals inbox, notifications and
+  the count, the audit log) and checks that no large table is scanned sequentially and that every
+  statement runs in under 100 ms. `test/integration/log-hygiene.int.spec.ts` signs in,
   clocks in, requests and approves leave on the seeded data and checks every line of the API and the
   worker.
 - **Database roles.** The app connects as `erp_app` (no `BYPASSRLS`, owns nothing). Migrations run as

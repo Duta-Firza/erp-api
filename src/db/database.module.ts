@@ -4,6 +4,7 @@ import { Pool } from 'pg';
 import { APP_ENV } from '../config/config.module';
 import type { AppEnv } from '../config/env';
 import { DbContext } from './db-context';
+import { instrumentPool } from './instrument-pool';
 import * as schema from './schema';
 import { DATABASE, PG_POOL } from './tokens';
 
@@ -47,7 +48,12 @@ export function createDatabase(pool: Pool): Database {
     {
       provide: PG_POOL,
       inject: [APP_ENV],
-      useFactory: (env: AppEnv) => createPool(env.DATABASE_URL, 'erp-api'),
+      // OPS-07: every statement is timed, and a slow one is logged without its values.
+      useFactory: (env: AppEnv) =>
+        instrumentPool(createPool(env.DATABASE_URL, 'erp-api'), {
+          thresholdMs: env.SLOW_QUERY_MS,
+          logger: new Logger('SlowQuery'),
+        }),
     },
     {
       provide: DATABASE,

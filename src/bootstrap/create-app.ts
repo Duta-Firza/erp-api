@@ -1,13 +1,15 @@
 import type { IncomingMessage } from 'node:http';
 import fastifyCookie from '@fastify/cookie';
-import { VersioningType } from '@nestjs/common';
+import { Logger as NestLogger, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from '../app.module';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../common/http/request-id';
 import { registerSecurityHeaders } from '../common/http/security-headers';
+import { APP_ENV } from '../config/config.module';
 import type { AppEnv } from '../config/env';
+import { registerSlowRequestLog } from '../logging/slow-request';
 import { buildOpenApiDocument, setupApiDocs } from '../openapi/openapi';
 
 /** Every route lives under /api. Business routes add a version: /api/v1/... */
@@ -63,6 +65,12 @@ export function configureApp(app: NestFastifyApplication, options: ConfigureOpti
   });
   // OPS-05: security headers and `Cache-Control: no-store` on every /api response.
   registerSecurityHeaders(fastify);
+  // OPS-07: one "slow request" line per response slower than SLOW_REQUEST_MS.
+  registerSlowRequestLog(
+    fastify,
+    app.get<AppEnv>(APP_ENV).SLOW_REQUEST_MS,
+    new NestLogger('SlowRequest'),
+  );
   // Parses the `erp_session` cookie (IAM-01). Registered before Nest adds its routes.
   void fastify.register(fastifyCookie);
 

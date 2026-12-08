@@ -247,8 +247,11 @@ CI and by `test/http/openapi.http.spec.ts`). Feedback
 `feedback_attachment` file purpose in the new `group` scope (`files` gains `self_read` and
 `group_read`, `shared_read` covers the shared images only; the RLS guard accepts `owner_user_id` as
 the user column of `self_read`); the `platform.feedback.purge` job on the `system` queue
-(`SystemJobScheduler`); the `feedback` notification category. Setup, environment and conventions
-are in [README.md](README.md).
+(`SystemJobScheduler`); the `feedback` notification category. Slow logs (OPS-07):
+`SLOW_REQUEST_MS` (`src/logging/slow-request.ts`, an `onResponse` hook) and `SLOW_QUERY_MS`
+(`src/db/instrument-pool.ts`, wrapping every pool client's `query`; its optional observer feeds the
+query-plan test); never a query string or a parameter value. Setup, environment and
+conventions are in [README.md](README.md).
 
 ### Commands
 

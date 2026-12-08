@@ -55,6 +55,13 @@ class ProbeController {
     return { cached: true };
   }
 
+  /** OPS-07: a request slow enough for a low SLOW_REQUEST_MS. */
+  @Get('slow')
+  async slow() {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return { ok: true };
+  }
+
   @Get('problem')
   problem(): never {
     throw new ProblemException({ status: 409, code: 'PROBE_CONFLICT', detail: 'Probe conflict.' });

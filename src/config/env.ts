@@ -203,6 +203,10 @@ export const envSchema = z.object({
   SENTRY_WEB_DSN: sentryDsn.optional(),
   /** Browser tracing, handed to the web with the DSN. Off by default. */
   SENTRY_WEB_TRACES_SAMPLE_RATE: rate(0),
+  /** OPS-07: a request slower than this, in milliseconds, is logged as "slow request". */
+  SLOW_REQUEST_MS: positiveInt(1000, 60_000),
+  /** OPS-07: a database query slower than this, in milliseconds, is logged as "slow query". */
+  SLOW_QUERY_MS: positiveInt(500, 60_000),
 });
 
 /**

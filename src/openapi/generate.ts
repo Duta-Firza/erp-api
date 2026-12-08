@@ -47,6 +47,8 @@ const OFFLINE_ENV: AppEnv = {
   SENTRY_SAMPLE_RATE: 1,
   SENTRY_TRACES_SAMPLE_RATE: 0,
   SENTRY_WEB_TRACES_SAMPLE_RATE: 0,
+  SLOW_REQUEST_MS: 1000,
+  SLOW_QUERY_MS: 500,
 };
 
 /** Builds the API's OpenAPI document without a port, a database or Redis. */
