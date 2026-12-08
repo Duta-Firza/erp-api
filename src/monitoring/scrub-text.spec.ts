@@ -5,6 +5,7 @@ import {
   pathOfUrl,
   REASON_MAX_LENGTH,
   scrubReason,
+  stripQueryParams,
   stripUrl,
 } from './scrub-text';
 
@@ -37,6 +38,19 @@ describe('maskText', () => {
   it('leaves ordinary messages alone', () => {
     const message = 'connect ECONNREFUSED 127.0.0.1:5432 after 2026-12-08T03:00:00.000Z';
     expect(maskText(message)).toBe(message);
+  });
+});
+
+describe('stripQueryParams', () => {
+  it('removes the values of a failed query, up to the stack frames', () => {
+    expect(
+      stripQueryParams(
+        'Failed query: select 1 where email = $1\nparams: andi@example.test,Andi\n    at Query (pg.js:1:1)',
+      ),
+    ).toBe('Failed query: select 1 where email = $1\n    at Query (pg.js:1:1)');
+    expect(maskText('Failed query: update x set a = $1\nparams: Budi Santoso')).toBe(
+      'Failed query: update x set a = $1',
+    );
   });
 });
 

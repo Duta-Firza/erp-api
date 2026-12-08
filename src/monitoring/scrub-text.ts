@@ -20,12 +20,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * (`[coords]`), `Bearer` values (`Bearer [token]`) and long tokens (`[token]`). UUIDs stay.
  */
 export function maskText(value: string): string {
-  return value
+  return stripQueryParams(value)
     .replace(BEARER, 'Bearer [token]')
     .replace(EMAIL, '[email]')
     .replace(COORDINATE_PAIR, '[coords]')
     .replace(PHONE, '[phone]')
     .replace(LONG_TOKEN, (match) => (UUID.test(match) ? match : '[token]'));
+}
+
+/**
+ * Drizzle writes the parameter values of a failed query into the error's message
+ * (`Failed query: <sql>\nparams: <values>`), and the values are personal data. This removes the
+ * `params:` part, up to the stack frames that follow it; the SQL with its placeholders stays.
+ */
+export function stripQueryParams(text: string): string {
+  return text.replace(/\nparams: [\s\S]*?(?=\n {4}at |\ncaused by: |$)/g, '');
 }
 
 /** A URL without its query string and fragment, where tokens and search terms live. */
