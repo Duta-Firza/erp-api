@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
+import { greeting } from './layout';
 import { defineEmailTemplate } from './template';
 
 interface Copy {
   readonly subject: (companyName: string) => string;
-  readonly greeting: (fullName: string) => string;
   readonly body: (companyName: string, groupName: string) => string;
   readonly action: string;
   readonly expiry: (days: number) => string;
@@ -14,22 +15,20 @@ interface Copy {
 
 const COPY = {
   id: {
-    subject: (companyName) => `Anda diundang ke ${companyName}`,
-    greeting: (fullName) => `Halo ${fullName},`,
+    subject: (companyName) => `Kamu diundang ke ${companyName}`,
     body: (companyName, groupName) =>
-      `${companyName} mengundang Anda untuk menggunakan ERP ${groupName}. Aktifkan akun Anda dengan membuat kata sandi.`,
+      `${companyName} mengundangmu untuk memakai ${PRODUCT_NAME}, platform kerja ${groupName}. Yuk, aktifkan akunmu dengan membuat kata sandi.`,
     action: 'Aktifkan akun',
-    expiry: (days) => `Tautan ini berlaku selama ${days} hari dan hanya dapat digunakan sekali.`,
-    ignore: 'Jika Anda merasa tidak seharusnya menerima undangan ini, abaikan email ini.',
+    expiry: (days) => `Tautan ini berlaku ${days} hari dan hanya bisa dipakai sekali.`,
+    ignore: 'Kalau kamu merasa tidak seharusnya menerima undangan ini, abaikan saja email ini.',
   },
   en: {
-    subject: (companyName) => `You are invited to ${companyName}`,
-    greeting: (fullName) => `Hello ${fullName},`,
+    subject: (companyName) => `You're invited to ${companyName}`,
     body: (companyName, groupName) =>
-      `${companyName} invites you to use the ${groupName} ERP. Activate your account by choosing a password.`,
+      `${companyName} has invited you to ${PRODUCT_NAME}, the work platform of ${groupName}. Activate your account by choosing a password.`,
     action: 'Activate account',
-    expiry: (days) => `This link works for ${days} days and can be used once.`,
-    ignore: 'If you did not expect this invitation, ignore this email.',
+    expiry: (days) => `This link works for ${days} days and can only be used once.`,
+    ignore: "If you weren't expecting this invitation, you can ignore this email.",
   },
 } as const satisfies Record<Locale, Copy>;
 
@@ -49,7 +48,10 @@ export const invitationActivateTemplate = defineEmailTemplate({
     return {
       subject: copy.subject(data.companyName),
       heading: copy.subject(data.companyName),
-      paragraphs: [copy.greeting(data.fullName), copy.body(data.companyName, context.groupName)],
+      paragraphs: [
+        greeting(context.locale, data.fullName),
+        copy.body(data.companyName, context.groupName),
+      ],
       action: {
         label: copy.action,
         url: appUrl(context.appOrigin, '/activate', { token: data.token }),

@@ -385,8 +385,8 @@ describe('asking for a correction (ATT-12)', () => {
     expect(problem(refused)).toMatchObject({
       code: 'CORRECTION_CONFLICT',
       detail:
-        'Absensi hari ini sudah berubah sejak koreksi diajukan. Tolak koreksi ini dan minta ' +
-        'pegawai mengajukan ulang.',
+        'Absensi pada hari itu sudah berubah sejak koreksi diajukan. Tolak koreksi ini, lalu minta ' +
+        'pegawai tersebut mengajukan ulang.',
     });
     expect((await correctionRow(id))?.status).toBe('pending');
     const [instance] = await rows((tx) =>

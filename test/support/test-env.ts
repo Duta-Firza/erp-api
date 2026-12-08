@@ -29,7 +29,7 @@ export const TEST_ENV: AppEnv = {
   S3_ACCESS_KEY_ID: 'GK000000000000000000000000',
   S3_SECRET_ACCESS_KEY: 'test-secret-key',
   S3_FORCE_PATH_STYLE: true,
-  MAIL_FROM: 'Duta Firza ERP Test <no-reply@example.test>',
+  MAIL_FROM: 'BILO by Duta Firza Test <no-reply@example.test>',
   // ATT-05: no live geocoding provider in tests.
   GEOCODER_PROVIDER: 'none',
   GEOCODER_RATE_PER_SECOND: 2,

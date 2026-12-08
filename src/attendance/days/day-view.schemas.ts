@@ -25,7 +25,7 @@ export const attendanceDayFlagSchema = z.enum(ATTENDANCE_DAY_FLAGS).meta({
   id: 'AttendanceDayFlag',
   description:
     "The flags of a day: its events' flags (see AttendanceEventFlag), plus `clocked_on_leave` " +
-    '(clock events on a full day of leave, ATT-13: "Anda absen pada hari cuti").',
+    '(clock events on a full day of leave, ATT-13: "Kamu absen pada hari cuti").',
 });
 
 export const attendanceDaySchema = z

@@ -1,6 +1,6 @@
 # erp-api
 
-Backend API for the Duta Firza Group ERP.
+Backend API of BILO by Duta Firza, the Duta Firza Group ERP.
 
 This repository is a submodule of the superproject [Duta-Firza/erp](https://github.com/Duta-Firza/erp).
 The superproject holds all documentation, specs, the roadmap and the progress board. Clone the
@@ -65,7 +65,7 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `SMTP_PORT` | `1025` | worker | SMTP port (Mailpit's locally; follow `SMTP_PORT` in the superproject's `infra/.env`). |
 | `SMTP_SECURE` | `false` | worker | `true`: TLS from the start (port 465). `false`: plain, upgraded with STARTTLS when the server offers it. |
 | `SMTP_USER`, `SMTP_PASSWORD` | — | worker | SMTP credentials, both or neither. The password is never logged. |
-| `MAIL_FROM` | `Duta Firza ERP <no-reply@example.test>` outside production | worker | Sender of every email: an address or `Name <address>`. Required when `NODE_ENV=production`. |
+| `MAIL_FROM` | `BILO by Duta Firza <no-reply@example.test>` outside production | worker | Sender of every email: an address or `Name <address>`. Required when `NODE_ENV=production`. |
 | `S3_ENDPOINT` | `http://localhost:3900` outside production | API, worker, CLI | S3-compatible object storage (PLT-02, ADR 0008). Presigned URLs use it, so browsers must reach it. Required when `NODE_ENV=production`. |
 | `S3_REGION` | `garage` | API, worker, CLI | The store's region (`garage` for Garage). |
 | `S3_BUCKET` | `erp` | API, worker, CLI | The private bucket. |
@@ -454,10 +454,20 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
 
 - **Templates** are typed functions in `src/platform/email/templates/`, registered in
   `EMAIL_TEMPLATES`. Each has a zod schema for its data and writes `{ subject, heading, paragraphs,
-  action?, notes? }` from its own typed `id` and `en` copy (formal Indonesian, "Anda"). The shared
-  layout adds the group name (read from `group_settings` at send time) and the footer, escapes every
-  value in the HTML part, and writes a plain-text part with the same content. Links come from
-  `appUrl()`, which builds absolute URLs on `APP_ORIGIN` and puts secret tokens in the fragment.
+  action?, notes? }` from its own typed `id` and `en` copy. The shared layout adds the group name
+  (read from `group_settings` at send time), the greeting (`greeting()`) and the footer, escapes every
+  value in the HTML part, and writes a plain-text part with the same content. Buttons and links use
+  BILO Navy `#102D68`. Links come from `appUrl()`, which builds absolute URLs on `APP_ORIGIN` and
+  puts secret tokens in the fragment.
+- **Voice and product name** (BRD-01, BRD-02): Indonesian copy in emails, notifications and
+  localized problem details uses the friendly professional voice: "kamu" and "-mu", "bisa" rather
+  than "dapat", "sudah" rather than "telah", no "Silakan" or "Mohon", no emoji, and precise wording
+  for approvals, balances, attendance and security
+  ([voice-and-tone.md](https://github.com/Duta-Firza/erp/blob/main/docs/03-design/voice-and-tone.md)).
+  English follows the same tone. Copy that names the product uses `PRODUCT_NAME` ("BILO") or
+  `PRODUCT_FULL_NAME` ("BILO by Duta Firza") from `src/platform/branding/product.ts`, never the
+  literal name. `src/platform/branding/voice.spec.ts` fails on "Anda", "Silakan" or "Mohon" anywhere
+  in `src/`, and on the old name or private details in the rendered notifications and emails.
 - **Retries:** 5 attempts with exponential backoff (after 2, 4, 8 and 16 minutes, 30 minutes in all).
   Completed jobs are removed. Before a job fails for good, its data is replaced with the template name
   and the recipient, so the failed job (kept 7 days) holds no token and no body. Logs never carry the

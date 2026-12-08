@@ -26,15 +26,16 @@ describe('the notification email template', () => {
 
   it('renders the title, text and an absolute button in Indonesian and English', () => {
     const data = {
-      title: 'Persetujuan baru',
-      body: 'Budi Santoso mengajukan cuti.',
+      title: 'Perlu persetujuanmu',
+      body: 'Budi Santoso mengajukan cuti dan menunggu persetujuanmu.',
       path: '/df/approvals/1',
     };
     const id = renderEmail('notification', data, { ...context, locale: 'id' });
-    expect(id.subject).toBe('Persetujuan baru');
-    expect(id.text).toContain('Buka di aplikasi:\nhttps://erp.example.com/df/approvals/1');
+    expect(id.subject).toBe('Perlu persetujuanmu');
+    expect(id.text).toContain('Buka di BILO:\nhttps://erp.example.com/df/approvals/1');
+    expect(id.text).toContain('Kamu bisa mengubahnya di Akun saya → Notifikasi.');
     const en = renderEmail('notification', data, { ...context, locale: 'en' });
-    expect(en.text).toContain('Open in the app:\nhttps://erp.example.com/df/approvals/1');
+    expect(en.text).toContain('Open in BILO:\nhttps://erp.example.com/df/approvals/1');
     expect(en.text).toContain('My account → Notifications');
   });
 });

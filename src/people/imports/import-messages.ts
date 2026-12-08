@@ -47,12 +47,12 @@ export const IMPORT_MESSAGES = {
       manager_not_found:
         'Tidak ada pegawai aktif atau baris lain di file ini dengan nomor pegawai tersebut.',
       manager_invalid:
-        'Atasan tidak valid: pegawai itu sendiri, atau baris atasan yang tidak dapat diimpor.',
+        'Atasan tidak valid: pegawai itu sendiri, atau baris atasan yang tidak bisa diimpor.',
       manager_cycle: 'Atasan membentuk lingkaran pelaporan di dalam file ini.',
       contract_end_date_invalid:
         'Hanya untuk pegawai kontrak, percobaan, dan magang, dan tidak boleh sebelum tanggal bergabung.',
-      manager_not_set: 'Pegawai sudah diimpor, tetapi atasannya tidak dapat ditetapkan.',
-      not_imported: 'Baris ini tidak dapat diimpor.',
+      manager_not_set: 'Pegawai sudah diimpor, tapi atasannya tidak bisa ditetapkan.',
+      not_imported: 'Baris ini tidak bisa diimpor.',
     },
   },
   en: {

@@ -22,13 +22,13 @@ export const leaveHandoverAssignedType = defineNotificationType<z.infer<typeof h
     const dates = formatDateRange(payload.startDate, payload.endDate, locale);
     return locale === 'en'
       ? {
-          title: 'You are covering',
-          body: `You cover for ${payload.requesterName} on ${dates}.`,
+          title: "You're covering",
+          body: `You're covering for ${payload.requesterName} on ${dates}.`,
           path: 'leave',
         }
       : {
-          title: 'Anda ditunjuk sebagai pengganti',
-          body: `Anda ditunjuk sebagai pengganti ${payload.requesterName} pada ${dates}.`,
+          title: 'Kamu ditunjuk sebagai pengganti',
+          body: `Kamu ditunjuk sebagai pengganti ${payload.requesterName} pada ${dates}.`,
           path: 'leave',
         };
   },
@@ -61,19 +61,19 @@ export const leaveRequestRecountedType = defineNotificationType<z.infer<typeof r
           }
         : {
             title: 'Jumlah hari cuti berubah',
-            body: `${payload.leaveTypeName} Anda pada ${dates} kini ${payload.after} hari, bukan ${payload.before}.`,
+            body: `Cutimu (${payload.leaveTypeName}) pada ${dates} sekarang dihitung ${payload.after} hari, bukan ${payload.before}.`,
             path,
           };
     }
     return locale === 'en'
       ? {
           title: 'Leave recounted',
-          body: `The days of your leave on ${dates} changed after a holiday or schedule change.`,
+          body: `Your leave on ${dates} now counts a different number of days after a holiday or schedule change.`,
           path,
         }
       : {
           title: 'Jumlah hari cuti berubah',
-          body: `Jumlah hari cuti Anda pada ${dates} berubah karena perubahan hari libur atau jadwal.`,
+          body: `Jumlah hari cutimu pada ${dates} berubah karena ada perubahan hari libur atau jadwal.`,
           path,
         };
   },

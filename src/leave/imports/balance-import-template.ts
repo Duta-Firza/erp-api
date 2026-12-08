@@ -17,9 +17,9 @@ const COLUMN_HELP: Readonly<Record<BalanceImportColumn, string>> = {
   saldo:
     'Sisa cuti per tanggal mulai, termasuk saldo terbawa. Dari −365 sampai 365, kelipatan 0,5 (misalnya 6 atau 2,5).',
   saldo_terbawa:
-    'Bagian saldo yang terbawa dari tahun sebelumnya, dari 0 sampai saldo. Kosongkan bila tidak ada.',
+    'Bagian saldo yang terbawa dari tahun sebelumnya, dari 0 sampai saldo. Kosongkan kalau tidak ada.',
   terbawa_berlaku_sampai:
-    'Hari terakhir saldo terbawa dapat dipakai, tidak sebelum tanggal mulai. Kosongkan bila tidak hangus.',
+    'Hari terakhir saldo terbawa bisa dipakai, tidak sebelum tanggal mulai. Kosongkan kalau tidak hangus.',
   catatan: 'Catatan, paling banyak 500 karakter.',
 };
 
@@ -50,7 +50,7 @@ export async function xlsxBalanceTemplate(facts: BalanceTemplateFacts): Promise<
   const help: (string | { value: string; fontWeight: 'bold' } | null)[][] = [
     [bold('Petunjuk impor saldo awal cuti')],
     [
-      `Isi sisa cuti setiap pegawai per tanggal mulai cuti perusahaan (${facts.leaveStartDate}), satu pegawai dan jenis cuti per baris, paling banyak ${MAX_BALANCE_IMPORT_ROWS} baris dan 5 MB. Hapus baris contoh sebelum mengunggah.`,
+      `Isi sisa cuti setiap pegawai per tanggal mulai cuti perusahaan (${facts.leaveStartDate}), satu pegawai dan jenis cuti per baris, paling banyak ${MAX_BALANCE_IMPORT_ROWS} baris dan 5 MB. Jangan lupa hapus baris contoh sebelum mengunggah.`,
     ],
     [],
     [bold('Kolom'), bold('Wajib'), bold('Keterangan')],

@@ -281,8 +281,8 @@ export class MyNotificationSettingsController {
         title: locale === 'en' ? 'Test notification' : 'Notifikasi uji',
         body:
           locale === 'en'
-            ? 'Push notifications work on this device.'
-            : 'Notifikasi push berfungsi di perangkat ini.',
+            ? 'All set! Push notifications are working on this device.'
+            : 'Sip! Notifikasi push sudah berfungsi di perangkat ini.',
         url: '/account/notifications',
         tag: `test:${subscription.id}`,
       },

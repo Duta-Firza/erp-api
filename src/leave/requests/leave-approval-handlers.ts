@@ -65,7 +65,8 @@ const T = {
     elapsedValue: (a: string, b: string) => `${a} dari ${b} hari`,
     unavailable: 'Pengajuan tidak tersedia',
     days: (n: string) => `${n} hari`,
-    insufficient: 'Saldo tidak cukup lagi. Tolak pengajuan ini, atau minta HR menyesuaikan saldo.',
+    insufficient:
+      'Saldo cuti sudah tidak cukup untuk cuti ini. Tolak pengajuan ini, atau minta HR menyesuaikan saldonya.',
   },
   en: {
     workingDays: (n: string) => `${n} working days`,

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
+import { greeting } from './layout';
 import { defineEmailTemplate } from './template';
 
 interface Copy {
   readonly subject: (companyName: string) => string;
-  readonly greeting: (fullName: string) => string;
   readonly body: (companyName: string) => string;
   readonly action: string;
   readonly forgot: string;
@@ -13,20 +14,18 @@ interface Copy {
 
 const COPY = {
   id: {
-    subject: (companyName) => `Anda ditambahkan ke ${companyName}`,
-    greeting: (fullName) => `Halo ${fullName},`,
+    subject: (companyName) => `Kamu ditambahkan ke ${companyName}`,
     body: (companyName) =>
-      `Anda sekarang terdaftar di ${companyName}. Masuk dengan akun ERP Anda yang sudah ada, lalu pilih ${companyName} di pengalih perusahaan.`,
+      `Kamu sekarang terdaftar di ${companyName}. Masuk dengan akun ${PRODUCT_NAME}-mu yang sudah ada, lalu pilih ${companyName} di pengalih perusahaan.`,
     action: 'Masuk',
-    forgot: 'Jika Anda lupa kata sandi, gunakan "Lupa kata sandi" di halaman masuk.',
+    forgot: 'Kalau kamu lupa kata sandi, pakai "Lupa kata sandi" di halaman masuk.',
   },
   en: {
-    subject: (companyName) => `You were added to ${companyName}`,
-    greeting: (fullName) => `Hello ${fullName},`,
+    subject: (companyName) => `You've been added to ${companyName}`,
     body: (companyName) =>
-      `You can now use ${companyName}. Sign in with your existing ERP account, then choose ${companyName} in the company switcher.`,
+      `You can now use ${companyName}. Sign in with your existing ${PRODUCT_NAME} account, then choose ${companyName} in the company switcher.`,
     action: 'Sign in',
-    forgot: 'If you forgot your password, use "Forgot password" on the sign-in page.',
+    forgot: 'Forgot your password? Use "Forgot password" on the sign-in page.',
   },
 } as const satisfies Record<Locale, Copy>;
 
@@ -41,7 +40,7 @@ export const invitationAddedTemplate = defineEmailTemplate({
     return {
       subject: copy.subject(data.companyName),
       heading: copy.subject(data.companyName),
-      paragraphs: [copy.greeting(data.fullName), copy.body(data.companyName)],
+      paragraphs: [greeting(context.locale, data.fullName), copy.body(data.companyName)],
       action: { label: copy.action, url: appUrl(context.appOrigin, '/login') },
       notes: [copy.forgot],
     };

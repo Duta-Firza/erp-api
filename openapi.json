@@ -1,8 +1,8 @@
 {
   "openapi": "3.0.0",
   "info": {
-    "description": "REST API of the Duta Firza Group ERP. Errors use RFC 9457 `application/problem+json`.",
-    "title": "Duta Firza ERP API",
+    "description": "REST API of BILO by Duta Firza, the Duta Firza Group ERP. Errors use RFC 9457 `application/problem+json`.",
+    "title": "BILO by Duta Firza API",
     "version": "1.0.0"
   },
   "tags": [
@@ -19526,7 +19526,7 @@
         "type": "object"
       },
       "AttendanceDayFlag": {
-        "description": "The flags of a day: its events' flags (see AttendanceEventFlag), plus `clocked_on_leave` (clock events on a full day of leave, ATT-13: \"Anda absen pada hari cuti\").",
+        "description": "The flags of a day: its events' flags (see AttendanceEventFlag), plus `clocked_on_leave` (clock events on a full day of leave, ATT-13: \"Kamu absen pada hari cuti\").",
         "enum": [
           "outside_location",
           "low_accuracy",
@@ -20578,7 +20578,7 @@
                 "$ref": "#/components/schemas/AttendanceDayLeave"
               }
             ],
-            "description": "ATT-13: the approved leave of that day (\"Hari ini Anda cuti\", \"Cuti setengah hari\"). The clock stays available. On a fixed schedule a half day moves the start (morning leave) or the end (afternoon leave) to the midpoint, start + (end − start) / 2 rounded down.",
+            "description": "ATT-13: the approved leave of that day (\"Hari ini kamu cuti\", \"Cuti setengah hari\"). The clock stays available. On a fixed schedule a half day moves the start (morning leave) or the end (afternoon leave) to the midpoint, start + (end − start) / 2 rounded down.",
             "nullable": true
           },
           "localDate": {

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
+import { greeting } from './layout';
 import { defineEmailTemplate } from './template';
 
 interface Copy {
   readonly subject: string;
-  readonly greeting: (fullName: string) => string;
   readonly body: string;
   readonly action: string;
   readonly expiry: (minutes: number) => string;
@@ -14,23 +15,20 @@ interface Copy {
 
 const COPY = {
   id: {
-    subject: 'Atur ulang kata sandi Anda',
-    greeting: (fullName) => `Halo ${fullName},`,
-    body: 'Kami menerima permintaan untuk mengatur ulang kata sandi akun ERP Anda. Klik tombol di bawah untuk membuat kata sandi baru.',
+    subject: 'Atur ulang kata sandimu',
+    body: `Kami menerima permintaan untuk mengatur ulang kata sandi akun ${PRODUCT_NAME}-mu. Klik tombol di bawah untuk membuat kata sandi baru.`,
     action: 'Buat kata sandi baru',
-    expiry: (minutes) =>
-      `Tautan ini berlaku selama ${minutes} menit dan hanya dapat digunakan sekali.`,
+    expiry: (minutes) => `Tautan ini berlaku ${minutes} menit dan hanya bisa dipakai sekali.`,
     ignore:
-      'Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi Anda tidak akan berubah.',
+      'Kalau kamu tidak meminta pengaturan ulang kata sandi, abaikan saja email ini. Kata sandimu tidak akan berubah.',
   },
   en: {
     subject: 'Reset your password',
-    greeting: (fullName) => `Hello ${fullName},`,
-    body: 'We received a request to reset the password of your ERP account. Click the button below to choose a new password.',
+    body: `We received a request to reset the password of your ${PRODUCT_NAME} account. Click the button below to choose a new password.`,
     action: 'Choose a new password',
-    expiry: (minutes) => `This link works for ${minutes} minutes and can be used once.`,
+    expiry: (minutes) => `This link works for ${minutes} minutes and can only be used once.`,
     ignore:
-      'If you did not ask to reset your password, ignore this email. Your password will not change.',
+      "If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
   },
 } as const satisfies Record<Locale, Copy>;
 
@@ -49,7 +47,7 @@ export const passwordResetTemplate = defineEmailTemplate({
     return {
       subject: copy.subject,
       heading: copy.subject,
-      paragraphs: [copy.greeting(data.fullName), copy.body],
+      paragraphs: [greeting(context.locale, data.fullName), copy.body],
       action: {
         label: copy.action,
         url: appUrl(context.appOrigin, '/reset-password', { token: data.token }),

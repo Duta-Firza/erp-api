@@ -36,15 +36,19 @@ export const leaveBalanceAdjustedType = defineNotificationType<z.infer<typeof ad
           }
         : {
             title: 'Saldo cuti diperbarui',
-            body: `HR menyesuaikan saldo ${payload.leaveTypeName} Anda sebesar ${signed(payload.days, locale)} hari.`,
+            body: `HR menyesuaikan saldo cutimu (${payload.leaveTypeName}) sebesar ${signed(payload.days, locale)} hari.`,
             path: 'leave',
           };
     }
     return locale === 'en'
-      ? { title: 'Leave balance updated', body: 'HR updated your leave balance.', path: 'leave' }
+      ? {
+          title: 'Leave balance updated',
+          body: 'HR has updated your leave balance.',
+          path: 'leave',
+        }
       : {
           title: 'Saldo cuti diperbarui',
-          body: 'Saldo cuti Anda diperbarui oleh HR.',
+          body: 'HR sudah memperbarui saldo cutimu.',
           path: 'leave',
         };
   },
@@ -76,16 +80,16 @@ export const leaveRequestRecordedType = defineNotificationType<z.infer<typeof re
             path,
           }
         : {
-            title: 'HR mencatat cuti Anda',
-            body: `HR mencatat ${payload.leaveTypeName} untuk Anda pada ${dates}.`,
+            title: 'HR mencatat cutimu',
+            body: `HR mencatat ${payload.leaveTypeName} untukmu pada ${dates}.`,
             path,
           };
     }
     return locale === 'en'
       ? { title: 'HR recorded your leave', body: `HR recorded leave for you on ${dates}.`, path }
       : {
-          title: 'HR mencatat cuti Anda',
-          body: `HR mencatat cuti untuk Anda pada ${dates}.`,
+          title: 'HR mencatat cutimu',
+          body: `HR mencatat cuti untukmu pada ${dates}.`,
           path,
         };
   },
@@ -112,16 +116,16 @@ export const leaveRequestCancelledByHrType = defineNotificationType<z.infer<type
               path,
             }
           : {
-              title: 'HR membatalkan cuti Anda',
-              body: `HR membatalkan ${payload.leaveTypeName} Anda pada ${dates}.`,
+              title: 'HR membatalkan cutimu',
+              body: `HR membatalkan cutimu (${payload.leaveTypeName}) pada ${dates}.`,
               path,
             };
       }
       return locale === 'en'
         ? { title: 'HR cancelled your leave', body: `HR cancelled your leave on ${dates}.`, path }
         : {
-            title: 'HR membatalkan cuti Anda',
-            body: `HR membatalkan cuti Anda pada ${dates}.`,
+            title: 'HR membatalkan cutimu',
+            body: `HR membatalkan cutimu pada ${dates}.`,
             path,
           };
     },

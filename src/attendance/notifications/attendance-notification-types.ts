@@ -42,13 +42,13 @@ export const clockOutReminderType = defineNotificationType({
     const place = variant === 'full' && payload.place !== null ? payload.place : null;
     return locale === 'en'
       ? {
-          title: 'You have not clocked out yet',
-          body: `You clocked in on ${date} at ${time}${place === null ? '' : ` at ${place}`}. Clock out when you finish work.`,
+          title: "You haven't clocked out yet",
+          body: `You clocked in on ${date} at ${time}${place === null ? '' : ` at ${place}`}. Don't forget to clock out when you finish work.`,
           path: '',
         }
       : {
-          title: 'Anda belum absen pulang',
-          body: `Anda absen masuk pada ${date} pukul ${time}${place === null ? '' : ` di ${place}`}. Lakukan absen pulang setelah selesai bekerja.`,
+          title: 'Kamu belum absen pulang',
+          body: `Kamu absen masuk pada ${date} pukul ${time}${place === null ? '' : ` di ${place}`}. Jangan lupa absen pulang setelah selesai bekerja, ya.`,
           path: '',
         };
   },
@@ -57,6 +57,8 @@ export const clockOutReminderType = defineNotificationType({
     template: 'attendance_clock_out_reminder',
     data: (payload, context) => ({
       fullName: context.user.fullName,
+      // A placeholder company code (not the product name) for a company that can no longer be
+      // found: the link then opens the web app's "company unavailable" page.
       companyCode: context.company?.code ?? 'ERP',
       date: payload.date,
       clockInTime: payload.clockInTime,
@@ -91,12 +93,12 @@ export const correctionAppliedType = defineNotificationType<
     return locale === 'en'
       ? {
           title: 'Attendance corrected',
-          body: `HR corrected your attendance on ${date}.`,
+          body: `HR has corrected your attendance on ${date}.`,
           path,
         }
       : {
           title: 'Absensi dikoreksi',
-          body: `HR mengoreksi absensi Anda pada ${date}.`,
+          body: `HR sudah mengoreksi absensimu pada ${date}.`,
           path,
         };
   },

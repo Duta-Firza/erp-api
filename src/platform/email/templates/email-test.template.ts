@@ -1,20 +1,21 @@
 import { z } from 'zod';
 import type { Locale } from '../../../db/schema';
+import { PRODUCT_NAME } from '../../branding/product';
 import { appUrl } from './html';
 import { defineEmailTemplate } from './template';
 
 const COPY = {
   id: {
     subject: (groupName: string) => `Email uji dari ${groupName}`,
-    heading: 'Pengaturan email berfungsi',
-    body: 'Email ini dikirim dengan perintah email:test untuk memeriksa pengaturan email ERP. Anda tidak perlu melakukan apa pun.',
-    action: 'Buka ERP',
+    heading: 'Pengaturan email sudah berfungsi',
+    body: `Email ini dikirim dengan perintah email:test untuk memeriksa pengaturan email ${PRODUCT_NAME}. Kamu tidak perlu melakukan apa pun.`,
+    action: `Buka ${PRODUCT_NAME}`,
   },
   en: {
     subject: (groupName: string) => `Test email from ${groupName}`,
-    heading: 'Email settings work',
-    body: 'This email was sent with the email:test command to check the ERP email settings. You do not need to do anything.',
-    action: 'Open the ERP',
+    heading: 'Email settings are working',
+    body: `This email was sent with the email:test command to check the ${PRODUCT_NAME} email settings. You don't need to do anything.`,
+    action: `Open ${PRODUCT_NAME}`,
   },
 } as const satisfies Record<
   Locale,

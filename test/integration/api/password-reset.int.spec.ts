@@ -204,7 +204,7 @@ describe('password reset through email (IAM-02)', () => {
     const user = await insertUser(testDb.db, { fullName: 'Belum Aktif' });
     expect((await requestReset(app, user.email)).statusCode).toBe(202);
     const message = await mailpit.waitForMessage(user.email);
-    expect(message.Subject).toBe('Atur ulang kata sandi Anda');
+    expect(message.Subject).toBe('Atur ulang kata sandimu');
     expect((await confirmReset(app, tokenFromLink(message.Text), NEW_PASSWORD)).statusCode).toBe(
       204,
     );
