@@ -166,14 +166,24 @@ export class FilesService {
   }
 
   /**
-   * Purges the visible soft-deleted files deleted before `cutoff` from storage and marks them
-   * `purged_at`. Run it in each company's tenant context and once in the group context.
+   * Purges the soft-deleted files deleted before `cutoff` from storage and marks them `purged_at`:
+   * the company's rows in a tenant context, the rows without a company in the group context. Run
+   * it in each company's tenant context and once in the group context.
    */
   async purgeDeleted(cutoff: Date): Promise<number> {
+    // The group context can read company rows too (`group_read`, OPS-06) but update only rows
+    // without a company: each company's rows are purged in its own tenant context.
+    const context = this.db.current;
+    const scope =
+      context?.kind === 'tenant' && context.companyId !== null
+        ? eq(files.companyId, context.companyId)
+        : isNull(files.companyId);
     const due = await this.db.executor
       .select({ id: files.id, storageKey: files.storageKey })
       .from(files)
-      .where(and(isNotNull(files.deletedAt), lt(files.deletedAt, cutoff), isNull(files.purgedAt)));
+      .where(
+        and(scope, isNotNull(files.deletedAt), lt(files.deletedAt, cutoff), isNull(files.purgedAt)),
+      );
     let purged = 0;
     for (const row of due) {
       try {

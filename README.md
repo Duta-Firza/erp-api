@@ -180,6 +180,10 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `GET /api/health/worker` | Public worker probe (OPS-04), unlogged and `no-store`: `200 { status: 'ok', lastHeartbeatSeconds }` when a worker heartbeat is at most 90 seconds old, else `503 WORKER_DOWN` with `lastHeartbeatSeconds` (null without any). Not part of readiness. |
 | `GET /api/v1/client-config` | Public (OPS-04), `Cache-Control: public, max-age=300`: `{ environment, sentry: { dsn, tracesSampleRate } \| null }`, the browser's monitoring configuration. |
 | `GET /api/v1/group/system-status` | "Status sistem" (OPS-04, `platform.system_status.read` from a group role): the database, Redis, storage and SMTP, the worker, every queue (counts, oldest waiting job, last five failures with scrubbed reasons) and scheduled job (schedule, last run, next run, overdue), versions and integrations. Always `200`; each check times out after 2 seconds; cached 10 seconds in `erp:status:cache`. |
+| `POST /api/v1/feedback` | OPS-06, session only, no company: `{ category, message, attachmentFileId?, context: { route, appVersion, appRelease?, companyId?, viewport, displayMode, language, timezone, online, requestId?, errorEventId? } }` (strict; the route is a path without query or fragment) → `201 { id }`. The user agent comes from the header; the company is kept only when the user can open it. Every active Group Super Admin except the reporter gets `feedback.received`. `422 FEEDBACK_ATTACHMENT_INVALID` (not your completed `feedback_attachment` upload from the last hour, or already attached), `429 RATE_LIMITED` with `Retry-After` (more than 5 an hour or 20 a day, `erp:feedback:user:<id>:hour/day`). |
+| `GET /api/v1/me/feedback` | OPS-06, session only: your items, newest first, `{ id, category, status, excerpt (first line), createdAt, resolvedAt }`; never the internal note. |
+| `GET /api/v1/group/feedback`, `GET .../summary`, `GET .../{id}` | OPS-06, `platform.feedback.read` (group): the inbox (`?status=new,in_review&category=&companyId=&from=&to=&limit=&cursor=`; a reversed range or one over a year is `422 VALIDATION_FAILED`), `{ new, inReview }`, and the detail with the reporter's email, the parsed device and a presigned screenshot URL (5 minutes). |
+| `PATCH /api/v1/group/feedback/{id}` | OPS-06, `platform.feedback.manage`: `{ status?, adminNote? }`; `resolvedAt` follows `done`; the first time an item becomes `done` its reporter gets `feedback.resolved`. Audited with the status change and `adminNoteChanged`, never the note or the message. |
 | `POST /api/v1/auth/login` | Public. `{ email, password }` → `200 { user }` and the `erp_session` cookie; `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`), `503` when Redis is down. |
 | `POST /api/v1/auth/logout` | Revokes the current session and clears the cookie → `204`. |
 | `POST /api/v1/auth/password-reset/request` | Public (IAM-02). `{ email }` → always `202` with no body; the worker emails a 30-minute link `<APP_ORIGIN>/reset-password#token=…` to an active account. 3 requests per email and 20 per IP per hour are queued; more still answer `202`. `503` when Redis is down. |
@@ -194,7 +198,7 @@ printf '%s\n' "$ADMIN_PASSWORD" | pnpm cli bootstrap --email admin@dutafirza.exa
 | `POST /api/v1/me/sessions/revoke-others` | Session only (IAM-04): revokes every other session → `{ revoked }`. |
 | `PUT /api/v1/me/default-company` | Session only (PPL-02). `{ companyId \| null }` → `204`; only a company of `/me` (`422 COMPANY_NOT_AVAILABLE`). Audited as `user · update` (`defaultCompanyId`). |
 | `PATCH /api/v1/me` | Session only (PPL-05). `{ fullName?, phone?, locale?, avatarFileId?, showPhoneInDirectory? }` (at least one) → the same `user` object as `GET /me`. The phone is normalized to E.164 (`null` clears it); `avatarFileId` must be a completed `avatar` upload of the same user that no account uses (`422 FILE_NOT_FOUND`), `null` removes the photo, and a replaced or removed photo is soft-deleted. Audited as `user · update` with the diff. |
-| `POST /api/v1/files/uploads` | Session (PLT-02). `{ purpose, fileName, mimeType, sizeBytes, companyId? }` → `201 { uploadId, url, headers, expiresAt }`: a presigned `PUT` (10 minutes) to `tmp/<uploadId>`. The right depends on the purpose: `group_logo` needs `org.group_settings.update`, `company_logo` `org.company.update` (group roles) and `companyId`, `attachment` membership of `companyId`, `avatar` a session. `422 FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `COMPANY_REQUIRED`, `COMPANY_NOT_FOUND`; `503 STORAGE_UNAVAILABLE`. |
+| `POST /api/v1/files/uploads` | Session (PLT-02). `{ purpose, fileName, mimeType, sizeBytes, companyId? }` → `201 { uploadId, url, headers, expiresAt }`: a presigned `PUT` (10 minutes) to `tmp/<uploadId>`. The right depends on the purpose: `group_logo` needs `org.group_settings.update`, `company_logo` `org.company.update` (group roles) and `companyId`, `attachment` membership of `companyId`, `avatar` and `feedback_attachment` (OPS-06) a session. `422 FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `COMPANY_REQUIRED`, `COMPANY_NOT_FOUND`; `503 STORAGE_UNAVAILABLE`. |
 | `POST /api/v1/files/uploads/{uploadId}/complete` | Session. Checks the stored size and magic number, moves the object to its final key, inserts the `files` row and audits it → `201 { id, url }`. `404 UPLOAD_NOT_FOUND` (unknown, expired after 15 minutes, or not yours), `422 UPLOAD_INCOMPLETE`, `422 FILE_CONTENT_MISMATCH` (the object is deleted). |
 | `GET /api/v1/files/{id}/url` | Session. A presigned `GET` (5 minutes) with the original name: shared images for anyone signed in, company files for those who can open the company; `404` otherwise. |
 | `POST /api/v1/me/password` | Session only (IAM-02). `{ currentPassword, newPassword }` → `204`; every other session is revoked. `422 CURRENT_PASSWORD_INVALID`, `422 PASSWORD_POLICY_VIOLATED`; after `LOGIN_MAX_FAILURES_PER_EMAIL` wrong current passwords within `LOGIN_FAILURE_WINDOW_MINUTES`, `429 TOO_MANY_ATTEMPTS` (with `Retry-After`) for `LOGIN_LOCKOUT_MINUTES`, audited as `user · password_change_locked`; `503` when Redis is down. |
@@ -598,28 +602,44 @@ triggered the email has committed. When Redis does not answer within 5 seconds, 
   to their first line and 300 characters and masked (`src/monitoring/scrub-text.ts`: emails, phone
   numbers, coordinates, long tokens and `Bearer` values).
 
+## Feedback
+
+`src/platform/feedback/` (OPS-06): `feedback` is group-scoped (no `company_id`, no RLS; the active
+company is context only, in `context_company_id`). The message and the internal note may hold personal
+data, so they stay out of notifications, emails, logs and the audit log (`feedback · create` keeps the
+category and whether a screenshot came along; `update` the status change and `adminNoteChanged`).
+Notification types `feedback.received` (Group Super Admins; in-app and email, push off) and
+`feedback.resolved` (the reporter; in-app only, deduplicated by the item) in the new `feedback`
+category. The daily `platform.feedback.purge` (`system` queue, 04:00 Jakarta time, scheduled by
+`SystemJobScheduler`) deletes items resolved more than 12 months ago and soft-deletes their
+screenshots, with one `feedback · purge` audit entry per run.
+
 ## File storage
 
 `src/platform/storage/` (PLT-02, ADR 0008): `ObjectStorage` talks to the S3-compatible store through
 the plain S3 API only (AWS SDK v3, path-style, checksums only when required); `FilesService` owns the
 `files` table. Browsers upload directly with a presigned `PUT` to `tmp/<uploadId>`; the completion
 checks the stored size and first bytes (PNG, JPEG, WebP, PDF magic numbers) against the declared
-type, copies the object to `company/<companyId>/<purpose>/<fileId>` or `shared/<purpose>/<fileId>`
-(file names never appear in keys; downloads carry them in `Content-Disposition`) and inserts the row
+type, copies the object to `company/<companyId>/<purpose>/<fileId>`, `shared/<purpose>/<fileId>` or
+`group/<purpose>/<fileId>` (file names never appear in keys; downloads carry them in `Content-Disposition`) and inserts the row
 in the right context. Upload intents live in Redis for 15 minutes.
 
 - **Purposes:** `group_logo`, `company_logo`, `avatar` (PNG, JPEG or WebP, 2 MB), `attachment`
   (PDF, PNG or JPEG, 10 MB) and `import` (PPL-04: XLSX or CSV, 5 MB, upload and download need
-  `people.employee.manage` in the company). `group_logo` and `avatar` are shared (no company). An
-  XLSX must start with the ZIP signature; a CSV must be UTF-8 (a BOM is allowed) without NUL bytes.
+  `people.employee.manage` in the company). `group_logo` and `avatar` are shared (no company).
+  `feedback_attachment` (OPS-06: PNG, JPEG or WebP, 5 MB) has the `group` scope: no company, readable
+  by its uploader (completed in the self context) and through the feedback inbox only; `GET
+  /files/{id}/url` answers `404` for it, as for `request_attachment`. An XLSX must start with the ZIP
+  signature; a CSV must be UTF-8 (a BOM is allowed) without NUL bytes.
 - **Spreadsheets** (PPL-04, ADR 0011): `read-excel-file` reads XLSX and `write-excel-file` writes the
   template and the attendance exports (ATT-10); `csv-parse` reads CSV, and
   `src/common/export/csv-writer.ts` writes it (UTF-8 with a BOM, formula-like text prefixed with `'`). Before any XLSX is parsed, `src/people/imports/xlsx-guard.ts`
   checks the ZIP itself (no ZIP64 or encryption, at most 200 entries, a workbook) and inflates every
   entry with a hard limit of 50 MB in total, so a ZIP bomb is refused. Cell content is never logged.
-- **`files` RLS** (mixed table): `tenant_isolation` (company rows), `shared_read` (shared rows, any
-  context), `tenant_or_group_insert`, `shared_update` (shared rows by their owner or in the group
-  context). Rows are never deleted: a replaced logo is soft-deleted, and the daily `files.cleanup`
+- **`files` RLS** (mixed table): `tenant_isolation` (company rows), `shared_read` (the shared images
+  only, any context), `self_read` (the uploader's own rows without a company), `group_read` (every
+  row in the group context, OPS-06), `tenant_or_group_insert`, `shared_update` (rows without a company
+  by their owner or in the group context; the group-context purge handles those rows only). Rows are never deleted: a replaced logo is soft-deleted, and the daily `files.cleanup`
   job (`storage` queue, 02:00 Jakarta time) purges the objects of files deleted 30 days ago
   (`purged_at`) and temporary uploads older than 24 hours.
 - **Image URLs** (`logoUrl` on branding, group settings, companies and `/me` companies; `avatarUrl`

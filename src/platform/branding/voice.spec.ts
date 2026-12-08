@@ -13,6 +13,7 @@ import { leaveBalanceExpiringType } from '../../leave/ledger/leave-expiry-warnin
 import { LEAVE_REQUEST_NOTIFICATION_TYPES } from '../../leave/requests/leave-notifications';
 import { renderEmail } from '../email/email-renderer';
 import { EMAIL_TEMPLATE_NAMES, type EmailTemplateName } from '../email/templates';
+import { FEEDBACK_NOTIFICATION_TYPES } from '../feedback/feedback-notifications';
 import type { AnyNotificationType } from '../notifications/notification-types';
 import { PRODUCT_FULL_NAME, PRODUCT_NAME } from './product';
 
@@ -33,6 +34,7 @@ const TYPES: readonly AnyNotificationType[] = [
   ...LEAVE_ADMIN_NOTIFICATION_TYPES,
   leaveBalanceExpiringType,
   accountSecurityType,
+  ...FEEDBACK_NOTIFICATION_TYPES,
 ];
 
 const ID = '0193d7a0-0000-7000-8000-000000000001';
@@ -86,6 +88,12 @@ const PAYLOADS: Readonly<Record<string, readonly unknown[]>> = {
   'leave.balance.expiring': [
     { leaveTypeId: ID, leaveTypeName: 'Cuti Sakit', days: 2, expiresOn: '2026-12-31' },
   ],
+  'feedback.received': [
+    { feedbackId: ID, category: 'bug', reporterName: 'Andi Pratama' },
+    { feedbackId: ID, category: 'suggestion', reporterName: 'Andi Pratama' },
+    { feedbackId: ID, category: 'question', reporterName: 'Andi Pratama' },
+  ],
+  'feedback.resolved': [{ feedbackId: ID, category: 'bug' }],
   'account.security': [
     { event: 'mfa_enabled' },
     { event: 'mfa_disabled' },

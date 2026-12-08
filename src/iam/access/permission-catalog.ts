@@ -67,6 +67,14 @@ export const PERMISSIONS = {
     scope: 'group',
     description: 'View the system status: dependencies, queues, scheduled jobs and versions',
   },
+  'platform.feedback.read': {
+    scope: 'group',
+    description: 'Read the feedback inbox and its screenshots',
+  },
+  'platform.feedback.manage': {
+    scope: 'group',
+    description: "Change a feedback item's status and admin note",
+  },
   'org.company_settings.read': {
     scope: 'company',
     description: 'Read the company settings (work week, timezone, default language)',

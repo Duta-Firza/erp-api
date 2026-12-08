@@ -151,10 +151,14 @@ export class UploadsService {
         });
         return row;
       };
+      // A group-scope file (a feedback screenshot) is readable by its uploader only, so it is
+      // written in the self context, where RLS lets RETURNING see it (OPS-06, `self_read`).
       const row =
-        file.companyId === null
-          ? await this.db.transaction(save)
-          : await this.db.withTenant(file.companyId, save);
+        file.companyId !== null
+          ? await this.db.withTenant(file.companyId, save)
+          : FILE_PURPOSE_RULES[file.purpose].scope === 'group'
+            ? await this.db.withSelf(save)
+            : await this.db.transaction(save);
       await this.intents.delete(uploadId);
       await this.storage.delete(source).catch(() => {
         // The daily cleanup removes temporary objects after 24 hours.
@@ -170,7 +174,7 @@ export class UploadsService {
     requireUser();
     return unavailableAs503(async () => {
       const shared = await this.files.findShared(id);
-      if (shared !== undefined) {
+      if (shared !== undefined && FILE_PURPOSE_RULES[shared.purpose].scope === 'shared') {
         return this.files.downloadUrl(shared);
       }
       for (const companyId of await this.access.readableCompanyIds()) {

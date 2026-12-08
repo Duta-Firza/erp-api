@@ -31,7 +31,8 @@ export class FileAccess {
 
   /**
    * Checks an upload: the group logo needs `org.group_settings.update` and a company logo
-   * `org.company.update` (group permissions); an avatar needs a session only (PPL-05 sets it);
+   * `org.company.update` (group permissions); an avatar (PPL-05 sets it) and a feedback screenshot
+   * (OPS-06) need a session only;
    * an attachment needs membership of the company, and an import spreadsheet
    * `people.employee.manage` (PPL-04) or `leave.balance.adjust` (LEV-08) there. Company purposes
    * need `companyId`.
@@ -56,6 +57,8 @@ export class FileAccess {
         }
         return companyId;
       case 'avatar':
+      case 'feedback_attachment':
+        // OPS-06: any signed-in user may attach a screenshot to their feedback.
         return null;
       case 'attachment':
         if (!(await this.membership.resolve(userId, companyId ?? '')).canOpen) {
@@ -88,7 +91,7 @@ export class FileAccess {
    * company; other files need only membership.
    */
   async requireDownload(userId: string, purpose: FilePurpose, companyId: string): Promise<void> {
-    if (purpose === 'request_attachment') {
+    if (purpose === 'request_attachment' || purpose === 'feedback_attachment') {
       // LEV-04: only the module endpoints, which check who may see the request, hand these out.
       throw new ProblemException({
         status: 404,
