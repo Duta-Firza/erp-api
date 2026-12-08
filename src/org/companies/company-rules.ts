@@ -16,6 +16,9 @@ export const RESERVED_COMPANY_CODES: ReadonlySet<string> = new Set([
   'ACCOUNT',
   'ACTIVATE',
   'DEV',
+  // Phase 4 web routes: /help (OPS-06, Bantuan) and /privacy (OPS-05, the privacy notice).
+  'HELP',
+  'PRIVACY',
 ]);
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;

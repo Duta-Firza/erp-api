@@ -28,6 +28,8 @@ describe('companyCodeProblem', () => {
     'ACCOUNT',
     'ACTIVATE',
     'DEV',
+    'HELP',
+    'PRIVACY',
   ])('refuses the reserved code %s', (code) => {
     expect(companyCodeProblem(code)).toBe('COMPANY_CODE_RESERVED');
   });
