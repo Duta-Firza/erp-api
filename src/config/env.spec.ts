@@ -5,6 +5,7 @@ import {
   DEVELOPMENT_MFA_ENCRYPTION_KEY,
   migrationEnvSchema,
   parseEnv,
+  readMonitoringEnv,
 } from './env';
 
 const validEnv = {
@@ -391,6 +392,25 @@ describe('monitoring settings (OPS-04)', () => {
         }),
       ).map((problem) => problem.split(':', 1)[0]),
     ).toEqual(['APP_ENVIRONMENT', 'SENTRY_DSN', 'SENTRY_TRACES_SAMPLE_RATE']);
+  });
+});
+
+describe('readMonitoringEnv (instrument.ts)', () => {
+  it('reads the Sentry settings without the rest of the environment', () => {
+    expect(
+      readMonitoringEnv({ SENTRY_DSN: 'https://k@o1.ingest.de.sentry.io/2', APP_RELEASE: 'abc' }),
+    ).toEqual({
+      NODE_ENV: 'development',
+      APP_ENVIRONMENT: 'development',
+      APP_RELEASE: 'abc',
+      SENTRY_DSN: 'https://k@o1.ingest.de.sentry.io/2',
+      SENTRY_SAMPLE_RATE: 1,
+      SENTRY_TRACES_SAMPLE_RATE: 0,
+    });
+  });
+
+  it('is null when the settings are invalid, leaving the report to the entrypoint', () => {
+    expect(readMonitoringEnv({ SENTRY_DSN: 'not a url' })).toBeNull();
   });
 });
 

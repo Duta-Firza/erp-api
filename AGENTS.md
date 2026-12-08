@@ -220,6 +220,11 @@ the global `MonitoringWorkerModule` (`WorkerHeartbeatService`, `JobMonitor`); **
 processor extends `MonitoredWorkerHost`** (not `WorkerHost`), which records scheduled runs in
 `erp:jobs:runs`; the public `GET /api/health/worker` probe; the pure rules in `status-rules.ts` and
 the text scrubber in `scrub-text.ts`; `APP_ENVIRONMENT`, `APP_RELEASE` and the `SENTRY_*` settings.
+Sentry (ADR 0015): `src/monitoring/instrument.ts` **must stay the first import** of `main.ts` and
+`worker.ts`; `sentry.ts` (options, `reportServerError`, `reportJobFailure`, `reportWorkerError`,
+check-ins) and `scrub-event.ts`; the problem filter reports unexpected `5xx` only. Never put names,
+emails or user text into error messages, `extra` or tags (only `ALLOWED_TAGS`). Log lines carry
+`env`, `release` and, on requests, `userId`; `LOG_DESTINATION` lets a test read them.
 Setup, environment and conventions are in [README.md](README.md).
 
 ### Commands

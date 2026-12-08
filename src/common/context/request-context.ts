@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 import type { FastifyRequest } from 'fastify';
 import type { EffectivePermissions } from '../../iam/access/permission-resolution';
@@ -43,6 +44,8 @@ const ANONYMOUS: Actor = { type: 'anonymous' };
 const storage = new AsyncLocalStorage<RequestContext>();
 /** One context per Fastify request, created on first use and shared by guards and interceptors. */
 const byRequest = new WeakMap<FastifyRequest, RequestContext>();
+/** The same contexts by the raw Node request, which the request logger (pino-http) sees. */
+const byRawRequest = new WeakMap<IncomingMessage, RequestContext>();
 
 /** Returns the context of an HTTP request, creating it from the request on first use. */
 export function requestContextOf(request: FastifyRequest): RequestContext {
@@ -57,8 +60,18 @@ export function requestContextOf(request: FastifyRequest): RequestContext {
       groupScopeGranted: false,
     };
     byRequest.set(request, context);
+    byRawRequest.set(request.raw, context);
   }
   return context;
+}
+
+/**
+ * The signed-in user of a raw request, once the authentication guard has run: the `userId` of the
+ * request log line (OPS-04). Null for anonymous requests and before the guards.
+ */
+export function userIdOfRawRequest(raw: IncomingMessage): string | null {
+  const actor = byRawRequest.get(raw)?.actor;
+  return actor?.type === 'user' ? actor.userId : null;
 }
 
 /** Context for a background job (`actor_type = 'system'` in audit entries). */

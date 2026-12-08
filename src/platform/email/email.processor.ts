@@ -4,6 +4,7 @@ import { type Job, UnrecoverableError } from 'bullmq';
 import { APP_ENV } from '../../config/config.module';
 import type { AppEnv } from '../../config/env';
 import { MonitoredWorkerHost } from '../../monitoring/monitored-worker-host';
+import { maskText } from '../../monitoring/scrub-text';
 import {
   EMAIL_QUEUE,
   EmailJob,
@@ -91,16 +92,17 @@ export class EmailProcessor extends MonitoredWorkerHost {
     const to = typeof job.data.to === 'string' ? job.data.to : 'unknown';
     const kept: FailedEmailJobData = { template, to };
     await job.updateData(kept);
+    // Never the address in the log (OPS-04): the failed job keeps it for 7 days.
     this.logger.error(
-      `Email ${template} to ${to} failed for good (job ${job.id ?? '?'}, attempt ${
+      `Email ${template} failed for good (job ${job.id ?? '?'}, attempt ${
         job.attemptsMade + 1
-      }): ${errorMessage(error)}`,
+      }): ${maskText(errorMessage(error))}`,
     );
   }
 
   @OnWorkerEvent('failed')
   onFailed(job: EmailJobRecord | undefined, error: Error): void {
-    this.logger.warn(`Email job ${job?.id ?? '?'} failed: ${error.message}`);
+    this.logger.warn(`Email job ${job?.id ?? '?'} failed: ${maskText(error.message)}`);
   }
 }
 
