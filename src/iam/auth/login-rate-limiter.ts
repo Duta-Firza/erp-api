@@ -21,6 +21,8 @@ export class RateLimiterUnavailableError extends Error {
  * - `LOGIN_MAX_FAILURES_PER_IP` failures from one IP within the window block the IP for the rest of
  *   the window.
  *
+ * Wrong second factors at sign-in (OPS-05) count toward the IP limit too (`recordIpFailure`).
+ *
  * Every method throws {@link RateLimiterUnavailableError} when Redis is down.
  */
 @Injectable()
@@ -35,6 +37,31 @@ export class LoginRateLimiter {
   ) {
     this.windowSeconds = env.LOGIN_FAILURE_WINDOW_MINUTES * 60;
     this.lockoutSeconds = env.LOGIN_LOCKOUT_MINUTES * 60;
+  }
+
+  /** How long a locked email stays locked, in minutes (`LOGIN_LOCKOUT_MINUTES`). */
+  get lockoutMinutes(): number {
+    return this.env.LOGIN_LOCKOUT_MINUTES;
+  }
+
+  /** The block in force for this IP, if any (the second sign-in step, OPS-05). */
+  async checkIp(ip: string): Promise<LoginBlock> {
+    const [ipFailures, ipTtl] = await this.run(async () =>
+      replies(await this.redis.multi().get(ipKey(ip)).ttl(ipKey(ip)).exec()),
+    );
+    if (Number(ipFailures ?? 0) >= this.env.LOGIN_MAX_FAILURES_PER_IP) {
+      return { retryAfterSeconds: typeof ipTtl === 'number' && ipTtl > 0 ? ipTtl : 1 };
+    }
+    return null;
+  }
+
+  /** Counts a failure toward the IP limit only: a wrong second factor (OPS-05). */
+  async recordIpFailure(ip: string): Promise<void> {
+    await this.run(async () => {
+      replies(
+        await this.redis.multi().incr(ipKey(ip)).expire(ipKey(ip), this.windowSeconds, 'NX').exec(),
+      );
+    });
   }
 
   /** The block in force for this email or IP, if any. */

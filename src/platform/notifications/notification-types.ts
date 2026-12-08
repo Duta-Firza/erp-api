@@ -46,6 +46,11 @@ export interface NotificationTypeDefinition<TPayload = Record<string, unknown>> 
   /** The default email and push settings, which the person may change. */
   readonly email: boolean;
   readonly push: boolean;
+  /**
+   * The email is always sent and the person cannot turn it off (OPS-05 `account.security`). The
+   * settings show the switch on and disabled.
+   */
+  readonly emailLocked?: true;
   readonly schema: z.ZodType<TPayload>;
   /** Push time-to-live in seconds: 24 hours unless said otherwise (4 hours for reminders). */
   readonly ttlSeconds?: number;

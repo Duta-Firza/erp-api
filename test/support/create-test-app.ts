@@ -33,7 +33,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<NestF
       bufferLogs: true,
     },
   );
-  configureApp(app);
+  configureApp(app, { apiDocs: env.API_DOCS_ENABLED });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return app;

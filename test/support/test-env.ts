@@ -1,4 +1,4 @@
-import type { AppEnv } from '../../src/config/env';
+import { type AppEnv, DEVELOPMENT_MFA_ENCRYPTION_KEY } from '../../src/config/env';
 
 /**
  * Environment for tests that do not need real services. The URLs point at a closed port: the pool
@@ -33,4 +33,9 @@ export const TEST_ENV: AppEnv = {
   // ATT-05: no live geocoding provider in tests.
   GEOCODER_PROVIDER: 'none',
   GEOCODER_RATE_PER_SECOND: 2,
+  MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
+  // OPS-05: the admins of most tests work without 2FA (like the web's e2e personas); the 2FA tests
+  // turn enforcement on.
+  MFA_ENFORCE_FOR_ADMINS: false,
+  API_DOCS_ENABLED: true,
 };

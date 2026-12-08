@@ -65,6 +65,7 @@ describe('POST /api/v1/auth/login', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
+      status: 'signed_in',
       user: { id: user.id, email, fullName: 'Ayu Lestari', locale: 'id', avatarUrl: null },
     });
     const setCookie = String(response.headers['set-cookie']);

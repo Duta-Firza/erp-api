@@ -24,6 +24,7 @@ import { asSession, createApiTestApp, type InjectResponse, signIn } from '../../
 import { asSystem, createTestDb, type TestDb } from '../../support/db';
 import { type Garage, startGarage } from '../../support/garage';
 import { createIsolatedDatabase, type IsolatedDatabase } from '../../support/isolated-database';
+import { signInWithMfa } from '../../support/mfa';
 import { TEST_ENV } from '../../support/test-env';
 import { redisUrlWithDb, startTestWorker } from '../../support/worker';
 import { buildZip, zipBomb } from '../../support/zip';
@@ -180,7 +181,8 @@ beforeAll(async () => {
   worker = await startTestWorker(REDIS_DB, { ...env, DATABASE_URL: database.appUrl });
   testDb = createTestDb(database.appUrl);
 
-  const token = await signIn(app, 'df18.admin@example.test', SEED_PASSWORD);
+  // OPS-05: the seeded admin uses 2FA with the development secret.
+  const token = await signInWithMfa(app, 'df18.admin@example.test', SEED_PASSWORD);
   const me = await asSession(app, token, { method: 'GET', url: '/api/v1/me' });
   const companies = me.json<{ user: { id: string }; companies: { id: string; code: string }[] }>();
   df = companies.companies.find((company) => company.code === 'DF')?.id ?? '';

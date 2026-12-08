@@ -52,7 +52,15 @@ export const readAllResultSchema = z
   .meta({ id: 'MarkAllNotificationsReadResult' });
 
 const channelSettingSchema = z
-  .object({ value: z.boolean(), default: z.boolean() })
+  .object({
+    value: z.boolean(),
+    default: z.boolean(),
+    locked: z.boolean().meta({
+      description:
+        'Always on and not changeable: show the switch on and disabled ("Selalu dikirim demi ' +
+        'keamanan akunmu"). The email of account.security (OPS-05).',
+    }),
+  })
   .meta({ id: 'NotificationChannelSetting' });
 
 export const notificationPreferenceSchema = z

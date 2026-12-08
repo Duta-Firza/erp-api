@@ -7,6 +7,7 @@ import { CliError, type CliIo } from './cli-io';
 import { describeBootstrap, runBootstrap } from './commands/bootstrap.command';
 import { runEmailTest } from './commands/email-test.command';
 import { runLeaveReconcile } from './commands/leave-reconcile.command';
+import { runMfaCode } from './commands/mfa-code.command';
 import { runPushVapidKeys } from './commands/push-vapid-keys.command';
 import { runSeed } from './commands/seed.command';
 import { runSetPassword } from './commands/set-password.command';
@@ -24,6 +25,9 @@ Commands:
       Sets a new password and revokes the user's sessions and unused account tokens.
   db:seed
       Creates development demo data. Refuses to run when NODE_ENV=production.
+  mfa:code --email <email>
+      Prints the current two-step verification code of an account (the seeded admins use the
+      development secret). Refuses to run when NODE_ENV=production.
   email:test --to <email>
       Queues a test email and waits until the worker has sent it (checks the SMTP settings).
   storage:setup
@@ -83,6 +87,17 @@ function parse(argv: string[]) {
       case 'db:seed':
         parseArgs({ args, strict: true, options: {} });
         return { command } as const;
+      case 'mfa:code': {
+        const { values } = parseArgs({
+          args,
+          strict: true,
+          options: { email: { type: 'string' } },
+        });
+        if (values.email === undefined) {
+          throw new CliError('mfa:code needs --email.', 2);
+        }
+        return { command, values: { email: values.email } } as const;
+      }
       case 'storage:setup':
       case 'push:vapid-keys':
         parseArgs({ args, strict: true, options: {} });
@@ -168,6 +183,9 @@ async function main(): Promise<void> {
         break;
       case 'db:seed':
         await runSeed(app, env, { out });
+        break;
+      case 'mfa:code':
+        await runMfaCode(app, env, { email: parsed.values.email }, { out });
         break;
       case 'email:test':
         await runEmailTest(app, env, { to: parsed.values.to }, { out });

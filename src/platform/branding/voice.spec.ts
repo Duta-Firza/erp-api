@@ -7,6 +7,7 @@ import {
   correctionAppliedType,
 } from '../../attendance/notifications/attendance-notification-types';
 import type { Locale } from '../../db/schema';
+import { accountSecurityType } from '../../iam/mfa/mfa-notifications';
 import { LEAVE_ADMIN_NOTIFICATION_TYPES } from '../../leave/admin/leave-admin-notifications';
 import { leaveBalanceExpiringType } from '../../leave/ledger/leave-expiry-warnings';
 import { LEAVE_REQUEST_NOTIFICATION_TYPES } from '../../leave/requests/leave-notifications';
@@ -31,6 +32,7 @@ const TYPES: readonly AnyNotificationType[] = [
   ...LEAVE_REQUEST_NOTIFICATION_TYPES,
   ...LEAVE_ADMIN_NOTIFICATION_TYPES,
   leaveBalanceExpiringType,
+  accountSecurityType,
 ];
 
 const ID = '0193d7a0-0000-7000-8000-000000000001';
@@ -83,6 +85,15 @@ const PAYLOADS: Readonly<Record<string, readonly unknown[]>> = {
   'leave.request.cancelled_by_hr': [leave],
   'leave.balance.expiring': [
     { leaveTypeId: ID, leaveTypeName: 'Cuti Sakit', days: 2, expiresOn: '2026-12-31' },
+  ],
+  'account.security': [
+    { event: 'mfa_enabled' },
+    { event: 'mfa_disabled' },
+    { event: 'mfa_reset' },
+    { event: 'recovery_codes_regenerated' },
+    { event: 'recovery_code_used', remaining: 7 },
+    { event: 'recovery_code_used', remaining: 1 },
+    { event: 'mfa_locked' },
   ],
 };
 

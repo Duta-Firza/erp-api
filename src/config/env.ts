@@ -25,6 +25,13 @@ const mailFrom = z
   });
 const positiveInt = (fallback: number, max: number) =>
   z.coerce.number().int().min(1).max(max).default(fallback);
+/** A 32-byte key in base64 (`openssl rand -base64 32`), for AES-256-GCM (OPS-05). */
+const aes256Key = z
+  .string()
+  .trim()
+  .refine((value) => isBase64Key(value, 32), {
+    error: 'must be 32 random bytes in base64 (openssl rand -base64 32)',
+  });
 /**
  * Fastify's `trustProxy`: `true`, `false`, a number of hops, or a comma-separated list of proxy
  * addresses or CIDR ranges (for example the Docker network of the Caddy container).
@@ -142,7 +149,34 @@ export const envSchema = z.object({
       error: 'must be a comma-separated list of host names',
     })
     .optional(),
+  /**
+   * The key that encrypts TOTP secrets at rest (OPS-05, ADR 0016): 32 bytes in base64. A secret,
+   * required in production and backed up apart from the database: losing it disables every 2FA.
+   * Development and test use {@link DEVELOPMENT_MFA_ENCRYPTION_KEY}.
+   */
+  MFA_ENCRYPTION_KEY: aes256Key.optional(),
+  /** The previous key during a rotation: it still opens rows it sealed (`pnpm cli mfa:rotate-key`). */
+  MFA_ENCRYPTION_KEY_PREVIOUS: aes256Key.optional(),
+  /**
+   * Require 2FA for admin roles (OPS-05). `false` is for local experiments only and is refused in
+   * production.
+   */
+  MFA_ENFORCE_FOR_ADMINS: z.stringbool().default(true),
+  /**
+   * Serve Swagger UI and the OpenAPI JSON at `/api/docs` (OPS-05). Defaults to on outside
+   * production and off in production, so the full API surface is not published.
+   */
+  API_DOCS_ENABLED: z.stringbool().optional(),
 });
+
+/**
+ * The development and test key for TOTP secrets: the bytes of `bilo-dev-mfa-encryption-key-0001`.
+ * Published, so never used in production (the key is required there).
+ */
+export const DEVELOPMENT_MFA_ENCRYPTION_KEY = Buffer.from(
+  'bilo-dev-mfa-encryption-key-0001',
+  'utf8',
+).toString('base64');
 
 /** Outside production, emails go to the local Mailpit with this sender unless configured. */
 export const DEVELOPMENT_SMTP_HOST = 'localhost';
@@ -178,6 +212,23 @@ export const appEnvSchema = envSchema
           'The app must never connect as the database owner.',
       });
     }
+    if (env.NODE_ENV === 'production' && !env.MFA_ENFORCE_FOR_ADMINS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENFORCE_FOR_ADMINS'],
+        message: 'must not be false in production: admin roles require 2FA',
+      });
+    }
+    if (
+      env.MFA_ENCRYPTION_KEY_PREVIOUS !== undefined &&
+      env.MFA_ENCRYPTION_KEY_PREVIOUS === env.MFA_ENCRYPTION_KEY
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MFA_ENCRYPTION_KEY_PREVIOUS'],
+        message: 'must differ from MFA_ENCRYPTION_KEY',
+      });
+    }
     if (env.NODE_ENV === 'production') {
       for (const key of [
         'SMTP_HOST',
@@ -185,6 +236,7 @@ export const appEnvSchema = envSchema
         'S3_ENDPOINT',
         'S3_ACCESS_KEY_ID',
         'S3_SECRET_ACCESS_KEY',
+        'MFA_ENCRYPTION_KEY',
       ] as const) {
         if (env[key] === undefined) {
           ctx.addIssue({ code: 'custom', path: [key], message: 'is required in production' });
@@ -254,7 +306,18 @@ export const appEnvSchema = envSchema
     S3_ENDPOINT: env.S3_ENDPOINT ?? DEVELOPMENT_S3_ENDPOINT,
     GEOCODER_PROVIDER:
       env.GEOCODER_PROVIDER ?? (env.GEOCODER_API_KEY === undefined ? 'none' : 'geoapify'),
+    MFA_ENCRYPTION_KEY: env.MFA_ENCRYPTION_KEY ?? DEVELOPMENT_MFA_ENCRYPTION_KEY,
+    API_DOCS_ENABLED: env.API_DOCS_ENABLED ?? env.NODE_ENV !== 'production',
   }));
+
+/** Whether `value` is canonical base64 of exactly `bytes` bytes. */
+function isBase64Key(value: string, bytes: number): boolean {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    return false;
+  }
+  const decoded = Buffer.from(value, 'base64');
+  return decoded.length === bytes && decoded.toString('base64') === value;
+}
 
 /** A VAPID subject (RFC 8292): a `mailto:` or `https:` URL that is not localhost. */
 function isVapidSubject(value: string): boolean {

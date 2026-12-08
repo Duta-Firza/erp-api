@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { appEnvSchema, ConfigValidationError, migrationEnvSchema, parseEnv } from './env';
+import {
+  appEnvSchema,
+  ConfigValidationError,
+  DEVELOPMENT_MFA_ENCRYPTION_KEY,
+  migrationEnvSchema,
+  parseEnv,
+} from './env';
 
 const validEnv = {
   DATABASE_URL: 'postgres://erp_app:secret-app@localhost:5432/erp',
@@ -7,13 +13,17 @@ const validEnv = {
   APP_ORIGIN: 'http://localhost:5173',
 };
 
-/** Production needs an SMTP server and a sender. */
+/** A random 32-byte key in base64, as `openssl rand -base64 32` prints it. */
+const MFA_KEY = Buffer.alloc(32, 7).toString('base64');
+
+/** Production needs an SMTP server and a sender, storage, and the 2FA encryption key. */
 const productionMail = {
   SMTP_HOST: 'smtp.example.com',
   MAIL_FROM: 'no-reply@example.com',
   S3_ENDPOINT: 'https://storage.example.com',
   S3_ACCESS_KEY_ID: 'GK0123',
   S3_SECRET_ACCESS_KEY: 'storage-secret',
+  MFA_ENCRYPTION_KEY: MFA_KEY,
 };
 
 const defaults = {
@@ -38,6 +48,9 @@ const defaults = {
   S3_FORCE_PATH_STYLE: true,
   GEOCODER_PROVIDER: 'none',
   GEOCODER_RATE_PER_SECOND: 2,
+  MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
+  MFA_ENFORCE_FOR_ADMINS: true,
+  API_DOCS_ENABLED: true,
 };
 
 function problemsOf(run: () => unknown): readonly string[] {
@@ -204,6 +217,7 @@ describe('email settings', () => {
       'S3_ENDPOINT: is required in production',
       'S3_ACCESS_KEY_ID: is required in production',
       'S3_SECRET_ACCESS_KEY: is required in production',
+      'MFA_ENCRYPTION_KEY: is required in production',
     ]);
     expect(parseEnv(appEnvSchema, production)).toMatchObject({
       SMTP_HOST: 'smtp.example.com',
@@ -342,5 +356,58 @@ describe('parseEnv(migrationEnvSchema)', () => {
     expect(problemsOf(() => parseEnv(migrationEnvSchema, validEnv))).toEqual([
       'DATABASE_MIGRATION_URL: is required',
     ]);
+  });
+});
+
+describe('two-factor authentication and API docs settings (OPS-05)', () => {
+  const production = { ...validEnv, ...productionMail, NODE_ENV: 'production' };
+
+  it('uses the development key and enforcement outside production', () => {
+    expect(parseEnv(appEnvSchema, validEnv)).toMatchObject({
+      MFA_ENCRYPTION_KEY: DEVELOPMENT_MFA_ENCRYPTION_KEY,
+      MFA_ENFORCE_FOR_ADMINS: true,
+    });
+    expect(Buffer.from(DEVELOPMENT_MFA_ENCRYPTION_KEY, 'base64')).toHaveLength(32);
+  });
+
+  it('accepts only 32 bytes of canonical base64 as a key', () => {
+    for (const bad of ['short', Buffer.alloc(31).toString('base64'), `${MFA_KEY}x`]) {
+      expect(
+        problemsOf(() => parseEnv(appEnvSchema, { ...validEnv, MFA_ENCRYPTION_KEY: bad })),
+      ).toEqual([
+        'MFA_ENCRYPTION_KEY: must be 32 random bytes in base64 (openssl rand -base64 32)',
+      ]);
+    }
+  });
+
+  it('refuses the same key as the previous one', () => {
+    expect(
+      problemsOf(() =>
+        parseEnv(appEnvSchema, {
+          ...validEnv,
+          MFA_ENCRYPTION_KEY: MFA_KEY,
+          MFA_ENCRYPTION_KEY_PREVIOUS: MFA_KEY,
+        }),
+      ),
+    ).toEqual(['MFA_ENCRYPTION_KEY_PREVIOUS: must differ from MFA_ENCRYPTION_KEY']);
+  });
+
+  it('refuses MFA_ENFORCE_FOR_ADMINS=false in production only', () => {
+    expect(parseEnv(appEnvSchema, { ...validEnv, MFA_ENFORCE_FOR_ADMINS: 'false' })).toMatchObject({
+      MFA_ENFORCE_FOR_ADMINS: false,
+    });
+    expect(
+      problemsOf(() => parseEnv(appEnvSchema, { ...production, MFA_ENFORCE_FOR_ADMINS: 'false' })),
+    ).toEqual(['MFA_ENFORCE_FOR_ADMINS: must not be false in production: admin roles require 2FA']);
+  });
+
+  it('turns the API docs off in production unless API_DOCS_ENABLED=true', () => {
+    expect(parseEnv(appEnvSchema, production)).toMatchObject({ API_DOCS_ENABLED: false });
+    expect(parseEnv(appEnvSchema, { ...production, API_DOCS_ENABLED: 'true' })).toMatchObject({
+      API_DOCS_ENABLED: true,
+    });
+    expect(parseEnv(appEnvSchema, { ...validEnv, API_DOCS_ENABLED: 'false' })).toMatchObject({
+      API_DOCS_ENABLED: false,
+    });
   });
 });

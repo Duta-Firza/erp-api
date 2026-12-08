@@ -36,7 +36,13 @@ pnpm dev:worker        # BullMQ worker, in a second terminal
 ```
 
 `pnpm cli db:seed` creates the demo data listed below. Seeded users sign in with the password
-`dev-seed-password`.
+`dev-seed-password`. The two seeded admins (`admin@example.test`, `df18.admin@example.test`) also use
+two-step verification (OPS-05) with the published development secret
+`MJUWY3ZNMRSXMLLUN52HALLTMVRXEZLU`: after the password, enter the code that
+`pnpm cli mfa:code --email <email>` prints, or add the secret to an authenticator app once. A code
+is accepted only once, so wait for the next one (30 seconds) before signing in again. On a database
+seeded before OPS-05, run `pnpm db:migrate` and then `pnpm cli db:seed` again: it is idempotent and
+only turns on 2FA for the two admins.
 
 ## Environment
 
@@ -78,6 +84,9 @@ scripts load `.env` with Node's `--env-file-if-exists`. Real environments set th
 | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` | — | API, worker | Web Push (PLT-04, ADR 0013): the VAPID key pair from `pnpm cli push:vapid-keys`. Both or neither; without them push is off (`GET /api/v1/push/config` answers `enabled: false`). The private key is a secret. |
 | `WEB_PUSH_SUBJECT` | `mailto:` + the `MAIL_FROM` address | worker | The VAPID contact, a `mailto:` or `https:` URL (never localhost). |
 | `WEB_PUSH_ALLOWED_HOSTS` | — | API | Extra push service hosts, comma-separated, on top of `fcm.googleapis.com`, `push.services.mozilla.com`, `push.apple.com` and `notify.windows.com`. |
+| `MFA_ENCRYPTION_KEY` | a published development key outside production | API, worker, CLI | Encrypts TOTP secrets at rest (OPS-05, ADR 0016): 32 random bytes in base64 (`openssl rand -base64 32`). **A secret, required in production.** Back it up apart from the database backups: losing it disables every 2FA. |
+| `MFA_ENCRYPTION_KEY_PREVIOUS` | — | API, worker, CLI | The previous key during a rotation: rows it sealed still open. |
+| `API_DOCS_ENABLED` | `true`, but `false` when `NODE_ENV=production` | API | Serve Swagger UI and the OpenAPI JSON at `/api/docs`. |
 
 ## Commands
 
@@ -115,6 +124,7 @@ common-password list (SecLists, MIT licence: `src/iam/passwords/common-passwords
 | `pnpm cli bootstrap --email <email> --name "<full name>" [--group-name "<name>"] [--reset-password] [--password-stdin]` | Creates the first Group Super Admin. Idempotent: run again with another email to add one; an existing user only gets the role, and the password changes only with `--reset-password` (which revokes the user's sessions). The group name changes only with `--group-name`. All steps run in one transaction. |
 | `pnpm cli user:set-password --email <email> [--password-stdin]` | Break-glass password reset for operators. Revokes the user's sessions and unused account tokens. |
 | `pnpm cli db:seed` | Development demo data, idempotent. Refuses to run when `NODE_ENV=production`. |
+| `pnpm cli mfa:code --email <email>` | Prints the current two-step verification code of an account with 2FA (the seeded admins use the development secret), so local admins can sign in without an authenticator app. Reads only. Refuses to run when `NODE_ENV=production`. |
 | `pnpm cli storage:setup` | Sets the bucket's CORS rule (`PutBucketCors`): `PUT` and `GET` from `APP_ORIGIN`, so browsers can upload and download with presigned URLs. Idempotent; run it after the migrations and after changing `APP_ORIGIN`. Plain S3 API only. |
 | `pnpm cli leave:reconcile [--company <code>]` | Runs the leave ledger reconciliation (LEV-03) for one or every company, prints the counts and errors, and exits with 1 when any error exists. |
 | `pnpm cli push:vapid-keys` | Prints a new VAPID key pair (`WEB_PUSH_VAPID_PUBLIC_KEY=…`, `WEB_PUSH_VAPID_PRIVATE_KEY=…`). Needs no database. Rotating the keys makes every device subscribe again at its next start. |
@@ -221,8 +231,8 @@ Business endpoints live under `/api/v1/...`: declare `@Controller({ path: 'emplo
 
 ### Authentication
 
-Every endpoint requires a session unless it is marked `@Public()` (health, branding, login and the
-password reset and account activation). The
+Every endpoint requires a session unless it is marked `@Public()` (health, branding, login and its
+second step, the password reset and account activation). The
 global guards run in order: `OriginGuard` (state-changing requests must send `Origin: APP_ORIGIN`, or
 `Sec-Fetch-Site: same-origin` without an `Origin`), then `AuthGuard` (the `erp_session` cookie must
 match an active session of an active user; `401 UNAUTHENTICATED` otherwise). Sessions slide their
@@ -275,6 +285,25 @@ assignment, employment date and start date changes or a recompute request, and t
 `open` rows, so closed days become `absent` and stale clock-ins `incomplete`).
 When calling the API with curl, send `-H 'Origin: http://localhost:5173'` on `POST`, `PATCH` and
 `DELETE`.
+
+**Two-step verification (OPS-05, ADR 0016).** A user with active 2FA gets no session from
+`POST /api/v1/auth/login`: the answer is `200 { status: 'mfa_required', methods, expiresAt }` (a
+plain sign-in answers `{ status: 'signed_in', user }`) and the 5-minute challenge cookie `erp_mfa`
+(`HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/mfa`; the token is stored hashed in Redis under
+`erp:mfa:challenge:<sha256>`). `POST /api/v1/auth/mfa/verify` takes `{ code }` (the 6-digit TOTP
+code) or `{ recoveryCode }` with that cookie and creates the session with `sessions.mfa_verified_at`
+and `mfa_method`. TOTP (`src/iam/mfa/totp.ts`) is RFC 6238 on `node:crypto` (HMAC-SHA-1, 6 digits,
+30 seconds, one step of drift either way, constant-time comparison); the accepted step is stored in
+`user_mfa.last_used_step` with a conditional update, so a code works once. Secrets are sealed with
+AES-256-GCM (`SecretBox`, the user ID as additional authenticated data, `key_id` naming the key);
+recovery codes (ten, Crockford base32, `XXXXX-XXXXX`) are argon2id hashes in `user_recovery_codes`,
+single use. Wrong codes: 5 end a challenge (`401 MFA_CHALLENGE_INVALID`); 5 for one user within
+`LOGIN_FAILURE_WINDOW_MINUTES` lock the second factor for `LOGIN_LOCKOUT_MINUTES`
+(`429 TOO_MANY_ATTEMPTS`, `user · mfa_locked`, and the `account.security` notification); each counts
+toward `LOGIN_MAX_FAILURES_PER_IP`. Without Redis the step answers `503`. A recovery code sign-in
+notifies the user with the codes left. The `account.security` notification type (category `account`,
+in the app and by email) has `emailLocked`: its email cannot be turned off
+(`422 NOTIFICATION_EMAIL_LOCKED`), and the settings report `email.locked: true`.
 
 **Passwords (IAM-02).** The policy (`src/iam/passwords/password-policy.ts`) needs at least 10
 characters, refuses the bundled common passwords and the account's own email; API errors are

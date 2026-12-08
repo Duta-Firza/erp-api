@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { CliModule } from '../../src/cli/cli.module';
 import { CliError, type CliIo } from '../../src/cli/cli-io';
 import { runBootstrap } from '../../src/cli/commands/bootstrap.command';
+import { runMfaCode } from '../../src/cli/commands/mfa-code.command';
 import {
   runSeed,
   SEED_COMPANY_ADMIN,
@@ -39,9 +40,13 @@ import {
   holidays,
   roles,
   sessions,
+  userMfa,
   users,
   workSchedules,
 } from '../../src/db/schema';
+import { base32Decode } from '../../src/iam/mfa/base32';
+import { DEVELOPMENT_TOTP_SECRET } from '../../src/iam/mfa/mfa.service';
+import { totp } from '../../src/iam/mfa/totp';
 import { PasswordHasher } from '../../src/iam/passwords/password-hasher';
 import { GroupRoleAssignmentsService } from '../../src/iam/roles/group-role-assignments.service';
 import { generateSessionToken, hashSessionToken } from '../../src/iam/sessions/session-token';
@@ -522,6 +527,30 @@ describe('pnpm cli db:seed', () => {
         approvalInstanceId: expect.any(String),
       },
     ]);
+
+    // OPS-05: the two seeded admins have 2FA with the development secret; employees have none.
+    const mfaRows = await testDb.db
+      .select({ userId: userMfa.userId, status: userMfa.status })
+      .from(userMfa);
+    expect(mfaRows.map((row) => row.userId).sort()).toEqual([admin?.id, companyAdmin?.id].sort());
+    expect(mfaRows.every((row) => row.status === 'active')).toBe(true);
+    const now = new Date();
+    const lines: string[] = [];
+    const code = await runMfaCode(
+      app,
+      { NODE_ENV: 'development' },
+      { email: SEED_SUPER_ADMIN.email },
+      { out: (line) => lines.push(line) },
+      now,
+    );
+    expect(code).toBe(totp(base32Decode(DEVELOPMENT_TOTP_SECRET), now));
+    expect(lines[0]).toContain(code);
+    await expect(
+      runMfaCode(app, { NODE_ENV: 'production' }, { email: SEED_SUPER_ADMIN.email }, io()),
+    ).rejects.toThrow(/refuses to run when NODE_ENV=production/);
+    await expect(
+      runMfaCode(app, { NODE_ENV: 'development' }, { email: 'rina.wijaya@example.test' }, io()),
+    ).rejects.toThrow(/has no two-factor authentication/);
 
     const before = (await cliEntries()).length;
     await runSeed(app, { NODE_ENV: 'development' }, { out: () => undefined });

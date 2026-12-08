@@ -3793,7 +3793,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Checks the email and password and starts a new session in the `erp_session` cookie (HttpOnly, Secure, SameSite=Lax, Path=/). Requires the app `Origin`.",
+        "description": "Checks the email and password. Without 2FA it starts a new session in the `erp_session` cookie (HttpOnly, Secure, SameSite=Lax, Path=/) and answers `status: signed_in`. With 2FA (OPS-05) it starts no session yet: it answers `status: mfa_required` and sets the 5-minute challenge cookie `erp_mfa` (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth/mfa); send the code to `POST /auth/mfa/verify`. A new password attempt replaces the challenge. Requires the app `Origin`.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -3814,7 +3814,7 @@
                 }
               }
             },
-            "description": "Signed in."
+            "description": "Signed in, or a second factor is needed."
           },
           "401": {
             "content": {
@@ -3854,7 +3854,7 @@
                 }
               }
             },
-            "description": "SERVICE_UNAVAILABLE: sign-in is unavailable (the rate limiter cannot be reached)."
+            "description": "SERVICE_UNAVAILABLE: sign-in is unavailable (Redis cannot be reached)."
           },
           "default": {
             "content": {
@@ -3913,6 +3913,98 @@
           }
         },
         "summary": "Sign out",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/verify": {
+      "post": {
+        "description": "The second step of a sign-in with 2FA (OPS-05). Needs the `erp_mfa` challenge cookie of `POST /auth/login` and the app `Origin`, and takes the current 6-digit code or an unused recovery code. On success it starts the session (`erp_session`) and clears the challenge. Wrong codes: 5 end the challenge; 5 for one user within 15 minutes lock the second factor for 15 minutes and notify the user; each counts toward the login limit per IP.",
+        "operationId": "verifyMfa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaVerifyResponse"
+                }
+              }
+            },
+            "description": "Signed in."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MFA_CHALLENGE_INVALID: no, an expired or a used-up challenge (back to the password). MFA_CODE_INVALID: a wrong code or recovery code, with `attemptsLeft`."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ACCOUNT_DISABLED: the account is disabled. ORIGIN_NOT_ALLOWED: wrong Origin."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: send `code` (6 digits) or `recoveryCode`, not both."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "TOO_MANY_ATTEMPTS: the second factor is locked, or this IP is blocked. See Retry-After."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: the second factor is unavailable (Redis cannot be reached)."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Any other error, as RFC 9457 problem details."
+          }
+        },
+        "summary": "Sign in with a second factor",
         "tags": [
           "auth"
         ]
@@ -14462,7 +14554,7 @@
                 }
               }
             },
-            "description": "NOTIFICATION_TYPE_UNKNOWN (items.N.type), or VALIDATION_FAILED."
+            "description": "NOTIFICATION_TYPE_UNKNOWN (items.N.type), NOTIFICATION_EMAIL_LOCKED (items.N.email: this email cannot be turned off), or VALIDATION_FAILED."
           },
           "default": {
             "content": {
@@ -27508,6 +27600,36 @@
         ],
         "type": "string"
       },
+      "LoginMfaRequired": {
+        "description": "The password is right and the account has 2FA (OPS-05). No session yet: the challenge is in the erp_mfa cookie; send a code to POST /auth/mfa/verify.",
+        "properties": {
+          "expiresAt": {
+            "description": "When the challenge ends (5 minutes).",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "methods": {
+            "description": "The second factors accepted: always `totp`, plus `recovery_code` while unused recovery codes are left.",
+            "items": {
+              "$ref": "#/components/schemas/MfaLoginMethod"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "mfa_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "methods",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -27531,13 +27653,31 @@
         "type": "object"
       },
       "LoginResponse": {
+        "description": "Signed in, or a second factor is needed (`status`).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LoginSignedIn"
+          },
+          {
+            "$ref": "#/components/schemas/LoginMfaRequired"
+          }
+        ]
+      },
+      "LoginSignedIn": {
         "description": "Signed in. The session is in the erp_session cookie.",
         "properties": {
+          "status": {
+            "enum": [
+              "signed_in"
+            ],
+            "type": "string"
+          },
           "user": {
             "$ref": "#/components/schemas/UserSummary"
           }
         },
         "required": [
+          "status",
           "user"
         ],
         "type": "object"
@@ -27717,6 +27857,74 @@
           "avatarUrl",
           "phone",
           "showPhoneInDirectory"
+        ],
+        "type": "object"
+      },
+      "MfaLoginMethod": {
+        "enum": [
+          "totp",
+          "recovery_code"
+        ],
+        "type": "string"
+      },
+      "MfaVerifyRequest": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "description": "The 6-digit code of the app.",
+                "pattern": "^\\d{6}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "recoveryCode": {
+                "description": "An unused recovery code, `XXXXX-XXXXX`; case, spaces and hyphens are ignored.",
+                "maxLength": 14,
+                "minLength": 10,
+                "type": "string"
+              }
+            },
+            "required": [
+              "recoveryCode"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A TOTP code or a recovery code, never both."
+      },
+      "MfaVerifyResponse": {
+        "description": "Signed in. The session is in the erp_session cookie.",
+        "properties": {
+          "recoveryCodesRemaining": {
+            "description": "Only after a recovery code: the unused codes left (suggest new ones at 3 or fewer). Null after a TOTP code.",
+            "maximum": 10,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "signed_in"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "required": [
+          "status",
+          "user",
+          "recoveryCodesRemaining"
         ],
         "type": "object"
       },
@@ -28269,13 +28477,18 @@
           "default": {
             "type": "boolean"
           },
+          "locked": {
+            "description": "Always on and not changeable: show the switch on and disabled (\"Selalu dikirim demi keamanan akunmu\"). The email of account.security (OPS-05).",
+            "type": "boolean"
+          },
           "value": {
             "type": "boolean"
           }
         },
         "required": [
           "value",
-          "default"
+          "default",
+          "locked"
         ],
         "type": "object"
       },

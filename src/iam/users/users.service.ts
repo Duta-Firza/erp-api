@@ -302,6 +302,14 @@ export class UsersService {
     return row;
   }
 
+  /**
+   * Stores a better hash of a password that was just verified, without recording a login (the
+   * password step of a sign-in that waits for its second factor, OPS-05).
+   */
+  async storeRehashedPassword(userId: string, passwordHash: string): Promise<void> {
+    await this.db.executor.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  }
+
   /** Records a successful login and, when given, a rehashed password. */
   async recordLogin(userId: string, now: Date, rehashed?: string): Promise<void> {
     await this.db.executor
