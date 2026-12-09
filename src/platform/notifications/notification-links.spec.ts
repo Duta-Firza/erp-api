@@ -33,9 +33,9 @@ describe('the notification email template', () => {
     const id = renderEmail('notification', data, { ...context, locale: 'id' });
     expect(id.subject).toBe('Perlu persetujuanmu');
     expect(id.text).toContain('Buka di BILO:\nhttps://erp.example.com/df/approvals/1');
-    expect(id.text).toContain('Kamu bisa mengubahnya di Akun saya → Notifikasi.');
+    expect(id.text).toContain('Kamu bisa mengubahnya di Akun saya → Pengaturan notifikasi.');
     const en = renderEmail('notification', data, { ...context, locale: 'en' });
     expect(en.text).toContain('Open in BILO:\nhttps://erp.example.com/df/approvals/1');
-    expect(en.text).toContain('My account → Notifications');
+    expect(en.text).toContain('My account → Notification settings');
   });
 });
