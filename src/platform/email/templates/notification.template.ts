@@ -8,12 +8,12 @@ const COPY = {
   id: {
     action: `Buka di ${PRODUCT_NAME}`,
     settings:
-      'Kamu menerima email ini karena notifikasi email aktif. Kamu bisa mengubahnya di Akun saya → Notifikasi.',
+      'Kamu menerima email ini karena notifikasi email aktif. Kamu bisa mengubahnya di Akun saya → Pengaturan notifikasi.',
   },
   en: {
     action: `Open in ${PRODUCT_NAME}`,
     settings:
-      "You're getting this email because email notifications are on. You can change this in My account → Notifications.",
+      "You're getting this email because email notifications are on. You can change this in My account → Notification settings.",
   },
 } as const satisfies Record<Locale, { action: string; settings: string }>;
 
